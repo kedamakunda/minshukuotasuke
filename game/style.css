@@ -299,3 +299,61 @@ p { line-height: 1.7; margin: 0.4em 0; }
 .memo-who .avatar + .avatar { margin-left: -14px; }
 .memo-label { font-weight: bold; }
 .memo-tag { display: inline-block; font-size: .7rem; padding: 1px 8px; border-radius: 999px; background: #2b3a46; color: #fff; vertical-align: middle; margin-left: 4px; }
+
+/* ---------- Ver.2.1：心の声・MISSION ---------- */
+.textbox.think { background: #eef3fb; border-style: dashed; color: #2c3e5c; }
+.speech.think p { background: #eef3fb; border: 1px dashed #9db3d6; }
+.mission { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; background: #fff; border: 2px solid #2b3a46; border-radius: 12px; padding: 8px 10px; font-weight: bold; font-size: .9rem; }
+.mission-tag { display: inline-block; background: #2b3a46; color: #fff; font-size: .7rem; letter-spacing: .12em; padding: 2px 8px; border-radius: 6px; }
+.mission.big { flex-direction: column; align-items: stretch; margin-top: 8vh; padding: 16px; box-shadow: 0 4px 14px rgba(0,0,0,.12); }
+.mission.big .mission-tag { align-self: flex-start; }
+.mission-title { font-size: 1.15rem; margin: 6px 0; }
+.mission-list { list-style: none; padding: 0; margin: 0; font-weight: normal; }
+.mission-list li { display: flex; gap: 10px; padding: 8px 0; border-top: 1px dashed var(--line); }
+.mission-list b { flex: none; min-width: 5.5em; }
+.board-head { display: flex; gap: 8px; align-items: stretch; margin-bottom: 10px; }
+.board-head .mission { flex: 1; min-width: 0; }
+.memo-link { flex: none; border: 2px solid #e0b030; background: #fffbea; border-radius: 12px; padding: 4px 10px; font-size: .8rem; font-weight: bold; cursor: pointer; min-height: 44px; }
+.memo-icon { display: inline-flex; width: 40px; height: 40px; align-items: center; justify-content: center; font-size: 1.6rem; }
+
+/* ---------- Ver.2.1：気づきチェック ---------- */
+.check { margin-top: 16px; padding-top: 4px; border-top: 2px dashed var(--line); }
+.check.locked { font-size: .85rem; color: var(--sub); background: #fff; border: 1px dashed var(--line); border-radius: 10px; padding: 10px; }
+
+/* ---------- Ver.2.1：天気（防災気象情報） ---------- */
+.history { grid-template-columns: repeat(5, 1fr); gap: 4px; }
+.history .d-label { font-size: .68rem; text-align: center; }
+.bosai-btn { margin-top: 10px; }
+.bosai-card { background: #fff; border: 2px solid var(--lv4); border-radius: 12px; padding: 12px; margin: 12px 0; }
+.bosai-title { font-weight: bold; margin: 6px 0; }
+.bosai-rows { list-style: none; padding: 0; margin: 0 0 8px; }
+.bosai-rows li { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; border-radius: 8px; margin-bottom: 6px; font-size: .88rem; }
+.bosai-rows li.warn { background: #f3e6f8; border-left: 5px solid var(--lv4); }
+.bosai-rows li.calm { background: #eef3f6; border-left: 5px solid #8aa0b0; }
+.bosai-lv4 { font-size: .85rem; line-height: 1.6; }
+
+/* ---------- Ver.2.1：地域のお知らせ ---------- */
+.notice-others { margin: 6px 0; padding-left: 1.2em; font-size: .82rem; color: var(--sub); }
+.article { border-top: 1px solid var(--line); margin-top: 8px; padding-top: 8px; }
+.article-title { font-weight: bold; color: #8a3a1c; }
+.photo-btn { display: block; width: 100%; padding: 0; border: 2px solid var(--line); border-radius: 10px; overflow: hidden; background: #fff; cursor: pointer; }
+.photo-btn:focus-visible { outline: 3px solid #f0b429; outline-offset: 2px; }
+.photo-svg { display: block; width: 100%; height: auto; }
+
+/* ---------- Ver.2.1：エンディング・振り返り ---------- */
+.recommend { background: rgba(255,255,255,.9); border-radius: 12px; padding: 8px 10px; }
+.rec-title { font-weight: bold; margin: 0 0 4px; text-align: center; }
+.recommend .spot-card { margin: 4px 0 6px; padding: 6px; }
+.recommend .spot-photo { width: 44px; height: 44px; font-size: 1.2rem; }
+.end-card { background: rgba(255,255,255,.94); border-radius: var(--radius); padding: 18px 14px; margin-top: 6vh; text-align: center; box-shadow: 0 4px 14px rgba(0,0,0,.15); }
+.end-card h1 { font-size: 1.35rem; }
+.end-card .plan-summary { text-align: left; }
+.end-badge { display: inline-block; font-weight: bold; letter-spacing: .15em; padding: 4px 14px; border-radius: 999px; color: #fff; }
+.end-card.good .end-badge { background: var(--primary); }
+.end-card.bad .end-badge { background: #5a5f6b; }
+.reflect-title { text-align: center; margin-bottom: 10px; }
+.reflect { background: #fff; border-radius: 12px; padding: 10px 12px; margin-bottom: 10px; }
+.reflect h3 { font-size: .98rem; margin: 0 0 4px; color: var(--primary); }
+.reflect p { font-size: .9rem; }
+.reflect.last { text-align: center; background: #fffbea; }
+.modal-box .plan-summary .spot-card { margin: 4px 0 6px; }
