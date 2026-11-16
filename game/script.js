@@ -25,6 +25,7 @@
       openedMaterials: [], // {name, order, scene, at}
       viewedHazardMap: false,
       viewedRainHistory: false,
+      viewedRequestMemo: false, // お願いメモを開いたか（Ver.1.1）
       firstPlan: null, // {am, pm}
       firstReason: null,
       presentations: [], // 全プレゼン履歴 {plan, reason, outcome, at}
@@ -221,9 +222,12 @@
     const cards = Object.entries(D.materials)
       .map(
         ([k, m]) => `
-        <button class="material" data-act="open" data-arg="${k}">
+        <button class="material ${m.sub ? "wide" : ""}" data-act="open" data-arg="${k}">
           <span class="m-icon" aria-hidden="true">${m.icon}</span>
-          <span class="m-name">${esc(m.name)}</span>
+          <span class="m-text">
+            <span class="m-name">${esc(m.name)}</span>
+            ${m.sub ? `<span class="m-sub">${esc(m.sub)}</span>` : ""}
+          </span>
           ${opened.has(k) ? `<span class="badge">✓ 確認済み</span>` : `<span class="badge new">未確認</span>`}
         </button>`
       )
@@ -257,6 +261,7 @@
       ui.legendKey = null;
       if (ui.mapMode === "hazard") gameState.viewedHazardMap = true;
     }
+    if (key === "memo") gameState.viewedRequestMemo = true;
     if (key === "notice" && gameState.precursorAnswer === "not_opened") {
       gameState.precursorAnswer = "opened_unanswered";
     }
@@ -274,7 +279,33 @@
   }
 
   function showMaterial(key) {
-    ({ pamphlet: viewPamphlet, map: viewMap, weather: viewWeather, notice: viewNotice })[key]();
+    ({ memo: viewMemo, pamphlet: viewPamphlet, map: viewMap, weather: viewWeather, notice: viewNotice })[key]();
+  }
+
+  /* --- お願いメモ（宿泊客の希望） --- */
+  function viewMemo() {
+    const M = D.memo;
+    const items = M.items
+      .map(
+        (it) => `
+        <li class="memo-item">
+          <span class="memo-who">${it.who.map((w) => avatar(w)).join("")}</span>
+          <div>
+            <div class="memo-label">${esc(it.label)} <span class="memo-tag">${esc(it.tag)}</span></div>
+            <p>${esc(it.text)}</p>
+          </div>
+        </li>`
+      )
+      .join("");
+    materialFrame(
+      "memo",
+      `<div class="memo-paper">
+         <h2>📝 ${esc(M.title)}</h2>
+         <p class="small">${esc(M.from)}</p>
+         <ul class="memo-list">${items}</ul>
+       </div>
+       <div class="note">${esc(M.note)}</div>`
+    );
   }
 
   /* --- 観光パンフレット --- */

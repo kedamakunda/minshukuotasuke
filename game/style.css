@@ -285,3 +285,17 @@ p { line-height: 1.7; margin: 0.4em 0; }
 .dev-box pre { max-height: 50vh; overflow: auto; background: #f4f4f4; font-size: .7rem; padding: 8px; border-radius: 8px; white-space: pre-wrap; word-break: break-all; }
 .top-right { display: flex; gap: 6px; }
 .icon-btn.dev { width: auto; padding: 0 8px; font-size: .7rem; }
+
+/* ---------- お願いメモ（Ver.1.1） ---------- */
+.material.wide { grid-column: 1 / -1; flex-direction: row; min-height: 76px; padding: 12px; text-align: left; border-color: #e0b030; background: #fffbea; }
+.material.wide .m-icon { font-size: 2rem; }
+.m-text { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
+.m-sub { font-size: .75rem; color: var(--sub); font-weight: normal; }
+.memo-paper { background: #fffbea; border: 2px solid #e0b030; border-radius: 12px; padding: 12px; background-image: repeating-linear-gradient(transparent 0 31px, rgba(224,176,48,.18) 31px 32px); }
+.memo-list { list-style: none; padding: 0; margin: 8px 0 0; }
+.memo-item { display: flex; gap: 10px; align-items: flex-start; background: rgba(255,255,255,.85); border-radius: 10px; padding: 10px; margin-bottom: 8px; }
+.memo-item p { margin: 2px 0 0; font-size: .92rem; line-height: 1.6; }
+.memo-who { display: flex; flex: none; }
+.memo-who .avatar + .avatar { margin-left: -14px; }
+.memo-label { font-weight: bold; }
+.memo-tag { display: inline-block; font-size: .7rem; padding: 1px 8px; border-radius: 999px; background: #2b3a46; color: #fff; vertical-align: middle; margin-left: 4px; }
