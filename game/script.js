@@ -1,6 +1,6 @@
 /* =========================================================
- * 雨の日の観光プランナー — ゲーム進行
- * テキスト・観光地・判定条件は data.js（GAME_DATA）にあります。
+ * 雨の日の観光プランナー — ゲーム進行（Ver.2.2）
+ * テキスト・施設・営業時間・地図・判定条件は data.js（GAME_DATA）にあります。
  * このファイルは災害の種類に依存しない共通の進行役です。
  * ========================================================= */
 (function () {
@@ -8,6 +8,8 @@
 
   const D = window.GAME_DATA;
   const SPOTS = D.spots;
+  const SLOTS = D.slots;
+  const SLOT_KEYS = Object.keys(SLOTS); // morning / noon / evening
   const J = D.judge;
   const app = document.getElementById("app");
   const LOG_KEY = "amePlanner.logs";
@@ -19,48 +21,51 @@
   let actions = {}; // data-act → 関数
 
   function newGameState() {
-    const clues = {};
-    Object.keys(J.clues).forEach((k) => (clues[k] = { attempts: [], understood: false }));
     return {
       version: D.meta.version,
       scenarioId: D.meta.scenarioId,
       playId: Date.now().toString(36),
       startedAt: new Date().toISOString(),
       finishedAt: null,
-      round: 1, // 1 = 初回、2 = 再調査・プラン修正
-      openedMaterials: [], // {key, name, order, round, at}
-      viewedRequestMemo: false,
-      viewedHazardMap: false,
-      viewedRainHistory: false,
-      viewedBosaiInfo: false,
+      round: 1, // 1 = 初回、2 = 安全チェック不合格後の再調査
+      openedMaterials: [], // {key, name, order, round, at}（同じ資料を再度開いても記録）
+      viewedSpotDetails: [], // パンフレットで詳細を開いた施設
+      questionsAsked: [], // {who, id, q, round, at}
+      knownWishes: Object.keys(D.wishes).filter((k) => D.wishes[k].initial), // お願いメモに出ている希望
+      wishLog: [], // {id, source, round, at}
+      viewedWeatherArticle: false,
+      viewedBosaiSite: false,
+      hazardDiscovered: null, // {at, round, openedCountBefore}
       viewedNoticePhoto: false,
-      clues, // 気づきチェック {attempts:[{answer, correct, round, at}], understood}
-      precursorAnswer: "not_opened", // not_opened / opened_unanswered / A / B / C（初回回答）
+      basicIssues: [], // 提出前の基本条件チェックで見つかった問題
+      safetyChecks: [], // {round, plan, pass, issues, at}
       firstPlan: null,
-      firstReason: null,
-      firstInvestigation: null, // 初回プレゼン時点の調査履歴
-      firstJudge: null,
-      presentations: [], // {round, plan, reason, judge, at}
-      hintCount: 0,
+      firstSafety: null,
       finalPlan: null,
-      finalInvestigation: null,
-      finalJudge: null,
-      result: null, // GOOD_FIRST / GOOD_RETRY / BAD
+      finalSafety: null,
+      openedAfterFail: [], // 安全チェック不合格後に確認した資料
+      satisfaction: null, // {misaki, yui}
+      result: null, // GOOD / NORMAL / BAD
       sceneLog: [],
     };
   }
 
+  function emptyPlan() {
+    const p = {};
+    SLOT_KEYS.forEach((s) => (p[s] = null));
+    return p;
+  }
+
   function newUi() {
     return {
-      draft: { am: null, pm: null },
-      activeSlot: "am",
-      mapMode: "tourist",
+      plan: emptyPlan(),
+      activeSlot: SLOT_KEYS[0],
       legendKey: null,
-      showHistory: false,
-      showBosai: false,
       photoZoom: false,
-      materialBack: null,
+      talkWho: null,
+      backOf: {},
       currentMaterial: null,
+      onBoard: false,
     };
   }
 
@@ -76,41 +81,79 @@
   function esc(s) {
     return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   }
-  function stars(n) {
-    return n > 0 ? "★".repeat(n) + "☆".repeat(5 - n) : "―";
-  }
   function avatar(who, extra) {
     const c = D.characters[who];
     if (!c || !c.icon) return "";
     return `<span class="avatar ${extra || ""}" style="--c:${c.color}" aria-hidden="true">${esc(c.icon)}</span>`;
   }
+  function planEntries(p) {
+    return SLOT_KEYS.filter((s) => p[s]).map((s) => [s, p[s]]);
+  }
+  function planCount(p) {
+    return planEntries(p).length;
+  }
   function planRecord(p) {
-    return { am: p.am, pm: p.pm, amName: SPOTS[p.am].name, pmName: SPOTS[p.pm].name };
+    const r = {};
+    SLOT_KEYS.forEach((s) => (r[s] = p[s] ? { id: p[s], name: SPOTS[p[s]].name } : null));
+    return r;
+  }
+  function planText(p) {
+    if (!p) return "";
+    return SLOT_KEYS.filter((s) => p[s])
+      .map((s) => `${SLOTS[s].label}:${typeof p[s] === "string" ? SPOTS[p[s]].name : p[s].name}`)
+      .join(" / ");
+  }
+  function knows(id) {
+    return gameState.knownWishes.includes(id);
+  }
+  // お願いメモに希望を追加（新しく追加されたものを返す）
+  function reveal(ids, source) {
+    const added = ids.filter((id) => !knows(id));
+    added.forEach((id) => {
+      gameState.knownWishes.push(id);
+      gameState.wishLog.push({ id, source, round: gameState.round, at: now() });
+    });
+    return added;
+  }
+
+  /* --- 営業時間アイコン --- */
+  function hoursIcons(hours, label) {
+    return `<span class="hours">${label ? `<span class="hours-label">${esc(label)}</span>` : ""}${SLOT_KEYS.map(
+      (s) => `<span class="h ${hours.includes(s) ? "on" : "off"}" title="${esc(SLOTS[s].label)}${hours.includes(s) ? "：営業" : "：時間外"}"><span aria-hidden="true">${SLOTS[s].icon}</span>${esc(SLOTS[s].label)}</span>`
+    ).join("")}</span>`;
   }
 
   /* ---------------- 判定 ---------------- */
-  // 調査の記録（資料を開いた記録と、気づきチェックの理解を分けて残す）
-  function investigationSnapshot() {
-    return {
-      openedKeys: [...new Set(gameState.openedMaterials.map((m) => m.key))],
-      viewedRequestMemo: gameState.viewedRequestMemo,
-      viewedHazardMap: gameState.viewedHazardMap,
-      viewedRainHistory: gameState.viewedRainHistory,
-      viewedBosaiInfo: gameState.viewedBosaiInfo,
-      viewedNoticePhoto: gameState.viewedNoticePhoto,
-      understoodClues: Object.keys(J.clues).filter((k) => gameState.clues[k].understood),
-    };
+  // 基本条件（提出前）：予約との重複など
+  function basicIssues(plan) {
+    return J.basic.conflicts.filter((c) => c.spots.includes(plan[c.slot]));
   }
 
-  // 成功条件は data.js の judge を参照
-  function evaluate(plan, reason, round) {
-    const ids = [plan.am, plan.pm];
-    const safe = ids.every((id) => !J.riskyAreas.includes(SPOTS[id].area));
-    const fits = Object.entries(J.wishes).every(([attr, min]) => ids.some((id) => (SPOTS[id][attr] || 0) >= min));
-    const understood = Object.keys(J.clues).filter((k) => gameState.clues[k].understood);
-    const enoughClues = understood.length >= J.minClues;
-    const reasonOk = round === 1 ? J.firstRoundReasons.includes(reason) : true;
-    return { round, safe, fits, understood, enoughClues, reason: reason || null, reasonOk, success: safe && fits && enoughClues && reasonOk };
+  // 母の安全チェック（安全性のみ）
+  function safetyCheck(plan) {
+    const cond = J.safety.conditions;
+    const issues = [];
+    planEntries(plan).forEach(([slot, id]) => {
+      const s = SPOTS[id];
+      if (s.risk === "landslideZone" && cond.longRain) issues.push({ slot, spot: id, type: "hazard" });
+      if (cond.closedRoads.includes(s.road)) issues.push({ slot, spot: id, type: "road" });
+    });
+    return { pass: issues.length === 0, issues };
+  }
+
+  // 満足度チェック（時間帯によって有効になる特徴も考慮）
+  function hasFeature(id, slot, f) {
+    const v = SPOTS[id].features[f];
+    return v === true || (Array.isArray(v) && v.includes(slot));
+  }
+  function satisfaction(plan) {
+    const entries = planEntries(plan);
+    const r = {};
+    Object.entries(J.satisfaction).forEach(([who, needs]) => {
+      const missing = needs.filter((f) => !entries.some(([slot, id]) => hasFeature(id, slot, f)));
+      r[who] = { ok: missing.length === 0, missing };
+    });
+    return r;
   }
 
   /* ---------------- 画面描画 ---------------- */
@@ -160,7 +203,7 @@
     }
   });
 
-  // 確認ダイアログ（共通）
+  // 確認ダイアログ（共通）。no を省略するとボタン1つ
   function confirmModal({ title, body, yes, no, yesClass, onYes }) {
     const ov = document.createElement("div");
     ov.className = "modal";
@@ -169,17 +212,17 @@
         <p class="modal-title">${esc(title)}</p>
         ${body || ""}
         <div class="row">
-          <button class="btn" data-m="no">${esc(no)}</button>
+          ${no ? `<button class="btn" data-m="no">${esc(no)}</button>` : ""}
           <button class="btn ${yesClass || "primary"}" data-m="yes">${esc(yes)}</button>
         </div>
       </div>`;
     document.body.appendChild(ov);
-    ov.querySelector('[data-m="no"]').focus();
+    ov.querySelector("[data-m]").focus();
     ov.addEventListener("click", (e) => {
       const m = e.target.closest("[data-m]");
       if (!m) return;
       ov.remove();
-      if (m.dataset.m === "yes") onYes();
+      if (m.dataset.m === "yes" && onYes) onYes();
     });
   }
 
@@ -306,21 +349,34 @@
     return gameState.round === 1 ? D.scenes.s2 : D.scenes.s5;
   }
 
+  function materialVisible(k) {
+    const m = D.materials[k];
+    if (!m.hidden) return true;
+    return k === "hazard" && !!gameState.hazardDiscovered;
+  }
+
   function hub() {
     logScene(gameState.round === 1 ? "s2" : "s5");
+    ui.currentMaterial = null;
     const opened = new Set(gameState.openedMaterials.map((m) => m.key));
     const cards = Object.entries(D.materials)
-      .map(
-        ([k, m]) => `
-        <button class="material ${m.sub ? "wide" : ""}" data-act="open" data-arg="${k}">
+      .filter(([k]) => materialVisible(k))
+      .map(([k, m]) => {
+        const badge = opened.has(k)
+          ? `<span class="badge">✓ 確認済み</span>`
+          : m.hidden
+          ? `<span class="badge found">${esc(D.hub.newTag)}</span>`
+          : `<span class="badge new">未確認</span>`;
+        return `
+        <button class="material ${m.wide ? "wide" : ""}" data-act="open" data-arg="${k}">
           <span class="m-icon" aria-hidden="true">${m.icon}</span>
           <span class="m-text">
             <span class="m-name">${esc(m.name)}</span>
             ${m.sub ? `<span class="m-sub">${esc(m.sub)}</span>` : ""}
           </span>
-          ${opened.has(k) ? `<span class="badge">✓ 確認済み</span>` : `<span class="badge new">未確認</span>`}
-        </button>`
-      )
+          ${badge}
+        </button>`;
+      })
       .join("");
     render({
       scene: hubScene(),
@@ -335,36 +391,45 @@
     actions.board = board;
   }
 
-  function recordOpen(key) {
-    gameState.openedMaterials.push({
-      key,
-      name: D.materials[key].name,
-      order: gameState.openedMaterials.length + 1,
-      round: gameState.round,
-      at: now(),
-    });
+  // 資料名（ハブにない下位ページも含む）
+  function materialName(key) {
+    if (D.materials[key]) return D.materials[key].name;
+    if (key === "article") return D.article.title;
+    if (key === "site") return D.site.title;
+    if (key.startsWith("spot:")) return SPOTS[key.slice(5)].name;
+    return key;
   }
 
+  function recordOpen(key) {
+    const rec = { key, name: materialName(key), order: gameState.openedMaterials.length + 1, round: gameState.round, at: now() };
+    gameState.openedMaterials.push(rec);
+    if (gameState.round === 2) gameState.openedAfterFail.push(rec.key);
+  }
+
+  const VIEWS = {};
   function openMaterial(key, back) {
     recordOpen(key);
-    ui.materialBack = back;
+    ui.backOf[key] = back;
     ui.currentMaterial = null;
-    if (key === "memo") gameState.viewedRequestMemo = true;
-    if (key === "map") {
-      ui.legendKey = null;
-      if (ui.mapMode === "hazard") gameState.viewedHazardMap = true;
+    ui.legendKey = null;
+    if (key === "reservation") reveal(["breakfast"], "reservation");
+    if (key === "article") gameState.viewedWeatherArticle = true;
+    if (key === "site") gameState.viewedBosaiSite = true;
+    if (key === "talk") ui.talkWho = null;
+    if (key.startsWith("spot:")) {
+      const id = key.slice(5);
+      if (!gameState.viewedSpotDetails.includes(id)) gameState.viewedSpotDetails.push(id);
+      return viewSpotDetail(id);
     }
-    if (key === "notice" && gameState.precursorAnswer === "not_opened") {
-      gameState.precursorAnswer = "opened_unanswered";
-    }
-    showMaterial(key);
+    VIEWS[key]();
   }
 
-  function materialFrame(key, inner) {
+  function materialFrame(key, inner, opts) {
+    opts = opts || {};
     const same = ui.currentMaterial === key; // 同じ資料の中での操作ならスクロール位置を保つ
     ui.currentMaterial = key;
     render({
-      scene: hubScene() + "｜" + D.materials[key].name,
+      scene: hubScene() + "｜" + materialName(key),
       bg: "paper",
       body: inner,
       footer: `<button class="btn" data-act="back">← ${esc(D.ui.back)}</button>`,
@@ -372,223 +437,303 @@
     });
     actions.back = () => {
       ui.currentMaterial = null;
-      (ui.materialBack || hub)();
+      (ui.backOf[key] || hub)();
     };
   }
 
-  function showMaterial(key) {
-    ({ memo: viewMemo, pamphlet: viewPamphlet, map: viewMap, weather: viewWeather, notice: viewNotice })[key]();
-  }
-
-  /* --- 気づきチェック（資料を開いただけでは「理解」としない） --- */
-  function evidenceOk(key) {
-    const ev = J.clues[key].evidence;
-    return !ev.length || ev.some((f) => gameState[f]);
-  }
-
-  function checkBlock(key) {
-    const C = D[key].check;
-    if (!evidenceOk(key)) return `<div class="check locked">🔍 ${esc(C.locked)}</div>`;
-    const st = gameState.clues[key];
-    const last = st.attempts[st.attempts.length - 1];
-    const solved = st.understood;
-    const choices = Object.entries(C.choices)
-      .map(([k, t]) => {
-        let cls = "";
-        if (solved) cls = k === C.correct ? "correct" : "dim";
-        else if (last && k === last.answer) cls = "wrong";
-        return `<button class="choice ${cls}" data-act="check" data-arg="${k}" ${solved ? 'aria-disabled="true"' : ""}><b>${k}</b> ${esc(t)}</button>`;
+  /* --- お願いメモ --- */
+  VIEWS.memo = function viewMemo() {
+    const M = D.memo;
+    const groups = M.groups
+      .map((g) => {
+        const items = Object.entries(D.wishes).filter(([id, w]) => w.who === g.who && knows(id));
+        if (!items.length) return "";
+        const who = g.who === "both" ? `<span class="memo-icon" aria-hidden="true">👥</span>` : avatar(g.who);
+        return `
+          <li class="memo-item">
+            <span class="memo-who">${who}</span>
+            <div>
+              <div class="memo-label">${esc(g.label)}</div>
+              <ul class="memo-wishes">${items.map(([, w]) => `<li>${esc(w.text)}</li>`).join("")}</ul>
+            </div>
+          </li>`;
       })
       .join("");
-    const fb = solved
-      ? `<div class="note ok">${esc(C.correctText)}${C.source ? `<br><span class="small">${esc(C.source)}</span>` : ""}</div>`
-      : last
-      ? `<div class="note ng">${esc(C.wrong[last.answer])}</div>`
-      : "";
-    return `<div class="check"><p class="q">🔍 ${esc(C.question)}</p><div class="choices">${choices}</div>${fb}</div>`;
-  }
-
-  function bindCheck(key, rerender) {
-    actions.check = (ans) => {
-      const st = gameState.clues[key];
-      if (st.understood) return;
-      const ok = ans === D[key].check.correct;
-      st.attempts.push({ answer: ans, correct: ok, round: gameState.round, at: now() });
-      if (ok) st.understood = true;
-      if (key === "notice" && !["A", "B", "C"].includes(gameState.precursorAnswer)) gameState.precursorAnswer = ans;
-      rerender();
-      const n = app.querySelector(".check .note");
-      if (n) n.scrollIntoView({ behavior: "smooth", block: "nearest" });
-    };
-  }
-
-  /* --- お願いメモ（宿泊客の希望） --- */
-  function viewMemo() {
-    const M = D.memo;
-    const items = M.items
-      .map(
-        (it) => `
-        <li class="memo-item">
-          <span class="memo-who">${it.who.length ? it.who.map((w) => avatar(w)).join("") : `<span class="memo-icon" aria-hidden="true">${it.icon || ""}</span>`}</span>
-          <div>
-            <div class="memo-label">${esc(it.label)} <span class="memo-tag">${esc(it.tag)}</span></div>
-            <p>${esc(it.text)}</p>
-          </div>
-        </li>`
-      )
-      .join("");
+    const hidden = Object.keys(D.wishes).some((id) => !knows(id));
     materialFrame(
       "memo",
       `<div class="memo-paper">
          <h2>📝 ${esc(M.title)}</h2>
-         <p class="small">${esc(M.from)}</p>
-         <ul class="memo-list">${items}</ul>
+         <ul class="memo-list">${groups}</ul>
        </div>
-       <div class="note">${esc(M.note)}<br>${esc(M.advice)}</div>`
+       <div class="note">${esc(M.plan)}${hidden ? `<br>${esc(M.hiddenHint)}` : ""}</div>`
     );
-  }
+  };
+
+  /* --- 宿泊客に話を聞く --- */
+  VIEWS.talk = function viewTalk() {
+    const T = D.talk;
+    const askedIds = new Set(gameState.questionsAsked.map((q) => q.id));
+    let inner;
+    if (!ui.talkWho) {
+      inner = `
+        <h2>💬 ${esc(T.title)}</h2>
+        <p>${esc(T.lead)}</p>
+        <div class="guest-pick">
+          ${Object.keys(T.guests)
+            .map((w) => {
+              const n = T.guests[w].questions.filter((q) => askedIds.has(q.id)).length;
+              return `<button class="guest-btn" data-act="who" data-arg="${w}">${avatar(w, "big speaking")}<span class="g-name">${esc(D.characters[w].name)}さん</span><span class="small">${n} / ${T.guests[w].questions.length} ${esc(T.asked)}</span></button>`;
+            })
+            .join("")}
+        </div>`;
+    } else {
+      const w = ui.talkWho;
+      inner = `
+        <div class="speech">${avatar(w)}<p>${esc(D.characters[w].name)}さん：${esc(T.pickQuestion)}</p></div>
+        <div class="choices">
+          ${T.guests[w].questions
+            .map((q) => `<button class="choice" data-act="ask" data-arg="${q.id}">${esc(q.q)}${askedIds.has(q.id) ? ` <span class="badge">${esc(T.asked)}</span>` : ""}</button>`)
+            .join("")}
+        </div>
+        <button class="btn sub-btn" data-act="who" data-arg="">${esc(T.back)}</button>`;
+    }
+    materialFrame("talk", inner);
+    actions.who = (w) => {
+      ui.talkWho = w || null;
+      ui.currentMaterial = null;
+      VIEWS.talk();
+    };
+    actions.ask = (qid) => {
+      const w = ui.talkWho;
+      const q = T.guests[w].questions.find((x) => x.id === qid);
+      gameState.questionsAsked.push({ who: w, id: q.id, q: q.q, round: gameState.round, at: now() });
+      const added = reveal(q.reveals, "talk:" + q.id);
+      const lines = [["me", q.q], ...q.a];
+      if (added.length) lines.push(["sys", D.memo.added + "：" + added.map((id) => D.wishes[id].text).join("／")]);
+      dialogue(
+        lines,
+        () => {
+          ui.currentMaterial = null;
+          VIEWS.talk();
+        },
+        { scene: hubScene() + "｜" + D.materials.talk.name, bg: "inn", cast: [w] }
+      );
+    };
+  };
 
   /* --- 観光パンフレット --- */
   function spotCard(id, opts) {
     const s = SPOTS[id];
     opts = opts || {};
     return `
-      <div class="spot-card area-${s.area}">
+      <div class="spot-card">
         <div class="spot-photo" aria-hidden="true">${s.emoji}</div>
         <div class="spot-body">
-          <div class="spot-name">${esc(s.name)} <span class="area-tag ${s.area}">${esc(s.areaLabel)}</span></div>
-          <div class="spot-stars">自然 <b>${stars(s.nature)}</b>　カフェ <b>${stars(s.cafe)}</b><br>写真映え <b>${stars(s.photo)}</b></div>
-          ${opts.noText ? "" : `<p class="spot-text">${esc(s.text)}</p>`}
+          <div class="spot-name">${esc(s.name)} <span class="area-tag">${esc(s.district)}</span></div>
+          ${opts.noHours ? "" : hoursIcons(s.hours, s.hoursLabel)}
+          ${opts.brief ? `<p class="spot-text">${esc(s.brief)}</p>` : ""}
         </div>
       </div>`;
   }
 
-  function viewPamphlet() {
+  VIEWS.pamphlet = function viewPamphlet() {
     materialFrame(
       "pamphlet",
       `<h2>${esc(D.pamphlet.title)}</h2>
        <p class="small">${esc(D.pamphlet.note)}</p>
-       ${Object.keys(SPOTS).map((id) => spotCard(id)).join("")}`
+       ${Object.keys(SPOTS)
+         .map((id) => `<button class="spot-link" data-act="detail" data-arg="${id}">${spotCard(id, { brief: true })}<span class="more">${esc(D.pamphlet.more)} ›</span></button>`)
+         .join("")}`
+    );
+    actions.detail = (id) => openMaterial("spot:" + id, VIEWS.pamphlet);
+  };
+
+  function viewSpotDetail(id) {
+    const s = SPOTS[id];
+    const acts = (s.activities || [])
+      .map((a) => `<div class="activity"><b>${esc(a.name)}</b>${hoursIcons(a.slots)}</div>`)
+      .join("");
+    materialFrame(
+      "spot:" + id,
+      `<div class="spot-detail">
+         <div class="detail-photo" aria-hidden="true">${s.emoji}</div>
+         <h2>${esc(s.name)}</h2>
+         <p class="small">${esc(s.district)}／${esc(D.roads[s.road].name)}沿い</p>
+         <div class="detail-hours"><span class="dh-title">${esc(D.pamphlet.hoursTitle)}</span>${hoursIcons(s.hours, s.hoursLabel)}</div>
+         ${acts}
+         <ul class="detail-list">${s.detail.map((t) => `<li>${esc(t)}</li>`).join("")}</ul>
+       </div>`
     );
   }
 
-  /* --- 町の地図 --- */
+  /* --- 地図（観光マップ・ハザードマップ） --- */
   function mapSvg(mode) {
+    const L = D.mapLayout;
     const hz = mode === "hazard";
-    const pin = (x, y, label, cls) => `
+    const pin = (p, cls) => `
       <g class="pin ${cls}">
-        <circle cx="${x}" cy="${y}" r="7"/>
-        <text x="${x}" y="${y - 11}" text-anchor="middle">${label}</text>
+        <circle cx="${p.x}" cy="${p.y}" r="6"/>
+        <text x="${p.x}" y="${p.y + (p.ly || -10)}" text-anchor="middle">${esc(p.label)}</text>
       </g>`;
+    const roads = Object.entries(L.roadPaths)
+      .map(([k, r]) => `<path class="road" d="${r.d}"/>`)
+      .join("");
+    const roadLabels = Object.entries(L.roadPaths)
+      .map(([k, r]) => `<text class="road-label" x="${r.label.x}" y="${r.label.y}" text-anchor="${r.label.anchor}">${esc(D.roads[k].name)}</text>`)
+      .join("");
     return `
-    <svg class="map-svg" viewBox="0 0 340 290" role="img" aria-label="${hz ? "架空の土砂災害ハザードマップ" : "架空の観光マップ"}">
-      <rect x="0" y="0" width="340" height="290" fill="#eef3e6"/>
-      <path d="M0 0 H340 V125 Q300 140 250 132 Q190 150 130 135 Q70 150 0 132 Z" fill="${hz ? "#d9dfd2" : "#b9d6a4"}"/>
-      <path d="M20 115 L70 40 L110 95 L160 25 L215 100 L260 35 L320 110" fill="none" stroke="${hz ? "#a9b3a0" : "#7fae66"}" stroke-width="3"/>
-      ${hz ? "" : `<text x="300" y="20" class="area-label" text-anchor="end">山間部</text><text x="320" y="282" class="area-label" text-anchor="end">市街地</text>`}
-      <path d="M215 0 Q195 70 205 130 Q215 200 180 290" fill="none" stroke="#7fb7e6" stroke-width="7"/>
+    <svg class="map-svg ${hz ? "hz" : ""}" viewBox="${L.viewBox}" role="img" aria-label="${hz ? "架空の土砂災害ハザードマップ" : "架空の観光マップ"}">
+      <rect x="0" y="0" width="340" height="330" fill="${hz ? "#f4f4ef" : "#eef3e6"}"/>
+      <path d="${L.mountains}" fill="${hz ? "#dfe4d8" : "#b9d6a4"}"/>
+      <ellipse cx="${L.lake.cx}" cy="${L.lake.cy}" rx="${L.lake.rx}" ry="${L.lake.ry}" fill="#a9d3f0"/>
+      <path d="${L.river}" fill="none" stroke="#7fb7e6" stroke-width="6"/>
       ${
         hz
-          ? `<path class="zone yellow" d="M5 20 Q60 10 120 30 Q180 5 250 20 Q320 10 335 40 L335 120 Q290 132 240 126 Q180 140 125 128 Q70 140 5 124 Z"/>
-             <ellipse class="zone red" cx="95" cy="60" rx="38" ry="18"/>
-             <ellipse class="zone red" cx="232" cy="52" rx="40" ry="16"/>`
+          ? L.zones.yellow.map((d) => `<path class="zone yellow" d="${d}"/>`).join("") +
+            L.zones.red.map((e) => `<ellipse class="zone red" cx="${e.cx}" cy="${e.cy}" rx="${e.rx}" ry="${e.ry}"/>`).join("")
           : ""
       }
-      <path d="M170 185 L90 75 M170 185 L238 65 M170 185 L100 222 M170 185 L250 230" stroke="#b08a5a" stroke-width="3" stroke-dasharray="${hz ? "0" : "6 4"}" fill="none" opacity="${hz ? 0.35 : 1}"/>
-      <rect x="140" y="236" width="150" height="10" fill="#d8cdbb"/>
-      ${pin(90, 75, "森のカフェ", "spot")}
-      ${pin(238, 65, "渓谷の遊歩道", "spot")}
-      ${pin(100, 222, "まちなか植物園", "spot")}
-      ${pin(250, 230, "花時計カフェ", "spot")}
-      ${pin(170, 185, "民宿みどり荘", "inn")}
-      ${hz ? `<g class="pin shelter"><rect x="34" y="250" width="16" height="16" rx="3"/><text x="42" y="262" text-anchor="middle" class="shelter-mark">避</text><text x="56" y="263" class="shelter-label">公民館</text></g>` : ""}
+      <g class="roads">${roads}</g>
+      ${L.districts.map((d) => `<text class="district" x="${d.x}" y="${d.y}" text-anchor="middle">${esc(d.name)}</text>`).join("")}
+      <text class="pass-label" x="${L.pass.x}" y="${L.pass.y}" text-anchor="end">▲${esc(L.pass.name)}</text>
+      ${roadLabels}
+      <g class="station"><rect x="${L.station.x - 9}" y="${L.station.y - 5}" width="18" height="10" rx="2"/><text x="${L.station.x + (L.station.lx || 0)}" y="${L.station.y + (L.station.ly || 18)}" text-anchor="${L.station.anchor || "middle"}">${esc(L.station.label)}</text></g>
+      ${Object.values(SPOTS).map((s) => pin(s.map, "spot")).join("")}
+      ${pin(L.inn, "inn")}
+      ${
+        hz
+          ? L.shelters
+              .map(
+                (s) => `<g class="pin shelter"><rect x="${s.x - 7}" y="${s.y - 7}" width="14" height="14" rx="3"/><text x="${s.x}" y="${s.y + 3.5}" text-anchor="middle" class="shelter-mark">避</text><text x="${s.x}" y="${s.y + 18}" text-anchor="middle">${esc(s.label)}</text></g>`
+              )
+              .join("")
+          : ""
+      }
     </svg>`;
   }
 
-  function viewMap() {
-    gameState.viewedHazardMap = gameState.viewedHazardMap || ui.mapMode === "hazard";
-    const hz = ui.mapMode === "hazard";
-    const legend = hz ? D.map.hazardLegend : D.map.touristLegend;
-    const legendBtns = Object.entries(legend)
-      .map(
-        ([k, l]) => `<button class="legend-btn ${ui.legendKey === k ? "on" : ""}" data-act="legend" data-arg="${k}">
-            <span class="swatch sw-${hz ? "hz" : "tr"}-${k}"></span>${esc(l.label)}</button>`
-      )
-      .join("");
-    const exp = ui.legendKey && legend[ui.legendKey];
+  VIEWS.map = function viewMap() {
+    const M = D.map;
     materialFrame(
       "map",
-      `<div class="tabs" role="tablist">
-         <button role="tab" aria-selected="${!hz}" class="tab ${!hz ? "on" : ""}" data-act="mode" data-arg="tourist">${esc(D.map.tabTourist)}</button>
-         <button role="tab" aria-selected="${hz}" class="tab ${hz ? "on hz" : ""}" data-act="mode" data-arg="hazard">${esc(D.map.tabHazard)}</button>
-       </div>
-       <div class="map-box">${mapSvg(ui.mapMode)}</div>
-       <p class="small">${esc(hz ? D.map.hazardNote : D.map.note)}</p>
+      `<h2>${esc(M.title)}</h2>
+       <div class="map-box">${mapSvg("tourist")}</div>
+       <p class="small">${esc(M.note)}</p>
+       <div class="map-legend">${M.legend.map((l) => `<span><i class="lg-${l.cls}"></i>${esc(l.label)}</span>`).join("")}</div>
+       <h3 class="sub-h">${esc(M.roadsTitle)}</h3>
+       <ul class="road-list">
+         ${Object.values(D.roads)
+           .map((r) => `<li><b>${esc(r.name)}</b><span>${esc(r.to)}</span>${r.note ? `<span class="small">${esc(r.note)}</span>` : ""}</li>`)
+           .join("")}
+       </ul>`
+    );
+  };
+
+  VIEWS.hazard = function viewHazard() {
+    const H = D.hazard;
+    const legendBtns = Object.entries(H.legend)
+      .map(
+        ([k, l]) => `<button class="legend-btn ${ui.legendKey === k ? "on" : ""}" data-act="legend" data-arg="${k}">
+            <span class="swatch sw-hz-${k}"></span>${esc(l.label)}</button>`
+      )
+      .join("");
+    const exp = ui.legendKey && H.legend[ui.legendKey];
+    materialFrame(
+      "hazard",
+      `<div class="tag">${esc(H.tag)}</div>
+       <h2>${esc(H.title)}</h2>
+       <div class="map-box">${mapSvg("hazard")}</div>
+       <p class="small">${esc(H.note)}</p>
        <div class="legend">${legendBtns}</div>
        <div class="legend-exp" aria-live="polite">${exp ? `<b>${esc(exp.label)}</b><br>${esc(exp.text)}` : "凡例をタップすると説明が表示されます。"}</div>
-       ${hz ? `<div class="note">${esc(D.map.caution)}</div>` : ""}
-       ${checkBlock("map")}`
+       <div class="note">${esc(H.caution)}</div>`
     );
-    actions.mode = (m) => {
-      ui.mapMode = m;
-      ui.legendKey = null;
-      if (m === "hazard") gameState.viewedHazardMap = true;
-      viewMap();
-    };
     actions.legend = (k) => {
       ui.legendKey = k;
-      viewMap();
+      VIEWS.hazard();
     };
-    bindCheck("map", viewMap);
-  }
+  };
 
-  /* --- 天気予報 --- */
-  function viewWeather() {
+  /* --- 口コミサイト --- */
+  VIEWS.reviews = function viewReviews() {
+    const R = D.reviews;
+    const st = (n) => "★".repeat(n) + "☆".repeat(5 - n);
+    materialFrame(
+      "reviews",
+      `<div class="tag">${esc(R.tag)}</div>
+       <h2>${esc(R.title)}</h2>
+       ${Object.keys(SPOTS)
+         .map(
+           (id) => `<section class="review-spot">
+              <h3><span aria-hidden="true">${SPOTS[id].emoji}</span> ${esc(SPOTS[id].name)}</h3>
+              ${(R.items[id] || []).map((r) => `<div class="review"><span class="r-stars">${st(r.stars)}</span><p>「${esc(r.text)}」</p></div>`).join("")}
+            </section>`
+         )
+         .join("")}`
+    );
+  };
+
+  /* --- 天気予報 → 関連記事 → 防災情報サイト → ハザードマップ --- */
+  VIEWS.weather = function viewWeather() {
     const W = D.weather;
-    const B = W.bosai;
-    const day = (d) => `<div class="day"><span class="d-label">${esc(d.label)}</span><span class="d-icon" aria-hidden="true">${d.icon}</span><span>${esc(d.weather)}</span></div>`;
     materialFrame(
       "weather",
       `<h2>${esc(W.title)}</h2>
        <div class="forecast">
-         <div class="day big"><span class="d-label">${esc(W.tomorrow.label)}</span><span class="d-icon" aria-hidden="true">${W.tomorrow.icon}</span><span>${esc(W.tomorrow.weather)}</span></div>
-         <p class="small center">${esc(W.tomorrow.detail)}</p>
+         <p class="fc-title">${esc(W.dayLabel)}</p>
+         <div class="fc-row">
+           ${W.forecast
+             .map((f) => `<div class="day"><span class="d-label">${SLOTS[f.slot].icon} ${esc(SLOTS[f.slot].label)}</span><span class="d-icon" aria-hidden="true">${f.icon}</span><span>${esc(f.weather)}</span></div>`)
+             .join("")}
+         </div>
        </div>
-       <button class="btn" data-act="hist">${esc(ui.showHistory ? W.historyHide : W.historyButton)}</button>
-       ${
-         ui.showHistory
-           ? `<div class="history">${W.history.map(day).join("")}</div>
-              <div class="note">${esc(W.historyNote)}</div>`
-           : ""
-       }
-       <button class="btn bosai-btn" data-act="bosai">${esc(ui.showBosai ? W.bosaiHide : W.bosaiButton)}</button>
-       ${
-         ui.showBosai
-           ? `<div class="bosai-card">
-                <div class="tag">${esc(B.tag)}</div>
-                <p class="bosai-title">${esc(B.title)}</p>
-                <ul class="bosai-rows">
-                  ${B.rows.map((r) => `<li class="${r.level}"><b>${esc(r.area)}</b><span>${esc(r.status)}</span></li>`).join("")}
-                </ul>
-                <p class="bosai-lv4"><span class="lv">レベル4</span>${esc(B.lv4)}</p>
-                <p class="small">${esc(B.note)}</p>
-              </div>`
-           : ""
-       }
-       ${checkBlock("weather")}`
+       <div class="note">${esc(W.recent)}</div>
+       <div class="note outlook">${esc(W.outlook)}</div>
+       <div class="related">
+         <p class="small">${esc(W.linkTitle)}</p>
+         <button class="link-btn" data-act="article">📰 ${esc(W.link)} ›</button>
+       </div>`
     );
-    actions.hist = () => {
-      ui.showHistory = !ui.showHistory;
-      if (ui.showHistory) gameState.viewedRainHistory = true;
-      viewWeather();
+    actions.article = () => openMaterial("article", VIEWS.weather);
+  };
+
+  VIEWS.article = function viewArticle() {
+    const A = D.article;
+    materialFrame(
+      "article",
+      `<div class="tag">${esc(A.tag)}</div>
+       <h2>${esc(A.title)}</h2>
+       <div class="article-body">${A.body.map((p) => `<p>${esc(p)}</p>`).join("")}</div>
+       <button class="link-btn" data-act="site">🔎 ${esc(A.link)} ›</button>`
+    );
+    actions.site = () => openMaterial("site", VIEWS.article);
+  };
+
+  VIEWS.site = function viewSite() {
+    const S = D.site;
+    materialFrame(
+      "site",
+      `<div class="site-box">
+         <div class="tag">${esc(S.tag)}</div>
+         <h2>🏛️ ${esc(S.title)}</h2>
+         <p>${esc(S.lead)}</p>
+         ${S.links.map((l) => `<button class="link-btn big" data-act="hazard" data-arg="${l.key}">⚠️ ${esc(l.label)} ›</button>`).join("")}
+         ${gameState.hazardDiscovered ? `<div class="note ok">${esc(S.found)}</div>` : ""}
+         <p class="small">${esc(S.kikikuru)}</p>
+       </div>`
+    );
+    actions.hazard = () => {
+      if (!gameState.hazardDiscovered) {
+        gameState.hazardDiscovered = {
+          at: now(),
+          round: gameState.round,
+          openedCountBefore: gameState.openedMaterials.length,
+        };
+      }
+      openMaterial("hazard", VIEWS.site);
     };
-    actions.bosai = () => {
-      ui.showBosai = !ui.showBosai;
-      if (ui.showBosai) gameState.viewedBosaiInfo = true;
-      viewWeather();
-    };
-    bindCheck("weather", viewWeather);
-  }
+  };
 
   /* --- 地域のお知らせ --- */
   // 斜面の写真（仮のイラスト）。zoom=true で湧水部分を拡大
@@ -603,17 +748,17 @@
         <circle cx="150" cy="95" r="52" fill="none" stroke="#e0503a" stroke-width="3" stroke-dasharray="6 4"/>
       </svg>`;
     }
-    return `<svg class="photo-svg" viewBox="0 0 300 170" role="img" aria-label="報告があった斜面の写真">
+    return `<svg class="photo-svg" viewBox="0 0 300 170" role="img" aria-label="湧水が確認された斜面の写真">
       <rect width="300" height="170" fill="#cfd8dc"/>
       <path d="M0 170 L0 50 Q60 30 120 60 Q180 90 300 80 V170 Z" fill="#6d8f4e"/>
       <path d="M60 170 L90 95 Q120 80 160 110 L190 170 Z" fill="#8a7352"/>
       <path d="M124 108 Q122 135 118 170" stroke="#7fc4ef" stroke-width="3" fill="none"/>
       <circle cx="124" cy="112" r="16" fill="none" stroke="#e0503a" stroke-width="2" stroke-dasharray="4 3"/>
-      <path d="M200 60 l8 -14 l8 14 Z M230 70 l8 -14 l8 14 Z" fill="#3f6a2e"/>
+      <path d="M0 150 Q150 135 300 150" stroke="#9a9a9a" stroke-width="10" fill="none"/>
     </svg>`;
   }
 
-  function viewNotice() {
+  VIEWS.notice = function viewNotice() {
     const N = D.notice;
     materialFrame(
       "notice",
@@ -623,50 +768,81 @@
          <ul class="notice-others">${N.others.map((o) => `<li>${esc(o)}</li>`).join("")}</ul>
          <div class="article">
            <p class="article-title">⚠ ${esc(N.articleTitle)}</p>
-           <p>${esc(N.body)}</p>
+           ${N.body.map((p) => `<p>${esc(p)}</p>`).join("")}
            <button class="photo-btn" data-act="photo" aria-pressed="${ui.photoZoom}">${slopeSvg(ui.photoZoom)}</button>
            <p class="small">${esc(ui.photoZoom ? N.photoZoomCaption : N.photoCaption)}</p>
-           ${ui.photoZoom || gameState.viewedNoticePhoto ? `<div class="note">${esc(N.explain)}</div>` : ""}
+           ${ui.photoZoom ? `<div class="note">${esc(N.explain)}</div>` : ""}
          </div>
-       </div>
-       ${checkBlock("notice")}`
+       </div>`
     );
     actions.photo = () => {
       ui.photoZoom = !ui.photoZoom;
       if (ui.photoZoom) gameState.viewedNoticePhoto = true;
-      viewNotice();
+      VIEWS.notice();
     };
-    bindCheck("notice", viewNotice);
-  }
+  };
+
+  /* --- 予約情報 --- */
+  VIEWS.reservation = function viewReservation() {
+    const R = D.reservation;
+    materialFrame(
+      "reservation",
+      `<div class="ledger">
+         <div class="tag">${esc(R.tag)}</div>
+         <h2>📋 ${esc(R.title)}</h2>
+         <table class="ledger-table">
+           ${R.rows.map((r) => `<tr><th>${esc(r.label)}</th><td>${esc(r.value)}</td></tr>`).join("")}
+         </table>
+       </div>`
+    );
+  };
 
   /* ---------------- ③ 旅行プラン作成／⑤ プラン修正 ---------------- */
   function board() {
     const retry = gameState.round === 2;
     logScene(retry ? "s5_board" : "s3");
     const B = D.board;
-    const slot = (s) => {
-      const id = ui.draft[s];
-      return `<button class="slot ${ui.activeSlot === s ? "active" : ""}" data-act="slot" data-arg="${s}" aria-pressed="${ui.activeSlot === s}">
-          <span class="slot-label">${esc(B[s])}</span>
+    const plan = ui.plan;
+    const count = planCount(plan);
+    const active = ui.activeSlot;
+    const slotBtn = (s) => {
+      const id = plan[s];
+      const breakfast = s === "morning" && knows("breakfast");
+      return `<button class="slot ${active === s ? "active" : ""}" data-act="slot" data-arg="${s}" aria-pressed="${active === s}">
+          <span class="slot-label">${SLOTS[s].icon} ${esc(SLOTS[s].label)}</span>
           <span class="slot-val">${id ? esc(SPOTS[id].name) : esc(B.empty)}</span>
+          ${breakfast ? `<span class="slot-note">🍚 ${esc(B.breakfastNote)}</span>` : ""}
         </button>`;
     };
     const cards = Object.keys(SPOTS)
       .map((id) => {
         const s = SPOTS[id];
-        const other = ui.activeSlot === "am" ? ui.draft.pm : ui.draft.am;
-        const usedOther = other === id;
-        const chosen = ui.draft[ui.activeSlot] === id;
-        return `<button class="pick-card area-${s.area} ${chosen ? "chosen" : ""}" data-act="pick" data-arg="${id}" ${usedOther ? "disabled" : ""}>
+        const usedIn = SLOT_KEYS.find((k) => k !== active && plan[k] === id);
+        const closed = !s.hours.includes(active);
+        const full = !plan[active] && count >= J.basic.count;
+        const chosen = plan[active] === id;
+        const disabled = !chosen && (closed || usedIn || full);
+        let tag = "";
+        if (!chosen) {
+          if (usedIn) tag = `<span class="closed used">${esc(SLOTS[usedIn].label)}${esc(B.usedIn)}</span>`;
+          else if (closed) tag = `<span class="closed">${esc(SLOTS[active].label)}${esc(B.closed)}</span>`;
+          else if (full) tag = `<span class="closed used">${esc(B.full)}</span>`;
+        }
+        // 体験の時間は、パンフレットで詳細を見た施設だけ表示
+        const acts = gameState.viewedSpotDetails.includes(id) && s.activities
+          ? s.activities.map((a) => `<span class="pc-act">${esc(a.short)}：${a.slots.map((x) => esc(SLOTS[x].label)).join("・")}</span>`).join("")
+          : "";
+        return `<button class="pick-card ${chosen ? "chosen" : ""}" data-act="pick" data-arg="${id}" ${disabled ? "disabled" : ""}>
             <span class="pc-photo" aria-hidden="true">${s.emoji}</span>
             <span class="pc-name">${esc(s.name)}</span>
-            <span class="area-tag ${s.area}">${esc(s.areaLabel)}</span>
-            <span class="pc-stars">自然${stars(s.nature)}<br>カフェ${stars(s.cafe)}<br>写真${stars(s.photo)}</span>
-            ${usedOther ? `<span class="closed used">${ui.activeSlot === "am" ? "午後" : "午前"}で選択中</span>` : ""}
+            <span class="area-tag">${esc(s.district)}</span>
+            ${hoursIcons(s.hours, s.hoursLabel)}
+            ${acts}
+            ${tag}
           </button>`;
       })
       .join("");
-    const ready = ui.draft.am && ui.draft.pm;
+    const ready = count === J.basic.count;
     render({
       scene: retry ? D.scenes.s5 : D.scenes.s3,
       bg: "board",
@@ -678,7 +854,7 @@
         </div>
         ${thinkBubble(ready ? B.ready : retry ? B.retryLead : B.lead)}
         <p class="lead small">${esc(B.howTo)}</p>
-        <div class="slots">${slot("am")}${slot("pm")}</div>
+        <div class="slots three">${SLOT_KEYS.map(slotBtn).join("")}</div>
         <div class="pick-grid">${cards}</div>`,
       footer: `
         <div class="row">
@@ -692,80 +868,111 @@
       fn();
     };
     actions.slot = (s) => {
+      if (ui.activeSlot === s && plan[s]) plan[s] = null; // 同じ枠をもう一度タップで空にする
       ui.activeSlot = s;
       board();
     };
     actions.pick = (id) => {
-      ui.draft[ui.activeSlot] = id;
-      if (ui.activeSlot === "am" && !ui.draft.pm) ui.activeSlot = "pm";
-      else if (ui.activeSlot === "pm" && !ui.draft.am) ui.activeSlot = "am";
+      if (plan[active] === id) plan[active] = null;
+      else plan[active] = id;
+      // 次の空き枠へ（2か所そろうまで）
+      if (planCount(plan) < J.basic.count) {
+        const nextEmpty = SLOT_KEYS.find((k) => !plan[k] && k !== active);
+        if (plan[active] && nextEmpty) ui.activeSlot = nextEmpty;
+      }
       board();
     };
     actions.memo = leave(() => openMaterial("memo", board));
     actions.mat = leave(hub);
-    actions.go = leave(retry ? confirmFinal : presentation);
+    actions.go = () => {
+      if (!checkBasic()) return;
+      leave(retry ? confirmFinal : presentation)();
+    };
   }
 
-  /* ---------------- ④ 母へのプレゼン（初回の判定） ---------------- */
+  // 基本条件の確認（問題があれば提出せずにその場で直せる）
+  function checkBasic() {
+    const issues = basicIssues(ui.plan);
+    if (!issues.length) return true;
+    const c = issues[0];
+    const known = knows(c.knownBy);
+    gameState.basicIssues.push({ id: c.id, round: gameState.round, plan: planRecord(ui.plan), known, at: now() });
+    confirmModal({
+      title: "ちょっと待って",
+      body: `${thinkBubble(known ? c.known : c.unknown)}`,
+      yes: "プランを見直す",
+    });
+    return false;
+  }
+
+  /* ---------------- ④ 母の安全チェック ---------------- */
   function planSummary(p) {
     return `<div class="plan-summary">
-        <div><span class="slot-label">午前</span>${spotCard(p.am, { noText: true })}</div>
-        <div><span class="slot-label">午後</span>${spotCard(p.pm, { noText: true })}</div>
+        ${planEntries(p)
+          .map(([s, id]) => `<div><span class="slot-label">${SLOTS[s].icon} ${esc(SLOTS[s].label)}</span>${spotCard(id, { noHours: true })}</div>`)
+          .join("")}
       </div>`;
+  }
+
+  function copyPlan(p) {
+    return Object.assign({}, p);
   }
 
   function presentation() {
     logScene("s4");
-    const plan = { am: ui.draft.am, pm: ui.draft.pm };
-    // この時点で初回のプランと調査履歴を記録する
-    gameState.firstPlan = planRecord(plan);
-    gameState.firstInvestigation = investigationSnapshot();
-    dialogue(D.present.intro, askReason, { scene: D.scenes.s4, bg: "evening", cast: ["mom"], extra: planSummary(plan) });
+    const plan = copyPlan(ui.plan);
+    gameState.firstPlan = planRecord(plan); // この時点の初回プランを記録
+    dialogue(D.present.intro, () => runSafety(plan, 1), { scene: D.scenes.s4, bg: "evening", cast: ["mom"], extra: planSummary(plan) });
   }
 
-  function askReason() {
+  function runSafety(plan, round) {
+    const r = safetyCheck(plan);
+    gameState.safetyChecks.push({ round, plan: planRecord(plan), pass: r.pass, issues: r.issues, at: now() });
+    if (round === 1) gameState.firstSafety = { pass: r.pass, issues: r.issues };
+    else gameState.finalSafety = { pass: r.pass, issues: r.issues };
+    const P = D.present;
+    const opts = { scene: round === 1 ? D.scenes.s4 : D.scenes.s5, bg: "evening", cast: ["mom"] };
+    if (r.pass) {
+      if (round === 1) {
+        gameState.finalPlan = planRecord(plan);
+        gameState.finalSafety = { pass: true, issues: [] };
+      }
+      return safetyPassCard(() => dialogue(round === 1 ? P.pass : P.passRetry, () => propose(plan), opts));
+    }
+    if (round === 1) {
+      // 不合格：母は答えを言わずに調査を促す → 1回だけ修正できる
+      const types = [...new Set(r.issues.map((i) => i.type))];
+      const lines = [...P.fail, ...types.map((t) => P.failHints[t]), ...P.failEnd];
+      gameState.round = 2;
+      return dialogue(lines, hub, opts);
+    }
+    gameState.result = "BAD";
+    badEnd();
+  }
+
+  function safetyPassCard(done) {
     const P = D.present;
     render({
-      scene: D.scenes.s4,
+      scene: gameState.round === 1 ? D.scenes.s4 : D.scenes.s5,
       bg: "evening",
       body: `
-        ${planSummary(ui.draft)}
-        <div class="speech">${avatar("mom")}<p>${esc(P.question)}</p></div>
-        <div class="choices">
-          ${Object.entries(P.reasons).map(([k, t]) => `<button class="choice" data-act="reason" data-arg="${k}"><b>${k}</b> ${esc(t)}</button>`).join("")}
+        <div class="check-card">
+          <p class="check-title">${avatar("mom")} ${esc(P.checkTitle)}</p>
+          <ul class="checklist">
+            ${J.safety.items.map((t) => `<li><span class="ck" aria-hidden="true">✔</span><div>${esc(t)}</div></li>`).join("")}
+          </ul>
         </div>`,
+      footer: `<button class="btn primary" data-act="go" data-autofocus>${esc(D.ui.next)}</button>`,
     });
-    actions.reason = onReason;
+    actions.go = done;
   }
 
-  function onReason(reason) {
-    const plan = { am: ui.draft.am, pm: ui.draft.pm };
-    const j = evaluate(plan, reason, 1);
-    gameState.firstReason = reason;
-    gameState.firstJudge = j;
-    gameState.presentations.push({ round: 1, plan, reason, judge: j, at: now() });
-    const opts = { scene: D.scenes.s4, bg: "evening", cast: ["mom"] };
-    if (j.success) {
-      // 分岐A：再調査なしで GOOD END
-      gameState.result = "GOOD_FIRST";
-      gameState.finalPlan = planRecord(plan);
-      gameState.finalInvestigation = gameState.firstInvestigation;
-      gameState.finalJudge = j;
-      dialogue(D.present.success, goodEnd, opts);
-    } else {
-      // 分岐B：母のヒント → 1回だけ再調査・プラン修正
-      gameState.hintCount++;
-      gameState.round = 2;
-      dialogue(D.present.insufficient, hub, opts);
-    }
-  }
-
-  /* ---------------- ⑤ 最終提出（最終判定） ---------------- */
+  /* ---------------- ⑤ 最終提出 ---------------- */
   function confirmFinal() {
     const B = D.board;
     confirmModal({
       title: B.confirmTitle,
-      body: planSummary(ui.draft),
+      body: planSummary(ui.plan),
       yes: B.confirmYes,
       no: B.confirmNo,
       onYes: submitFinal,
@@ -773,37 +980,44 @@
   }
 
   function submitFinal() {
-    const plan = { am: ui.draft.am, pm: ui.draft.pm };
-    const j = evaluate(plan, null, 2);
+    const plan = copyPlan(ui.plan);
     gameState.finalPlan = planRecord(plan);
-    gameState.finalInvestigation = investigationSnapshot();
-    gameState.finalJudge = j;
-    gameState.presentations.push({ round: 2, plan, reason: null, judge: j, at: now() });
     logScene("final");
-    if (j.success) {
-      gameState.result = "GOOD_RETRY";
-      dialogue(D.finalSuccess, goodEnd, { scene: D.scenes.s5, bg: "evening", cast: ["mom"], extra: planSummary(plan) });
-    } else {
-      gameState.result = "BAD";
-      badEnd();
-    }
+    dialogue(D.present.finalIntro, () => runSafety(plan, 2), { scene: D.scenes.s5, bg: "evening", cast: ["mom"], extra: planSummary(plan) });
   }
 
-  /* ---------------- ⑥ GOOD END ---------------- */
-  function goodEnd() {
+  /* ---------------- ⑥ 2人への提案 → GOOD / NORMAL ---------------- */
+  function propose(plan) {
     logScene("s6");
-    const G = D.good;
+    const Pr = D.propose;
+    const sat = satisfaction(plan);
+    gameState.satisfaction = sat;
+    const allOk = Object.values(sat).every((x) => x.ok);
+    gameState.result = allOk ? "GOOD" : "NORMAL";
     const opts = { scene: D.scenes.s6, bg: "morning", cast: ["misaki", "yui", "mom"] };
-    const planCard = `<div class="recommend"><p class="rec-title">${esc(G.planTitle)}</p>${planSummary(gameState.finalPlan)}</div>`;
-    transition(G.transition, () =>
-      dialogue(G.before, () => dialogue(G.after, goodCard, Object.assign({}, opts, { extra: planCard })), opts)
+    const planCard = `<div class="recommend"><p class="rec-title">${esc(Pr.planTitle)}</p>${planSummary(plan)}</div>`;
+    let lines;
+    if (allOk) {
+      lines = D.good.lines;
+    } else {
+      // 施設ごとの反応 → 満たせなかった希望 → 母のひとこと
+      const reacts = planEntries(plan).map(([slot, id]) => {
+        const s = SPOTS[id];
+        const act = s.activities && s.activityReaction && s.activities.some((a) => a.slots.includes(slot));
+        return act ? s.activityReaction : s.reaction;
+      });
+      const unsat = Object.keys(sat).filter((w) => !sat[w].ok).flatMap((w) => D.normal.unsatisfied[w]);
+      lines = [...reacts, ...unsat, ...D.normal.after];
+    }
+    transition(Pr.transition, () =>
+      dialogue(Pr.before, () => dialogue(lines, () => (allOk ? endCard("good", D.good, planSummary(plan)) : endCard("normal", D.normal, planSummary(plan))), Object.assign({}, opts, { extra: planCard })), opts)
     );
   }
 
   function endCard(kind, E, extra) {
     render({
-      scene: kind === "good" ? D.scenes.s6 : D.scenes.s7,
-      bg: kind === "good" ? "morning" : "evening",
+      scene: D.scenes[kind],
+      bg: kind === "bad" ? "evening" : "morning",
       body: `
         <div class="end-card ${kind}">
           <div class="end-badge">${esc(E.badge)}</div>
@@ -816,30 +1030,26 @@
     actions.go = reflection;
   }
 
-  function goodCard() {
-    endCard("good", D.good, planSummary(gameState.finalPlan));
-  }
-
-  /* ---------------- ⑦ BAD END ---------------- */
+  /* ---------------- BAD END ---------------- */
   function badEnd() {
-    logScene("s7");
+    logScene("bad");
     dialogue(D.bad.lines, () => endCard("bad", D.bad, `<p class="small">${esc(D.bad.note)}</p>`), {
-      scene: D.scenes.s7,
+      scene: D.scenes.bad,
       bg: "evening",
       cast: ["mom"],
     });
   }
 
-  /* ---------------- ⑧ 振り返り（共通。正解の組み合わせは表示しない） ---------------- */
+  /* ---------------- 振り返り（全エンディング共通） ---------------- */
   function reflection() {
-    logScene("s8");
+    logScene("reflection");
     if (!gameState.finishedAt) {
       gameState.finishedAt = new Date().toISOString();
       saveLog();
     }
     const R = D.reflection;
     render({
-      scene: D.scenes.s8,
+      scene: D.scenes.reflection,
       bg: "paper",
       body: `
         <h2 class="reflect-title">${esc(R.title)}</h2>
@@ -874,8 +1084,8 @@
       return [];
     }
   }
-  function download(obj, name) {
-    const blob = new Blob([JSON.stringify(obj, null, 2)], { type: "application/json" });
+  function downloadText(text, name, type) {
+    const blob = new Blob([text], { type });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
     a.download = name;
@@ -885,6 +1095,44 @@
       URL.revokeObjectURL(a.href);
       a.remove();
     }, 500);
+  }
+  function download(obj, name) {
+    downloadText(JSON.stringify(obj, null, 2), name, "application/json");
+  }
+
+  // 1プレイ＝1行のCSV（表計算ソフトで開ける形）
+  const CSV_COLS = [
+    ["playId", (l) => l.playId],
+    ["version", (l) => l.version],
+    ["startedAt", (l) => l.startedAt],
+    ["finishedAt", (l) => l.finishedAt],
+    ["result", (l) => l.result],
+    ["firstPlan", (l) => planText(l.firstPlan)],
+    ["firstSafety", (l) => (l.firstSafety ? (l.firstSafety.pass ? "PASS" : "FAIL") : "")],
+    ["firstSafetyIssues", (l) => (l.firstSafety ? l.firstSafety.issues.map((i) => i.spot + ":" + i.type).join(" ") : "")],
+    ["finalPlan", (l) => planText(l.finalPlan)],
+    ["finalSafety", (l) => (l.finalSafety ? (l.finalSafety.pass ? "PASS" : "FAIL") : "")],
+    ["misakiSatisfied", (l) => (l.satisfaction ? l.satisfaction.misaki.ok : "")],
+    ["yuiSatisfied", (l) => (l.satisfaction ? l.satisfaction.yui.ok : "")],
+    ["openedOrder", (l) => l.openedMaterials.map((m) => m.key).join(">")],
+    ["openedAfterFail", (l) => (l.openedAfterFail || []).join(">")],
+    ["questionsAsked", (l) => l.questionsAsked.map((q) => q.id).join(" ")],
+    ["viewedWeatherArticle", (l) => l.viewedWeatherArticle],
+    ["viewedBosaiSite", (l) => l.viewedBosaiSite],
+    ["hazardDiscovered", (l) => !!l.hazardDiscovered],
+    ["hazardDiscoveredRound", (l) => (l.hazardDiscovered ? l.hazardDiscovered.round : "")],
+    ["hazardDiscoveredAfterOpens", (l) => (l.hazardDiscovered ? l.hazardDiscovered.openedCountBefore : "")],
+    ["basicIssues", (l) => l.basicIssues.map((b) => b.id + (b.known ? "(known)" : "(unknown)")).join(" ")],
+    ["knownWishes", (l) => l.knownWishes.join(" ")],
+  ];
+  function toCsv(logs) {
+    const cell = (v) => {
+      const s = v === null || v === undefined ? "" : String(v);
+      return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+    };
+    const head = CSV_COLS.map((c) => c[0]).join(",");
+    const rows = logs.map((l) => CSV_COLS.map((c) => cell(c[1](l))).join(","));
+    return "﻿" + [head, ...rows].join("\r\n");
   }
 
   // 開発者パネル（URLに ?dev=1 を付けたときだけ表示）
@@ -896,10 +1144,11 @@
       <div class="modal-box dev-box">
         <p class="modal-title">開発者用ログ</p>
         <pre>${esc(cur)}</pre>
-        <p class="small">保存済みプレイ数：${loadLogs().length}</p>
+        <p class="small">保存済みプレイ数：${loadLogs().length}（振り返り画面まで進むと保存）</p>
         <div class="row wrap">
           <button class="btn" data-d="cur">現在のログJSON</button>
           <button class="btn" data-d="all">全ログJSON</button>
+          <button class="btn" data-d="csv">全ログCSV</button>
           <button class="btn danger" data-d="clear">保存ログ削除</button>
           <button class="btn primary" data-d="close">閉じる</button>
         </div>
@@ -911,6 +1160,7 @@
       const k = d.dataset.d;
       if (k === "cur" && gameState) download(gameState, `amePlanner_${gameState.playId}.json`);
       if (k === "all") download(loadLogs(), "amePlanner_all_logs.json");
+      if (k === "csv") downloadText(toCsv(loadLogs()), "amePlanner_all_logs.csv", "text/csv");
       if (k === "clear") {
         try {
           localStorage.removeItem(LOG_KEY);
@@ -931,6 +1181,10 @@
     },
     title,
     startGame,
+    safetyCheck,
+    satisfaction,
+    toCsv,
+    loadLogs,
   };
 
   title();

@@ -357,3 +357,91 @@ p { line-height: 1.7; margin: 0.4em 0; }
 .reflect p { font-size: .9rem; }
 .reflect.last { text-align: center; background: #fffbea; }
 .modal-box .plan-summary .spot-card { margin: 4px 0 6px; }
+
+/* ---------- Ver.2.2：営業時間アイコン ---------- */
+.area-tag { background: #6b7b8a; }
+.hours { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 3px; margin: 3px 0; }
+.hours-label { font-size: .7rem; color: var(--sub); margin-right: 2px; }
+.hours .h { display: inline-flex; align-items: center; gap: 1px; font-size: .7rem; padding: 1px 5px; border-radius: 6px; border: 1px solid var(--line); line-height: 1.4; }
+.hours .h.on { background: #e3f1e8; border-color: #9cc9ad; color: #1f5a3c; font-weight: bold; }
+.hours .h.off { background: #f1f1f1; color: #aaa; text-decoration: line-through; }
+.hours .h.off span { filter: grayscale(1); opacity: .5; }
+
+/* ---------- Ver.2.2：パンフレット ---------- */
+.spot-link { display: block; width: 100%; text-align: left; background: none; border: 0; padding: 0; cursor: pointer; margin-bottom: 4px; }
+.spot-link .spot-card { margin: 8px 0 0; border-left-color: var(--primary); }
+.spot-link .more { display: block; text-align: right; font-size: .78rem; color: var(--primary); font-weight: bold; padding: 0 6px; }
+.spot-link:focus-visible { outline: 3px solid #f0b429; outline-offset: 2px; border-radius: 12px; }
+.spot-detail { background: #fff; border-radius: 12px; padding: 14px; }
+.detail-photo { font-size: 2.6rem; text-align: center; background: #eef2e8; border-radius: 10px; padding: 14px 0; }
+.detail-hours { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 8px 0; }
+.dh-title { font-size: .78rem; font-weight: bold; }
+.activity { background: #fff8e1; border-radius: 8px; padding: 6px 10px; margin: 6px 0; font-size: .85rem; }
+.activity b { display: block; }
+.detail-list { padding-left: 1.2em; line-height: 1.7; font-size: .92rem; }
+
+/* ---------- Ver.2.2：地図 ---------- */
+.map-svg text { font-size: 10px; }
+.map-svg .road { fill: none; stroke: #b08a5a; stroke-width: 4; stroke-linecap: round; }
+.map-svg.hz .road { opacity: .45; }
+.map-svg .road-label { font-size: 9px; fill: #6b4a1f; font-weight: bold; }
+.map-svg .district { font-size: 11px; font-weight: bold; fill: #2d4a2a; }
+.map-svg .pass-label { font-size: 9px; fill: #555; }
+.map-svg .station rect { fill: #555; }
+.map-svg .station text { font-size: 9px; }
+.map-svg .pin.shelter text { font-size: 9px; }
+.map-legend { display: flex; flex-wrap: wrap; gap: 10px; font-size: .78rem; margin: 6px 0; }
+.map-legend i { display: inline-block; width: 12px; height: 12px; border-radius: 50%; margin-right: 4px; vertical-align: -1px; }
+.lg-spot { background: #e0503a; }
+.lg-inn { background: #2b5fb5; }
+.lg-road { background: #b08a5a; border-radius: 2px !important; height: 4px !important; vertical-align: 3px !important; }
+.lg-river { background: #7fb7e6; }
+.sub-h { font-size: .95rem; margin: 12px 0 6px; }
+.road-list { list-style: none; padding: 0; margin: 0; }
+.road-list li { display: flex; flex-direction: column; gap: 2px; background: #fff; border-radius: 10px; padding: 8px 10px; margin-bottom: 6px; font-size: .88rem; }
+
+/* ---------- Ver.2.2：口コミ・天気・記事・サイト・予約 ---------- */
+.review-spot { background: #fff; border-radius: 12px; padding: 10px 12px; margin: 10px 0; }
+.review-spot h3 { font-size: .95rem; margin: 0 0 6px; }
+.review { border-top: 1px dashed var(--line); padding: 6px 0; }
+.review p { margin: 2px 0 0; font-size: .88rem; }
+.r-stars { color: #d49b1a; font-size: .8rem; letter-spacing: 1px; }
+.fc-title { font-weight: bold; text-align: center; margin: 0 0 6px; }
+.fc-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.fc-row .day { background: #f3f7fb; }
+.note.outlook { background: #f3e6f8; border-left-color: var(--lv4); }
+.related { margin-top: 16px; border-top: 2px dashed var(--line); padding-top: 8px; }
+.link-btn { display: block; width: 100%; text-align: left; background: #fff; border: 2px solid #4a7bd0; color: #234f9c; border-radius: 12px; padding: 12px; font-weight: bold; cursor: pointer; line-height: 1.5; margin: 8px 0; min-height: 48px; }
+.link-btn.big { border-color: #b8860b; color: #7a5500; background: #fffbea; }
+.link-btn:focus-visible, .guest-btn:focus-visible { outline: 3px solid #f0b429; outline-offset: 2px; }
+.article-body { background: #fff; border-radius: 12px; padding: 10px 12px; }
+.site-box { background: #fff; border: 2px solid #2b3a46; border-radius: 12px; padding: 12px; }
+.ledger { background: #fff; border-radius: 12px; padding: 12px; border: 2px solid #c9b98f; }
+.ledger-table { width: 100%; border-collapse: collapse; font-size: .9rem; }
+.ledger-table th { text-align: left; white-space: nowrap; padding: 8px 8px 8px 0; color: var(--sub); font-weight: normal; vertical-align: top; width: 5em; }
+.ledger-table td { padding: 8px 0; border-bottom: 1px dashed var(--line); }
+.ledger-table th { border-bottom: 1px dashed var(--line); }
+
+/* ---------- Ver.2.2：宿泊客との会話・お願いメモ ---------- */
+.guest-pick { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
+.guest-btn { display: flex; flex-direction: column; align-items: center; gap: 6px; background: #fff; border: 2px solid var(--line); border-radius: var(--radius); padding: 14px 6px; cursor: pointer; }
+.guest-btn .avatar.big { width: 64px; height: 64px; font-size: 1.4rem; }
+.g-name { font-weight: bold; }
+.sub-btn { margin-top: 12px; }
+.choice .badge { margin-left: 4px; }
+.memo-wishes { margin: 4px 0 0; padding-left: 1.1em; font-size: .9rem; line-height: 1.6; }
+.badge.found { background: #fff1b8; color: #7a5500; font-weight: bold; }
+
+/* ---------- Ver.2.2：プランボード（朝・昼・夕） ---------- */
+.slots.three { grid-template-columns: repeat(3, 1fr); }
+.slots.three .slot { padding: 8px; min-height: 76px; }
+.slots.three .slot-val { font-size: .82rem; }
+.slot-note { font-size: .66rem; color: #8a5a00; line-height: 1.3; }
+.pick-card { min-height: 140px; }
+.pick-card .hours .h { font-size: .64rem; padding: 0 3px; }
+.pc-act { font-size: .68rem; background: #fff8e1; border-radius: 6px; padding: 1px 5px; }
+
+/* ---------- Ver.2.2：安全チェック・エンディング ---------- */
+.check-card { background: #fff; border-radius: var(--radius); padding: 14px; margin-top: 8vh; box-shadow: 0 4px 14px rgba(0,0,0,.15); }
+.check-title { display: flex; align-items: center; gap: 8px; font-weight: bold; margin: 0 0 8px; }
+.end-card.normal .end-badge { background: #4a7bd0; }
