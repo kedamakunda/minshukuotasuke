@@ -1,7 +1,12 @@
 /* =========================================================
- * 雨の日の観光プランナー — ゲーム進行（Ver.2.2）
+ * 雨の日の観光プランナー — ゲーム進行（Ver.2.3）
  * テキスト・施設・営業時間・地図・判定条件は data.js（GAME_DATA）にあります。
  * このファイルは災害の種類に依存しない共通の進行役です。
+ *
+ * 画面の構成
+ *  #bg     … 背景レイヤー（ロビーの背景画像と調べられる場所）。画面が変わっても作り直さない
+ *  #screen … 前面の画面（やること・資料・会話ウィンドウ・下部ボタン）。画面ごとに描き直す
+ *  #toast / #viewer … 通知と写真の拡大表示
  * ========================================================= */
 (function () {
   "use strict";
@@ -31,8 +36,13 @@
       openedMaterials: [], // {key, name, order, round, at}（同じ資料を再度開いても記録）
       viewedSpotDetails: [], // パンフレットで詳細を開いた施設
       questionsAsked: [], // {who, id, q, round, at}
-      knownWishes: Object.keys(D.wishes).filter((k) => D.wishes[k].initial), // お願いメモに出ている希望
+      knownWishes: Object.keys(D.wishes).filter((k) => D.wishes[k].initial), // 調査メモ（お客様）に出ている希望
       wishLog: [], // {id, source, round, at}
+      knownFacts: [], // 調査メモ（観光地・その他）に出ている情報
+      factLog: [], // {id, source, round, at}
+      firstSeen: {}, // 初回発見の演出を見たか（pamphlet / notice / reservation / phone）
+      searchedReviews: [], // {spot, round, at}
+      viewedPhotos: 0,
       viewedWeatherArticle: false,
       viewedBosaiSite: false,
       hazardDiscovered: null, // {at, round, openedCountBefore}
@@ -43,7 +53,7 @@
       firstSafety: null,
       finalPlan: null,
       finalSafety: null,
-      openedAfterFail: [], // 安全チェック不合格後に確認した資料
+      openedAfterFail: [], // 安全チェック不合格のあとに確認した資料
       satisfaction: null, // {misaki, yui}
       result: null, // GOOD / NORMAL / BAD
       sceneLog: [],
@@ -60,12 +70,21 @@
     return {
       plan: emptyPlan(),
       activeSlot: SLOT_KEYS[0],
+      current: null, // いま開いている探索画面（マップ・メモを閉じたときの戻り先）
+      viewKey: null,
+      pam: "list", // パンフレット：list / 施設ID
+      phonePage: "home",
+      tlPlace: null, // たびログで選んでいる施設
+      tlDropdown: false,
+      talkWho: null,
+      memoTab: "guest",
+      memoOpen: {}, // 調査メモ（観光地）の開閉
+      mapMode: "tourist",
+      mapPin: null,
       legendKey: null,
       photoZoom: false,
-      talkWho: null,
-      backOf: {},
-      currentMaterial: null,
-      onBoard: false,
+      planMemo: false, // プラン作成画面で調査メモを表示中か
+      introHint: true,
     };
   }
 
@@ -85,6 +104,17 @@
     const c = D.characters[who];
     if (!c || !c.icon) return "";
     return `<span class="avatar ${extra || ""}" style="--c:${c.color}" aria-hidden="true">${esc(c.icon)}</span>`;
+  }
+  // 立ち絵（画像がなければ仮の立ち絵）
+  function portrait(who, speaking) {
+    const c = D.characters[who];
+    if (!c) return "";
+    const cls = `portrait ${speaking ? "speaking" : ""}`;
+    if (c.portrait) return `<img class="${cls}" src="${esc(c.portrait)}" alt="${esc(c.name)}" decoding="async">`;
+    return `<div class="${cls} ph" style="--c:${c.color}" aria-label="${esc(c.name)}（仮の立ち絵）">
+        <span class="ph-head"></span><span class="ph-body"></span>
+        <span class="ph-name">${esc(c.name)}</span><span class="ph-tag">立ち絵（仮）</span>
+      </div>`;
   }
   function planEntries(p) {
     return SLOT_KEYS.filter((s) => p[s]).map((s) => [s, p[s]]);
@@ -106,14 +136,43 @@
   function knows(id) {
     return gameState.knownWishes.includes(id);
   }
-  // お願いメモに希望を追加（新しく追加されたものを返す）
+  function opened(key) {
+    return gameState.openedMaterials.some((m) => m.key === key);
+  }
+
+  /* --- 調査メモへの追加（重複しない。新しく追加したときだけ通知） --- */
   function reveal(ids, source) {
     const added = ids.filter((id) => !knows(id));
     added.forEach((id) => {
       gameState.knownWishes.push(id);
       gameState.wishLog.push({ id, source, round: gameState.round, at: now() });
     });
+    if (added.length) toast(D.memo.added);
     return added;
+  }
+  function addFacts(ids, source) {
+    const added = ids.filter((id) => !gameState.knownFacts.includes(id));
+    added.forEach((id) => {
+      gameState.knownFacts.push(id);
+      gameState.factLog.push({ id, source, round: gameState.round, at: now() });
+    });
+    if (added.length) toast(D.memo.added);
+    return added;
+  }
+  // 観光地の情報（ID → 表示文）
+  function spotFactText(id) {
+    const [spot, kind, n] = id.split(":");
+    const s = SPOTS[spot];
+    if (kind === "brief") return s.brief;
+    if (kind === "hours") return `${s.hoursLabel || "営業"}：${s.hours.map((h) => SLOTS[h].label).join("・")}`;
+    if (kind === "district") return `場所：${s.district}`;
+    if (kind === "detail") return s.detail[+n];
+    if (kind === "act") {
+      const a = s.activities[+n];
+      return `${a.name}：${a.slots.map((h) => SLOTS[h].label).join("・")}のみ`;
+    }
+    if (kind === "review") return D.reviews.memo[spot];
+    return "";
   }
 
   /* --- 営業時間アイコン --- */
@@ -123,7 +182,39 @@
     ).join("")}</span>`;
   }
 
-  /* ---------------- 判定 ---------------- */
+  /* --- 仮の写真（施設ごとの色と形のイラスト。本番の写真に差し替える） --- */
+  const ART_COLORS = {
+    garden: ["#b7d7ae", "#5c996d", "#e0efbf"],
+    clockCafe: ["#e6c9b6", "#ce8f81", "#ffd87a"],
+    glass: ["#9dc5d6", "#477c98", "#f6b9a0"],
+    museum: ["#aabdab", "#789b73", "#f4e5c3"],
+    kominka: ["#d6b9a0", "#9c8063", "#f4d9a4"],
+    shrine: ["#bfcba7", "#728866", "#cf9d76"],
+  };
+  const artCache = new Map();
+  function art(spot, index) {
+    const key = spot + index;
+    if (artCache.has(key)) return artCache.get(key);
+    const [a, b, c] = ART_COLORS[spot] || ["#ddd", "#999", "#eee"];
+    const v = index % 3;
+    const shapes = {
+      garden: `<path d="M0 150L70 85 145 150 210 75 320 170V260H0Z" fill="${b}" opacity=".45"/><path d="M0 225 Q50 130 80 235T170 210T280 170L320 255Z" fill="${b}"/><circle cx="${70 + v * 80}" cy="115" r="43" fill="${c}" opacity=".85"/>`,
+      clockCafe: `<rect x="30" y="80" width="260" height="150" rx="14" fill="${b}"/><rect x="${55 + v * 20}" y="110" width="110" height="90" fill="${c}"/><circle cx="220" cy="135" r="40" fill="${c}"/><path d="M220 100v35h25" stroke="${b}" stroke-width="7" fill="none"/>`,
+      glass: `<path d="M0 200L90 110 160 170 225 90 320 195V260H0Z" fill="${b}" opacity=".6"/><path d="M${120 + v * 20} 80l-35 110h125L${175 + v * 20} 80Z" fill="${b}" opacity=".85"/><ellipse cx="${148 + v * 20}" cy="80" rx="28" ry="9" fill="${c}"/>`,
+      museum: `<rect x="35" y="78" width="250" height="155" fill="${c}"/><path d="M35 120h250M100 78v155M220 78v155" stroke="${b}" stroke-width="8"/><circle cx="${140 + v * 30}" cy="170" r="40" fill="${b}" opacity=".7"/>`,
+      kominka: `<rect x="35" y="105" width="245" height="130" fill="${c}"/><path d="M15 115L155 35l150 80Z" fill="${b}"/><rect x="${110 + v * 30}" y="138" width="60" height="97" fill="${b}"/>`,
+      shrine: `<path d="M0 210Q60 120 140 205T320 170V260H0Z" fill="${b}" opacity=".5"/><path d="M90 228V108h140v120" stroke="${b}" stroke-width="12" fill="none"/><path d="M80 105H240" stroke="${b}" stroke-width="20"/><circle cx="${200 + v * 30}" cy="95" r="40" fill="${c}"/>`,
+    }[spot] || "";
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 260"><defs><linearGradient id="g" x2="0" y2="1"><stop stop-color="${a}"/><stop offset="1" stop-color="${c}"/></linearGradient></defs><rect width="320" height="260" fill="url(#g)"/><g transform="translate(${-v * 70} ${v * 12}) scale(${1 + v * 0.25})">${shapes}</g>${v === 2 ? `<rect width="320" height="260" fill="${c}" opacity=".18"/>` : ""}<rect y="240" width="320" height="20" fill="${b}" opacity=".35"/></svg>`;
+    const url = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
+    artCache.set(key, url);
+    return url;
+  }
+  function photo(spot, index, cls, label) {
+    return `<span class="photo ${cls || ""}"><img src="${art(spot, index)}" alt="${esc(SPOTS[spot].name)}の写真（仮）" loading="lazy" decoding="async">${label ? `<span class="photo-tag">${esc(label)}</span>` : ""}</span>`;
+  }
+
+  /* ---------------- 判定（Ver.2.2 から変更なし） ---------------- */
   // 基本条件（提出前）：予約との重複など
   function basicIssues(plan) {
     return J.basic.conflicts.filter((c) => c.spots.includes(plan[c.slot]));
@@ -156,51 +247,162 @@
     return r;
   }
 
-  /* ---------------- 画面描画 ---------------- */
-  function render({ scene, bg, body, footer, noTop, keepScroll }) {
+  /* ---------------- 画面の土台 ---------------- */
+  // 背景レイヤー（ロビー画像は最初に1回だけ作る）
+  app.innerHTML = `
+    <div id="bg" class="bg bg-title" aria-hidden="false">
+      <div class="lobby-scene" id="lobbyScene">
+        <img class="lobby-img" src="${esc(D.lobby.bg)}" alt="" decoding="async" fetchpriority="high">
+        <div class="hotspots">
+          ${D.lobby.hotspots
+            .map(
+              (h) => `<button class="hot" data-act="hot" data-arg="${h.id}" style="left:${h.x}%;top:${h.y}%;--ax:${h.ax === undefined ? 0.5 : h.ax}">
+                <span class="hot-ring" aria-hidden="true"></span><span class="hot-label">${esc(h.label)}</span><span class="hot-check" aria-hidden="true">✓</span></button>`
+            )
+            .join("")}
+        </div>
+      </div>
+      <div class="bg-shade"></div>
+    </div>
+    <div id="screen"></div>
+    <div id="viewer" class="viewer" hidden></div>
+    <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>`;
+  const bgEl = document.getElementById("bg");
+  const screenEl = document.getElementById("screen");
+  const toastEl = document.getElementById("toast");
+  const viewerEl = document.getElementById("viewer");
+
+  // bg：title / lobby / lobby-dim / lobby-night / lobby-morning / paper / dark など
+  function setBg(bg) {
+    const lobby = /^lobby/.test(bg);
+    bgEl.className = `bg bg-${bg}${lobby ? " show-lobby" : ""}`;
+  }
+
+  function updateHotspots() {
+    const map = { notice: "notice", ledger: "reservation", pamphlet: "pamphlet", guests: "talk" };
+    bgEl.querySelectorAll(".hot").forEach((b) => b.classList.toggle("done", opened(map[b.dataset.arg])));
+  }
+
+  function taskText() {
+    return gameState && gameState.round === 2 ? D.explore.taskRetry : D.explore.task;
+  }
+
+  function render({ scene, task, bg, body, footer, noTop, keepScroll, cls }) {
     actions = {};
-    const old = document.getElementById("content");
-    const oldTop = keepScroll && old ? old.scrollTop : 0;
-    const top = noTop
-      ? ""
-      : `<header class="topbar">
-          <span class="scene-label">${esc(scene || "")}</span>
-          <span class="top-right">${DEV ? `<button class="icon-btn dev" data-act="dev">DEV</button>` : ""}<button class="icon-btn" data-act="askTitle" aria-label="${esc(D.ui.toTitle)}">⟲</button></span>
-        </header>`;
-    app.innerHTML = `
-      <div class="screen bg-${bg || "inn"}">
+    // スクロール位置を保つ（同じ画面の中での操作のとき）
+    const scrolls = {};
+    if (keepScroll) screenEl.querySelectorAll("[data-scroll]").forEach((el) => (scrolls[el.dataset.scroll] = el.scrollTop));
+    setBg(bg || "paper");
+    const tools = `<span class="top-right">${DEV ? `<button class="icon-btn dev" data-act="dev">DEV</button>` : ""}<button class="icon-btn" data-act="askTitle" aria-label="${esc(D.ui.toTitle)}">⟲</button></span>`;
+    let top = "";
+    if (task) {
+      top = `<header class="taskbar"><div class="task"><b>${esc(D.explore.taskLabel)}</b>${esc(task)}</div>${tools}</header>`;
+    } else if (!noTop) {
+      top = `<header class="topbar"><span class="scene-label">${esc(scene || "")}</span>${tools}</header>`;
+    }
+    screenEl.innerHTML = `
+      <div class="screen ${cls || ""}">
         ${top}
-        <main class="content" id="content">${body}</main>
+        <main class="content" id="content" data-scroll="content">${body}</main>
         ${footer ? `<footer class="footer">${footer}</footer>` : ""}
       </div>`;
     actions.askTitle = askTitle;
     actions.dev = openDev;
-    if (!keepScroll) {
-      const first = app.querySelector("[data-autofocus]") || app.querySelector(".content button, .footer button");
+    if (keepScroll) {
+      screenEl.querySelectorAll("[data-scroll]").forEach((el) => {
+        if (scrolls[el.dataset.scroll] !== undefined) el.scrollTop = scrolls[el.dataset.scroll];
+      });
+    } else {
+      const first = screenEl.querySelector("[data-autofocus]");
       if (first) first.focus({ preventScroll: true });
     }
-    const c = document.getElementById("content");
-    if (c) c.scrollTop = oldTop;
   }
 
-  // クリック／タップの共通処理
+  // クリック／タップの共通処理（背景レイヤーの調べられる場所も含む）
   app.addEventListener("click", (e) => {
     const el = e.target.closest("[data-act]");
     if (!el || el.disabled || el.getAttribute("aria-disabled") === "true") return;
     const fn = actions[el.dataset.act];
-    if (fn) fn(el.dataset.arg);
+    if (fn) {
+      e.preventDefault();
+      fn(el.dataset.arg);
+    }
   });
-  // キーボード：Enter / Space で会話を進める
+  // キーボード：Enter / Space で会話を進める、Esc で閉じる
   document.addEventListener("keydown", (e) => {
-    if (e.key !== "Enter" && e.key !== " ") return;
     if (document.querySelector(".modal")) return;
-    const tag = document.activeElement && document.activeElement.tagName;
+    if (e.key === "Escape") {
+      if (!viewerEl.hidden) return closeViewer();
+      if (actions.back) actions.back();
+      return;
+    }
+    if (e.key !== "Enter" && e.key !== " ") return;
+    // ボタン以外の操作できる要素（地図のピン・パンフレットの表紙）も Enter / Space で反応させる
+    const ae = document.activeElement;
+    if (ae && ae.dataset && ae.dataset.act && ae.tagName !== "BUTTON") {
+      e.preventDefault();
+      ae.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      return;
+    }
+    const tag = ae && ae.tagName;
     if (tag === "BUTTON" || tag === "A" || tag === "TEXTAREA") return; // ボタンは標準動作
-    const nx = app.querySelector('[data-act="next"]');
+    const nx = screenEl.querySelector('[data-act="next"], [data-act="found"]');
     if (nx) {
       e.preventDefault();
       nx.click();
     }
+  });
+
+  // ブラウザの「戻る」でゲームから離れないようにする（戻る＝画面内の「戻る・閉じる」）
+  function trapHistory() {
+    try {
+      history.pushState({ amePlanner: true }, "");
+    } catch (e) {}
+  }
+  window.addEventListener("popstate", () => {
+    if (!gameState) return;
+    trapHistory();
+    const modal = document.querySelector(".modal");
+    if (modal) return modal.querySelector('[data-m="no"], [data-m="yes"]').click();
+    if (!viewerEl.hidden) return closeViewer();
+    if (actions.back) return actions.back();
+    askTitle();
+  });
+  window.addEventListener("beforeunload", (e) => {
+    if (gameState && !gameState.finishedAt && !DEV) {
+      e.preventDefault();
+      e.returnValue = "";
+    }
+  });
+
+  // 通知（調査メモに追加したときなど）
+  let toastTimer = 0;
+  function toast(text) {
+    toastEl.textContent = text;
+    toastEl.hidden = false;
+    toastEl.classList.remove("show");
+    void toastEl.offsetWidth;
+    toastEl.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => (toastEl.hidden = true), 2200);
+  }
+
+  // 写真の拡大表示
+  function openViewer(spot, index) {
+    gameState.viewedPhotos++;
+    viewerEl.innerHTML = `<div class="viewer-box" role="dialog" aria-modal="true" aria-label="写真の拡大">
+        <img src="${art(spot, index)}" alt="${esc(SPOTS[spot].name)}の写真（仮）">
+        <button class="pill light" data-v="close">${esc(D.reviews.viewerClose)}</button>
+      </div>`;
+    viewerEl.hidden = false;
+    viewerEl.querySelector("button").focus();
+  }
+  function closeViewer() {
+    viewerEl.hidden = true;
+    viewerEl.innerHTML = ""; // 拡大画像をメモリに残さない
+  }
+  viewerEl.addEventListener("click", (e) => {
+    if (e.target === viewerEl || e.target.closest('[data-v="close"]')) closeViewer();
   });
 
   // 確認ダイアログ（共通）。no を省略するとボタン1つ
@@ -234,16 +436,16 @@
     const show = () => {
       const [who, raw] = lines[i];
       const ch = D.characters[who];
-      const cast = (opts.cast || ["mom"])
-        .map((w) => avatar(w, "big " + (w === who ? "speaking" : "")))
-        .join("");
+      const speaking = who === "think" ? "me" : who;
+      const cast = (opts.cast || ["mom"]).map((w) => portrait(w, w === speaking)).join("");
       const cls = who === "sys" ? "narration" : who === "think" ? "think" : "";
       render({
         scene: opts.scene,
-        bg: opts.bg,
+        bg: opts.bg || "lobby",
+        cls: "talk-screen",
         body: `
-          ${opts.extra || ""}
-          <div class="stage">${cast}</div>`,
+          ${opts.extra ? `<div class="talk-extra">${opts.extra}</div>` : ""}
+          <div class="cast">${cast}</div>`,
         footer: `
           <button class="textbox ${cls}" data-act="next" data-autofocus>
             ${ch.name ? `<span class="speaker" style="--c:${ch.color}">${esc(ch.name)}</span>` : ""}
@@ -284,9 +486,14 @@
   function thinkBubble(text) {
     return `<div class="speech think">${avatar("me")}<p>${esc(text)}</p></div>`;
   }
+  // 見つけたときのメッセージ（タップで次へ）
+  function foundBubble(text) {
+    return `<button class="found-bubble" data-act="found" data-autofocus><span>${esc(text)}</span><span class="tap">▼</span></button>`;
+  }
 
   /* ---------------- タイトル ---------------- */
   function title() {
+    gameState = null;
     render({
       noTop: true,
       bg: "title",
@@ -306,6 +513,9 @@
   function startGame() {
     gameState = newGameState();
     ui = newUi();
+    closeViewer();
+    trapHistory();
+    updateHotspots();
     scene1();
   }
 
@@ -323,14 +533,14 @@
   /* ---------------- ① 宿泊客からの相談 ---------------- */
   function scene1() {
     logScene("s1");
-    dialogueSegments(D.intro, missionScreen, { scene: D.scenes.s1, bg: "inn" });
+    dialogueSegments(D.intro, missionScreen, { scene: D.scenes.s1, bg: "lobby" });
   }
 
   function missionScreen() {
     const M = D.mission;
     render({
       scene: D.scenes.s1,
-      bg: "inn",
+      bg: "lobby-dim",
       body: `
         <div class="mission big">
           <span class="mission-tag">${esc(M.tag)}</span>
@@ -341,62 +551,20 @@
         </div>`,
       footer: `<button class="btn primary" data-act="go" data-autofocus>${esc(M.button)}</button>`,
     });
-    actions.go = hub;
+    actions.go = lobby;
   }
 
-  /* ---------------- ② 資料調査（ハブ）／⑤ 再調査 ---------------- */
-  function hubScene() {
+  /* ---------------- ② 資料調査（ロビー探索） ---------------- */
+  function sceneName() {
     return gameState.round === 1 ? D.scenes.s2 : D.scenes.s5;
   }
 
-  function materialVisible(k) {
-    const m = D.materials[k];
-    if (!m.hidden) return true;
-    return k === "hazard" && !!gameState.hazardDiscovered;
-  }
-
-  function hub() {
-    logScene(gameState.round === 1 ? "s2" : "s5");
-    ui.currentMaterial = null;
-    const opened = new Set(gameState.openedMaterials.map((m) => m.key));
-    const cards = Object.entries(D.materials)
-      .filter(([k]) => materialVisible(k))
-      .map(([k, m]) => {
-        const badge = opened.has(k)
-          ? `<span class="badge">✓ 確認済み</span>`
-          : m.hidden
-          ? `<span class="badge found">${esc(D.hub.newTag)}</span>`
-          : `<span class="badge new">未確認</span>`;
-        return `
-        <button class="material ${m.wide ? "wide" : ""}" data-act="open" data-arg="${k}">
-          <span class="m-icon" aria-hidden="true">${m.icon}</span>
-          <span class="m-text">
-            <span class="m-name">${esc(m.name)}</span>
-            ${m.sub ? `<span class="m-sub">${esc(m.sub)}</span>` : ""}
-          </span>
-          ${badge}
-        </button>`;
-      })
-      .join("");
-    render({
-      scene: hubScene(),
-      bg: "front",
-      body: `
-        ${thinkBubble(gameState.round === 1 ? D.hub.lead : D.hub.retryLead)}
-        <div class="material-grid">${cards}</div>
-        <p class="small">${esc(D.hub.note)}</p>`,
-      footer: `<button class="btn primary" data-act="board">${esc(D.hub.toBoard)}</button>`,
-    });
-    actions.open = (k) => openMaterial(k, hub);
-    actions.board = board;
-  }
-
-  // 資料名（ハブにない下位ページも含む）
   function materialName(key) {
     if (D.materials[key]) return D.materials[key].name;
     if (key === "article") return D.article.title;
     if (key === "site") return D.site.title;
     if (key.startsWith("spot:")) return SPOTS[key.slice(5)].name;
+    if (key.startsWith("reviews:")) return "たびログ：" + SPOTS[key.slice(8)].name;
     return key;
   }
 
@@ -404,339 +572,176 @@
     const rec = { key, name: materialName(key), order: gameState.openedMaterials.length + 1, round: gameState.round, at: now() };
     gameState.openedMaterials.push(rec);
     if (gameState.round === 2) gameState.openedAfterFail.push(rec.key);
+    updateHotspots();
   }
 
-  const VIEWS = {};
-  function openMaterial(key, back) {
-    recordOpen(key);
-    ui.backOf[key] = back;
-    ui.currentMaterial = null;
-    ui.legendKey = null;
-    if (key === "reservation") reveal(["breakfast"], "reservation");
-    if (key === "article") gameState.viewedWeatherArticle = true;
-    if (key === "site") gameState.viewedBosaiSite = true;
-    if (key === "talk") ui.talkWho = null;
-    if (key.startsWith("spot:")) {
-      const id = key.slice(5);
-      if (!gameState.viewedSpotDetails.includes(id)) gameState.viewedSpotDetails.push(id);
-      return viewSpotDetail(id);
-    }
-    VIEWS[key]();
+  // 下部の共通ボタン（マップ・調査メモ・プラン作成へ）
+  function navFooter(active) {
+    const N = D.explore.nav;
+    return `<div class="nav-row">
+        <button class="pill dark ${active === "map" ? "on" : ""}" data-act="navMap" aria-pressed="${active === "map"}">${esc(N.map)}</button>
+        <button class="pill dark ${active === "memo" ? "on" : ""}" data-act="navMemo" aria-pressed="${active === "memo"}">${esc(N.memo)}</button>
+      </div>
+      <button class="pill orange" data-act="navPlan">${esc(N.plan)}</button>`;
+  }
+  function bindNav() {
+    actions.navMap = () => (ui.viewKey === "map" ? ui.current() : openMap());
+    actions.navMemo = () => (ui.viewKey === "memo" ? ui.current() : openMemo());
+    actions.navPlan = board;
   }
 
-  function materialFrame(key, inner, opts) {
+  // 探索中の画面を描く（key：同じ画面の中の操作ならスクロール位置を保つ）
+  function exploreRender(key, body, opts) {
     opts = opts || {};
-    const same = ui.currentMaterial === key; // 同じ資料の中での操作ならスクロール位置を保つ
-    ui.currentMaterial = key;
+    const same = ui.viewKey === key;
+    ui.viewKey = key;
+    if (!opts.overlay) ui.current = opts.self;
     render({
-      scene: hubScene() + "｜" + materialName(key),
-      bg: "paper",
-      body: inner,
-      footer: `<button class="btn" data-act="back">← ${esc(D.ui.back)}</button>`,
+      task: taskText(),
+      bg: opts.bg || "lobby-dim",
+      cls: "explore " + (opts.cls || ""),
+      body: opts.raw ? body : `<div class="ex-scroll" data-scroll="ex">${body}</div>${opts.bubble || ""}`,
+      footer: navFooter(opts.active),
       keepScroll: same,
     });
-    actions.back = () => {
-      ui.currentMaterial = null;
-      (ui.backOf[key] || hub)();
-    };
+    bindNav();
   }
 
-  /* --- お願いメモ --- */
-  VIEWS.memo = function viewMemo() {
-    const M = D.memo;
-    const groups = M.groups
-      .map((g) => {
-        const items = Object.entries(D.wishes).filter(([id, w]) => w.who === g.who && knows(id));
-        if (!items.length) return "";
-        const who = g.who === "both" ? `<span class="memo-icon" aria-hidden="true">👥</span>` : avatar(g.who);
-        return `
-          <li class="memo-item">
-            <span class="memo-who">${who}</span>
-            <div>
-              <div class="memo-label">${esc(g.label)}</div>
-              <ul class="memo-wishes">${items.map(([, w]) => `<li>${esc(w.text)}</li>`).join("")}</ul>
-            </div>
-          </li>`;
-      })
-      .join("");
-    const hidden = Object.keys(D.wishes).some((id) => !knows(id));
-    materialFrame(
-      "memo",
-      `<div class="memo-paper">
-         <h2>📝 ${esc(M.title)}</h2>
-         <ul class="memo-list">${groups}</ul>
-       </div>
-       <div class="note">${esc(M.plan)}${hidden ? `<br>${esc(M.hiddenHint)}` : ""}</div>`
-    );
-  };
+  function closeBtn(label) {
+    return `<button class="x-btn" data-act="back" aria-label="${esc(label || "閉じる")}">× ${esc(label || "閉じる")}</button>`;
+  }
 
-  /* --- 宿泊客に話を聞く --- */
-  VIEWS.talk = function viewTalk() {
-    const T = D.talk;
-    const askedIds = new Set(gameState.questionsAsked.map((q) => q.id));
-    let inner;
-    if (!ui.talkWho) {
-      inner = `
-        <h2>💬 ${esc(T.title)}</h2>
-        <p>${esc(T.lead)}</p>
-        <div class="guest-pick">
-          ${Object.keys(T.guests)
-            .map((w) => {
-              const n = T.guests[w].questions.filter((q) => askedIds.has(q.id)).length;
-              return `<button class="guest-btn" data-act="who" data-arg="${w}">${avatar(w, "big speaking")}<span class="g-name">${esc(D.characters[w].name)}さん</span><span class="small">${n} / ${T.guests[w].questions.length} ${esc(T.asked)}</span></button>`;
-            })
-            .join("")}
-        </div>`;
-    } else {
-      const w = ui.talkWho;
-      inner = `
-        <div class="speech">${avatar(w)}<p>${esc(D.characters[w].name)}さん：${esc(T.pickQuestion)}</p></div>
-        <div class="choices">
-          ${T.guests[w].questions
-            .map((q) => `<button class="choice" data-act="ask" data-arg="${q.id}">${esc(q.q)}${askedIds.has(q.id) ? ` <span class="badge">${esc(T.asked)}</span>` : ""}</button>`)
-            .join("")}
-        </div>
-        <button class="btn sub-btn" data-act="who" data-arg="">${esc(T.back)}</button>`;
+  function lobby() {
+    logScene(gameState.round === 1 ? "s2" : "s5");
+    updateHotspots();
+    const lead = gameState.round === 2 ? D.explore.retryLead : ui.introHint ? D.explore.lead : "";
+    exploreRender(
+      "lobby",
+      `${lead ? `<div class="lobby-lead">${thinkBubble(lead)}<p class="lobby-hint">${esc(D.explore.hint)}</p></div>` : ""}
+       <button class="hot phone-hot" data-act="phone"><span class="hot-ring" aria-hidden="true"></span><span class="hot-label">📱 ${esc(D.lobby.phone.label)}</span></button>`,
+      { bg: "lobby-explore", cls: "lobby-view", self: lobby, raw: true }
+    );
+    actions.hot = openHotspot;
+    actions.phone = () => openPhone();
+    actions.back = null;
+  }
+
+  function openHotspot(id) {
+    ui.introHint = false;
+    if (id === "pamphlet") return openPamphlet();
+    if (id === "notice") return openNotice();
+    if (id === "ledger") return openLedger();
+    if (id === "guests") return openTalk();
+  }
+
+  function backToLobby() {
+    ui.viewKey = null;
+    lobby();
+  }
+
+  /* --- パンフレット（紙のガイドブック） --- */
+  function openPamphlet() {
+    recordOpen("pamphlet");
+    ui.pam = "list";
+    if (!gameState.firstSeen.pamphlet) return pamphletCover();
+    pamphletList();
+  }
+
+  function pamphletCover() {
+    const P = D.pamphlet;
+    exploreRender(
+      "pam-cover",
+      `${closeBtn()}
+       <div class="book-cover" data-act="openBook" role="button" tabindex="0">
+         <div class="cover-art" aria-hidden="true">${photo("garden", 2, "cover-photo")}<span class="photo-tag">${esc(P.coverNote)}</span></div>
+         <p class="cover-sub">${esc(P.coverSub)}</p>
+         <h2 class="cover-title">${esc(P.coverTitle)}</h2>
+         <p class="cover-tap">${esc(P.tapToOpen)}</p>
+       </div>`,
+      { self: pamphletCover, cls: "doc-view", bubble: foundBubble(P.found) }
+    );
+    const open = () => {
+      gameState.firstSeen.pamphlet = true;
+      pamphletList();
+    };
+    actions.openBook = open;
+    actions.found = open;
+    actions.back = backToLobby;
+  }
+
+  function pamphletList() {
+    const P = D.pamphlet;
+    const ids = Object.keys(SPOTS);
+    // 一覧でわかる情報を調査メモへ
+    addFacts(ids.flatMap((id) => [`${id}:brief`, `${id}:hours`, `${id}:district`]), "pamphlet");
+    const item = (id) => {
+      const s = SPOTS[id];
+      return `<button class="guide-item" data-act="detail" data-arg="${id}">
+          ${photo(id, 0, "guide-photo")}
+          <span class="gi-name">${esc(s.name)}</span>
+          <span class="gi-text">${esc(s.brief)}</span>
+          ${hoursIcons(s.hours, s.hoursLabel)}
+        </button>`;
+    };
+    const half = Math.ceil(ids.length / 2);
+    exploreRender(
+      "pam-list",
+      `${closeBtn()}
+       <p class="guide-tip">${esc(P.guide)}</p>
+       <div class="book" data-scroll="book">
+         <div class="page left">${ids.slice(0, half).map(item).join("")}<span class="page-no">2</span></div>
+         <div class="page right">${ids.slice(half).map(item).join("")}<span class="page-no">3</span></div>
+       </div>`,
+      { self: pamphletList, cls: "doc-view" }
+    );
+    actions.detail = pamphletDetail;
+    actions.back = backToLobby;
+  }
+
+  function pamphletDetail(id) {
+    const P = D.pamphlet;
+    const s = SPOTS[id];
+    if (ui.viewKey !== "pam-" + id) {
+      recordOpen("spot:" + id);
+      if (!gameState.viewedSpotDetails.includes(id)) gameState.viewedSpotDetails.push(id);
+      addFacts([...s.detail.map((_, i) => `${id}:detail:${i}`), ...(s.activities || []).map((_, i) => `${id}:act:${i}`)], "spot:" + id);
     }
-    materialFrame("talk", inner);
-    actions.who = (w) => {
-      ui.talkWho = w || null;
-      ui.currentMaterial = null;
-      VIEWS.talk();
-    };
-    actions.ask = (qid) => {
-      const w = ui.talkWho;
-      const q = T.guests[w].questions.find((x) => x.id === qid);
-      gameState.questionsAsked.push({ who: w, id: q.id, q: q.q, round: gameState.round, at: now() });
-      const added = reveal(q.reveals, "talk:" + q.id);
-      const lines = [["me", q.q], ...q.a];
-      if (added.length) lines.push(["sys", D.memo.added + "：" + added.map((id) => D.wishes[id].text).join("／")]);
-      dialogue(
-        lines,
-        () => {
-          ui.currentMaterial = null;
-          VIEWS.talk();
-        },
-        { scene: hubScene() + "｜" + D.materials.talk.name, bg: "inn", cast: [w] }
-      );
-    };
-  };
-
-  /* --- 観光パンフレット --- */
-  function spotCard(id, opts) {
-    const s = SPOTS[id];
-    opts = opts || {};
-    return `
-      <div class="spot-card">
-        <div class="spot-photo" aria-hidden="true">${s.emoji}</div>
-        <div class="spot-body">
-          <div class="spot-name">${esc(s.name)} <span class="area-tag">${esc(s.district)}</span></div>
-          ${opts.noHours ? "" : hoursIcons(s.hours, s.hoursLabel)}
-          ${opts.brief ? `<p class="spot-text">${esc(s.brief)}</p>` : ""}
-        </div>
-      </div>`;
-  }
-
-  VIEWS.pamphlet = function viewPamphlet() {
-    materialFrame(
-      "pamphlet",
-      `<h2>${esc(D.pamphlet.title)}</h2>
-       <p class="small">${esc(D.pamphlet.note)}</p>
-       ${Object.keys(SPOTS)
-         .map((id) => `<button class="spot-link" data-act="detail" data-arg="${id}">${spotCard(id, { brief: true })}<span class="more">${esc(D.pamphlet.more)} ›</span></button>`)
-         .join("")}`
-    );
-    actions.detail = (id) => openMaterial("spot:" + id, VIEWS.pamphlet);
-  };
-
-  function viewSpotDetail(id) {
-    const s = SPOTS[id];
-    const acts = (s.activities || [])
-      .map((a) => `<div class="activity"><b>${esc(a.name)}</b>${hoursIcons(a.slots)}</div>`)
-      .join("");
-    materialFrame(
-      "spot:" + id,
-      `<div class="spot-detail">
-         <div class="detail-photo" aria-hidden="true">${s.emoji}</div>
-         <h2>${esc(s.name)}</h2>
-         <p class="small">${esc(s.district)}／${esc(D.roads[s.road].name)}沿い</p>
-         <div class="detail-hours"><span class="dh-title">${esc(D.pamphlet.hoursTitle)}</span>${hoursIcons(s.hours, s.hoursLabel)}</div>
-         ${acts}
-         <ul class="detail-list">${s.detail.map((t) => `<li>${esc(t)}</li>`).join("")}</ul>
-       </div>`
-    );
-  }
-
-  /* --- 地図（観光マップ・ハザードマップ） --- */
-  function mapSvg(mode) {
-    const L = D.mapLayout;
-    const hz = mode === "hazard";
-    const pin = (p, cls) => `
-      <g class="pin ${cls}">
-        <circle cx="${p.x}" cy="${p.y}" r="6"/>
-        <text x="${p.x}" y="${p.y + (p.ly || -10)}" text-anchor="middle">${esc(p.label)}</text>
-      </g>`;
-    const roads = Object.entries(L.roadPaths)
-      .map(([k, r]) => `<path class="road" d="${r.d}"/>`)
-      .join("");
-    const roadLabels = Object.entries(L.roadPaths)
-      .map(([k, r]) => `<text class="road-label" x="${r.label.x}" y="${r.label.y}" text-anchor="${r.label.anchor}">${esc(D.roads[k].name)}</text>`)
-      .join("");
-    return `
-    <svg class="map-svg ${hz ? "hz" : ""}" viewBox="${L.viewBox}" role="img" aria-label="${hz ? "架空の土砂災害ハザードマップ" : "架空の観光マップ"}">
-      <rect x="0" y="0" width="340" height="330" fill="${hz ? "#f4f4ef" : "#eef3e6"}"/>
-      <path d="${L.mountains}" fill="${hz ? "#dfe4d8" : "#b9d6a4"}"/>
-      <ellipse cx="${L.lake.cx}" cy="${L.lake.cy}" rx="${L.lake.rx}" ry="${L.lake.ry}" fill="#a9d3f0"/>
-      <path d="${L.river}" fill="none" stroke="#7fb7e6" stroke-width="6"/>
-      ${
-        hz
-          ? L.zones.yellow.map((d) => `<path class="zone yellow" d="${d}"/>`).join("") +
-            L.zones.red.map((e) => `<ellipse class="zone red" cx="${e.cx}" cy="${e.cy}" rx="${e.rx}" ry="${e.ry}"/>`).join("")
-          : ""
-      }
-      <g class="roads">${roads}</g>
-      ${L.districts.map((d) => `<text class="district" x="${d.x}" y="${d.y}" text-anchor="middle">${esc(d.name)}</text>`).join("")}
-      <text class="pass-label" x="${L.pass.x}" y="${L.pass.y}" text-anchor="end">▲${esc(L.pass.name)}</text>
-      ${roadLabels}
-      <g class="station"><rect x="${L.station.x - 9}" y="${L.station.y - 5}" width="18" height="10" rx="2"/><text x="${L.station.x + (L.station.lx || 0)}" y="${L.station.y + (L.station.ly || 18)}" text-anchor="${L.station.anchor || "middle"}">${esc(L.station.label)}</text></g>
-      ${Object.values(SPOTS).map((s) => pin(s.map, "spot")).join("")}
-      ${pin(L.inn, "inn")}
-      ${
-        hz
-          ? L.shelters
-              .map(
-                (s) => `<g class="pin shelter"><rect x="${s.x - 7}" y="${s.y - 7}" width="14" height="14" rx="3"/><text x="${s.x}" y="${s.y + 3.5}" text-anchor="middle" class="shelter-mark">避</text><text x="${s.x}" y="${s.y + 18}" text-anchor="middle">${esc(s.label)}</text></g>`
-              )
-              .join("")
-          : ""
-      }
-    </svg>`;
-  }
-
-  VIEWS.map = function viewMap() {
-    const M = D.map;
-    materialFrame(
-      "map",
-      `<h2>${esc(M.title)}</h2>
-       <div class="map-box">${mapSvg("tourist")}</div>
-       <p class="small">${esc(M.note)}</p>
-       <div class="map-legend">${M.legend.map((l) => `<span><i class="lg-${l.cls}"></i>${esc(l.label)}</span>`).join("")}</div>
-       <h3 class="sub-h">${esc(M.roadsTitle)}</h3>
-       <ul class="road-list">
-         ${Object.values(D.roads)
-           .map((r) => `<li><b>${esc(r.name)}</b><span>${esc(r.to)}</span>${r.note ? `<span class="small">${esc(r.note)}</span>` : ""}</li>`)
-           .join("")}
-       </ul>`
-    );
-  };
-
-  VIEWS.hazard = function viewHazard() {
-    const H = D.hazard;
-    const legendBtns = Object.entries(H.legend)
-      .map(
-        ([k, l]) => `<button class="legend-btn ${ui.legendKey === k ? "on" : ""}" data-act="legend" data-arg="${k}">
-            <span class="swatch sw-hz-${k}"></span>${esc(l.label)}</button>`
-      )
-      .join("");
-    const exp = ui.legendKey && H.legend[ui.legendKey];
-    materialFrame(
-      "hazard",
-      `<div class="tag">${esc(H.tag)}</div>
-       <h2>${esc(H.title)}</h2>
-       <div class="map-box">${mapSvg("hazard")}</div>
-       <p class="small">${esc(H.note)}</p>
-       <div class="legend">${legendBtns}</div>
-       <div class="legend-exp" aria-live="polite">${exp ? `<b>${esc(exp.label)}</b><br>${esc(exp.text)}` : "凡例をタップすると説明が表示されます。"}</div>
-       <div class="note">${esc(H.caution)}</div>`
-    );
-    actions.legend = (k) => {
-      ui.legendKey = k;
-      VIEWS.hazard();
-    };
-  };
-
-  /* --- 口コミサイト --- */
-  VIEWS.reviews = function viewReviews() {
-    const R = D.reviews;
-    const st = (n) => "★".repeat(n) + "☆".repeat(5 - n);
-    materialFrame(
-      "reviews",
-      `<div class="tag">${esc(R.tag)}</div>
-       <h2>${esc(R.title)}</h2>
-       ${Object.keys(SPOTS)
-         .map(
-           (id) => `<section class="review-spot">
-              <h3><span aria-hidden="true">${SPOTS[id].emoji}</span> ${esc(SPOTS[id].name)}</h3>
-              ${(R.items[id] || []).map((r) => `<div class="review"><span class="r-stars">${st(r.stars)}</span><p>「${esc(r.text)}」</p></div>`).join("")}
-            </section>`
-         )
-         .join("")}`
-    );
-  };
-
-  /* --- 天気予報 → 関連記事 → 防災情報サイト → ハザードマップ --- */
-  VIEWS.weather = function viewWeather() {
-    const W = D.weather;
-    materialFrame(
-      "weather",
-      `<h2>${esc(W.title)}</h2>
-       <div class="forecast">
-         <p class="fc-title">${esc(W.dayLabel)}</p>
-         <div class="fc-row">
-           ${W.forecast
-             .map((f) => `<div class="day"><span class="d-label">${SLOTS[f.slot].icon} ${esc(SLOTS[f.slot].label)}</span><span class="d-icon" aria-hidden="true">${f.icon}</span><span>${esc(f.weather)}</span></div>`)
-             .join("")}
+    const acts = (s.activities || []).map((a) => `<div class="activity"><b>${esc(a.name)}</b>${hoursIcons(a.slots)}</div>`).join("");
+    exploreRender(
+      "pam-" + id,
+      `${closeBtn()}
+       <div class="book detail" data-scroll="book">
+         <div class="page left">
+           ${photo(id, 1, "detail-photo", P.photoNote)}
+           <h2 class="d-name">${esc(s.name)}</h2>
+           <p class="small">${esc(s.district)}／${esc(D.roads[s.road].name)}沿い</p>
+           <p class="d-brief">${esc(s.brief)}</p>
+         </div>
+         <div class="page right">
+           <p class="d-head">${esc(P.hoursTitle)}</p>
+           ${hoursIcons(s.hours, s.hoursLabel)}
+           ${acts}
+           <p class="d-head">${esc(P.detailTitle)}</p>
+           <ul class="detail-list">${s.detail.map((t) => `<li>${esc(t)}</li>`).join("")}</ul>
          </div>
        </div>
-       <div class="note">${esc(W.recent)}</div>
-       <div class="note outlook">${esc(W.outlook)}</div>
-       <div class="related">
-         <p class="small">${esc(W.linkTitle)}</p>
-         <button class="link-btn" data-act="article">📰 ${esc(W.link)} ›</button>
-       </div>`
+       <div class="doc-actions">
+         <button class="pill light" data-act="list">${esc(P.backToList)}</button>
+         <button class="pill light" data-act="back">${esc(P.close)}</button>
+       </div>`,
+      { self: () => pamphletDetail(id), cls: "doc-view" }
     );
-    actions.article = () => openMaterial("article", VIEWS.weather);
-  };
+    actions.list = pamphletList;
+    actions.back = backToLobby;
+  }
 
-  VIEWS.article = function viewArticle() {
-    const A = D.article;
-    materialFrame(
-      "article",
-      `<div class="tag">${esc(A.tag)}</div>
-       <h2>${esc(A.title)}</h2>
-       <div class="article-body">${A.body.map((p) => `<p>${esc(p)}</p>`).join("")}</div>
-       <button class="link-btn" data-act="site">🔎 ${esc(A.link)} ›</button>`
-    );
-    actions.site = () => openMaterial("site", VIEWS.article);
-  };
+  /* --- 地域のお知らせ（回覧板） --- */
+  function openNotice() {
+    recordOpen("notice");
+    addFacts(["notice_aoba"], "notice");
+    noticeView();
+  }
 
-  VIEWS.site = function viewSite() {
-    const S = D.site;
-    materialFrame(
-      "site",
-      `<div class="site-box">
-         <div class="tag">${esc(S.tag)}</div>
-         <h2>🏛️ ${esc(S.title)}</h2>
-         <p>${esc(S.lead)}</p>
-         ${S.links.map((l) => `<button class="link-btn big" data-act="hazard" data-arg="${l.key}">⚠️ ${esc(l.label)} ›</button>`).join("")}
-         ${gameState.hazardDiscovered ? `<div class="note ok">${esc(S.found)}</div>` : ""}
-         <p class="small">${esc(S.kikikuru)}</p>
-       </div>`
-    );
-    actions.hazard = () => {
-      if (!gameState.hazardDiscovered) {
-        gameState.hazardDiscovered = {
-          at: now(),
-          round: gameState.round,
-          openedCountBefore: gameState.openedMaterials.length,
-        };
-      }
-      openMaterial("hazard", VIEWS.site);
-    };
-  };
-
-  /* --- 地域のお知らせ --- */
-  // 斜面の写真（仮のイラスト）。zoom=true で湧水部分を拡大
   function slopeSvg(zoom) {
     if (zoom) {
       return `<svg class="photo-svg" viewBox="0 0 300 170" role="img" aria-label="拡大した斜面の写真：土の間から水が湧き出している">
@@ -758,49 +763,517 @@
     </svg>`;
   }
 
-  VIEWS.notice = function viewNotice() {
+  function noticeView() {
     const N = D.notice;
-    materialFrame(
+    const first = !gameState.firstSeen.notice;
+    exploreRender(
       "notice",
-      `<div class="notice-board">
-         <div class="tag">${esc(N.tag)}</div>
-         <h2>${esc(N.title)}</h2>
-         <ul class="notice-others">${N.others.map((o) => `<li>${esc(o)}</li>`).join("")}</ul>
-         <div class="article">
-           <p class="article-title">⚠ ${esc(N.articleTitle)}</p>
-           ${N.body.map((p) => `<p>${esc(p)}</p>`).join("")}
-           <button class="photo-btn" data-act="photo" aria-pressed="${ui.photoZoom}">${slopeSvg(ui.photoZoom)}</button>
-           <p class="small">${esc(ui.photoZoom ? N.photoZoomCaption : N.photoCaption)}</p>
-           ${ui.photoZoom ? `<div class="note">${esc(N.explain)}</div>` : ""}
+      `${closeBtn()}
+       <div class="clipboard" data-scroll="doc">
+         <div class="clip" aria-hidden="true"></div>
+         <div class="sheet">
+           <p class="sheet-tag">${esc(N.title)}｜${esc(N.tag)}</p>
+           <h2>${esc(N.sub)}</h2>
+           <ul class="notice-others">${N.others.map((o) => `<li>${esc(o)}</li>`).join("")}</ul>
+           <div class="article">
+             <p class="article-title">⚠ ${esc(N.articleTitle)}</p>
+             <ul class="notice-body">${N.body.map((p) => `<li>${esc(p)}</li>`).join("")}</ul>
+             <p class="small align-r">${esc(N.from)}</p>
+             <button class="photo-btn" data-act="photo" aria-pressed="${ui.photoZoom}">${slopeSvg(ui.photoZoom)}</button>
+             <p class="small">${esc(ui.photoZoom ? N.photoZoomCaption : N.photoCaption)}</p>
+             ${ui.photoZoom ? `<div class="note">${esc(N.explain)}</div>` : ""}
+           </div>
          </div>
-       </div>`
+       </div>`,
+      { self: noticeView, cls: "doc-view", bubble: first ? foundBubble(N.found) : "" }
     );
+    actions.found = () => {
+      gameState.firstSeen.notice = true;
+      noticeView();
+    };
     actions.photo = () => {
       ui.photoZoom = !ui.photoZoom;
       if (ui.photoZoom) gameState.viewedNoticePhoto = true;
-      VIEWS.notice();
+      noticeView();
     };
-  };
+    actions.back = backToLobby;
+  }
 
-  /* --- 予約情報 --- */
-  VIEWS.reservation = function viewReservation() {
+  /* --- 予約台帳 --- */
+  function openLedger() {
+    recordOpen("reservation");
+    reveal(["breakfast"], "reservation");
+    ledgerView();
+  }
+
+  function ledgerView() {
     const R = D.reservation;
-    materialFrame(
-      "reservation",
-      `<div class="ledger">
-         <div class="tag">${esc(R.tag)}</div>
-         <h2>📋 ${esc(R.title)}</h2>
-         <table class="ledger-table">
-           ${R.rows.map((r) => `<tr><th>${esc(r.label)}</th><td>${esc(r.value)}</td></tr>`).join("")}
-         </table>
-       </div>`
+    const first = !gameState.firstSeen.reservation;
+    exploreRender(
+      "ledger",
+      `${closeBtn()}
+       <div class="ledger-book">
+         <div class="ledger-page">
+           <p class="ledger-title">${esc(R.title)}</p>
+           <p class="ledger-guest">${esc(R.guest)}</p>
+           <p class="ledger-stay">${esc(R.stay)}　<span class="small">${esc(R.today)}</span></p>
+           <table class="ledger-rows">
+             ${R.rows.map((r) => `<tr><th>${esc(r.date)}</th><td>${esc(r.text)}</td><td class="small">${esc(r.note)}</td></tr>`).join("")}
+           </table>
+         </div>
+       </div>`,
+      { self: ledgerView, cls: "doc-view", bubble: first ? foundBubble(R.found) : "" }
     );
-  };
+    actions.found = () => {
+      gameState.firstSeen.reservation = true;
+      ledgerView();
+    };
+    actions.back = backToLobby;
+  }
 
-  /* ---------------- ③ 旅行プラン作成／⑤ プラン修正 ---------------- */
+  /* --- 宿泊客との会話 --- */
+  function openTalk() {
+    recordOpen("talk");
+    ui.talkWho = null;
+    talkView();
+  }
+
+  function talkView() {
+    const T = D.talk;
+    ui.viewKey = "talk";
+    ui.current = talkView;
+    const askedIds = new Set(gameState.questionsAsked.map((q) => q.id));
+    const w = ui.talkWho;
+    let win;
+    if (!w) {
+      win = `<p class="tw-text">${esc(T.pickWho)}</p>
+        <div class="tw-choices">
+          ${Object.keys(T.guests)
+            .map((g) => `<button class="tw-choice" data-act="who" data-arg="${g}">${esc(D.characters[g].name)}さんに聞く</button>`)
+            .join("")}
+          <button class="tw-choice sub" data-act="back">${esc(T.end)}</button>
+        </div>`;
+    } else {
+      const ch = D.characters[w];
+      win = `<span class="speaker" style="--c:${ch.color}">${esc(ch.name)}</span>
+        <p class="tw-text">${esc(T.pickQuestion)}</p>
+        <div class="tw-choices">
+          ${T.guests[w].questions
+            .map((q) => `<button class="tw-choice" data-act="ask" data-arg="${q.id}">${esc(q.q)}${askedIds.has(q.id) ? `<span class="badge">${esc(T.asked)}</span>` : ""}</button>`)
+            .join("")}
+          <button class="tw-choice sub" data-act="who" data-arg="">${esc(T.back)}</button>
+        </div>`;
+    }
+    render({
+      task: taskText(),
+      bg: "lobby",
+      cls: "talk-screen",
+      body: `<div class="cast">${["misaki", "yui"].map((g) => portrait(g, !w || w === g)).join("")}</div>`,
+      footer: `<div class="talk-window">${win}</div>`,
+    });
+    actions.who = (g) => {
+      ui.talkWho = g || null;
+      talkView();
+    };
+    actions.ask = (qid) => {
+      const q = T.guests[w].questions.find((x) => x.id === qid);
+      gameState.questionsAsked.push({ who: w, id: q.id, q: q.q, round: gameState.round, at: now() });
+      dialogue(
+        [["me", q.q], ...q.a],
+        () => {
+          reveal(q.reveals, "talk:" + q.id);
+          talkView();
+        },
+        { scene: sceneName(), bg: "lobby", cast: ["misaki", "yui"] }
+      );
+    };
+    actions.back = backToLobby;
+  }
+
+  /* --- スマートフォン（天気予報・関連記事・防災情報サイト・たびログ） --- */
+  function openPhone(page) {
+    recordOpen("phone");
+    ui.phonePage = page || "home";
+    phoneView();
+  }
+
+  function phoneGo(page) {
+    ui.phonePage = page;
+    const key = { weather: "weather", article: "article", site: "site", reviews: "reviews" }[page];
+    if (key) recordOpen(key);
+    if (page === "weather") addFacts(["weather_tomorrow", "weather_week", "weather_outlook"], "weather");
+    if (page === "article") {
+      gameState.viewedWeatherArticle = true;
+      addFacts(["article"], "article");
+    }
+    if (page === "site") gameState.viewedBosaiSite = true;
+    ui.viewKey = null;
+    phoneView();
+  }
+
+  const PHONE_PARENT = { weather: "home", reviews: "home", article: "weather", site: "article" };
+
+  function phoneView() {
+    const Ph = D.phone;
+    const page = ui.phonePage;
+    const first = !gameState.firstSeen.phone;
+    let inner = "";
+    if (page === "home") inner = phoneHome();
+    else if (page === "weather") inner = phoneWeather();
+    else if (page === "article") inner = phoneArticle();
+    else if (page === "site") inner = phoneSite();
+    else if (page === "reviews") inner = phoneReviews();
+    exploreRender(
+      "phone-" + page,
+      `${closeBtn(Ph.close)}
+       <div class="phone-frame">
+         <div class="phone-island" aria-hidden="true"></div>
+         <div class="phone-bar">
+           ${page === "home" ? `<span class="phone-time">${esc(Ph.time)}</span>` : `<button class="phone-back" data-act="phoneBack">${esc(Ph.back)}</button>`}
+         </div>
+         <div class="phone-screen" data-scroll="phone">${inner}</div>
+       </div>
+       ${first ? foundBubble(Ph.found) : ""}`,
+      { self: phoneView, cls: "phone-view", raw: true, bubble: "" }
+    );
+    actions.found = () => {
+      gameState.firstSeen.phone = true;
+      phoneView();
+    };
+    actions.app = (id) => phoneGo(id);
+    actions.phoneBack = () => {
+      ui.phonePage = PHONE_PARENT[ui.phonePage] || "home";
+      ui.tlDropdown = false;
+      ui.viewKey = null;
+      phoneView();
+    };
+    actions.article = () => phoneGo("article");
+    actions.site = () => phoneGo("site");
+    actions.hazard = discoverHazard;
+    actions.search = () => {
+      ui.tlDropdown = !ui.tlDropdown;
+      phoneView();
+    };
+    actions.place = (id) => {
+      ui.tlPlace = id;
+      ui.tlDropdown = false;
+      recordOpen("reviews:" + id);
+      gameState.searchedReviews.push({ spot: id, round: gameState.round, at: now() });
+      addFacts([`${id}:review`], "reviews");
+      ui.viewKey = null;
+      phoneView();
+    };
+    actions.zoom = (arg) => {
+      const [spot, idx] = arg.split(":");
+      openViewer(spot, +idx);
+    };
+    actions.back = () => (page === "home" ? backToLobby() : actions.phoneBack());
+  }
+
+  function phoneHome() {
+    return `<div class="phone-home">
+      ${D.phone.apps
+        .map((a) => `<button class="phone-app" data-act="app" data-arg="${a.id}"><span class="app-icon" style="--c:${a.color}" aria-hidden="true">${a.icon}</span><span>${esc(a.name)}</span></button>`)
+        .join("")}
+    </div>`;
+  }
+
+  function phoneWeather() {
+    const W = D.weather;
+    const day = (d) => `<div class="wday ${d.focus ? "focus" : ""}"><span class="d-label">${esc(d.label)}</span><span class="d-icon" aria-hidden="true">${d.icon}</span><span class="d-w">${esc(d.weather)}</span></div>`;
+    return `<div class="wx">
+      <p class="wx-title">${esc(W.title)}</p>
+      <p class="wx-tag">${esc(W.tag)}</p>
+      <p class="wx-h">${esc(W.historyTitle)}</p>
+      <ul class="wx-history">${W.history.map((d) => `<li><span>${esc(d.label)}</span><span aria-hidden="true">${d.icon}</span><span>${esc(d.weather)}</span></li>`).join("")}</ul>
+      <div class="wx-strip">${W.strip.map(day).join("")}</div>
+      <p class="wx-h">${esc(W.dayLabel)}</p>
+      <div class="wx-slots">${W.forecast
+        .map((f) => `<div class="wday"><span class="d-label">${SLOTS[f.slot].icon} ${esc(SLOTS[f.slot].label)}</span><span class="d-icon" aria-hidden="true">${f.icon}</span><span class="d-w">${esc(f.weather)}</span></div>`)
+        .join("")}</div>
+      <p class="wx-note">${esc(W.recent)}</p>
+      <p class="wx-note warn">${esc(W.outlook)}</p>
+      <p class="wx-h">${esc(W.linkTitle)}</p>
+      <button class="wx-link" data-act="article">📰 ${esc(W.link)}</button>
+    </div>`;
+  }
+
+  function phoneArticle() {
+    const A = D.article;
+    return `<div class="web">
+      <p class="web-tag">${esc(A.tag)}</p>
+      <h3 class="web-title">${esc(A.title)}</h3>
+      ${A.body.map((p) => `<p>${esc(p)}</p>`).join("")}
+      <button class="wx-link" data-act="site">🔎 ${esc(A.link)} ›</button>
+    </div>`;
+  }
+
+  function phoneSite() {
+    const S = D.site;
+    return `<div class="web site">
+      <p class="web-tag">${esc(S.tag)}</p>
+      <h3 class="web-title">🏛️ ${esc(S.title)}</h3>
+      <p>${esc(S.lead)}</p>
+      ${S.links.map((l) => `<button class="wx-link hz" data-act="hazard" data-arg="${l.key}">⚠️ ${esc(l.label)} ›</button>`).join("")}
+      ${gameState.hazardDiscovered ? `<p class="wx-note ok">${esc(S.found)}</p>` : ""}
+      <p class="small">${esc(S.kikikuru)}</p>
+    </div>`;
+  }
+
+  function discoverHazard() {
+    if (!gameState.hazardDiscovered) {
+      gameState.hazardDiscovered = { at: now(), round: gameState.round, openedCountBefore: gameState.openedMaterials.length };
+      addFacts(["hazard_found"], "site");
+    }
+    openMap("hazard");
+  }
+
+  function phoneReviews() {
+    const R = D.reviews;
+    const place = ui.tlPlace;
+    const dropdown = ui.tlDropdown
+      ? `<div class="tl-dropdown" role="listbox">${Object.keys(SPOTS)
+          .map((id) => `<button role="option" aria-selected="${id === place}" data-act="place" data-arg="${id}">${esc(SPOTS[id].name)}</button>`)
+          .join("")}</div>`
+      : "";
+    let result = `<p class="tl-empty">${esc(R.empty)}</p>`;
+    if (place) {
+      const posts = R.items[place] || [];
+      result = `
+        <h3 class="tl-heading">${esc(R.heading.replace("{name}", SPOTS[place].name))}</h3>
+        <p class="tl-sec">${esc(R.galleryTitle)}</p>
+        <div class="tl-gallery">${Array.from({ length: R.gallery }, (_, i) => `<button class="tl-thumb" data-act="zoom" data-arg="${place}:${i}" aria-label="投稿写真${i + 1}を拡大">${photo(place, i)}</button>`).join("")}</div>
+        <p class="tl-sec">${esc(R.postsTitle)}</p>
+        <div class="tl-posts">
+          ${posts
+            .map(
+              (p) => `<article class="tl-post">
+                <div class="tl-person"><span class="tl-avatar" aria-hidden="true">${esc(p.name.slice(0, 1))}</span><div><p class="tl-name">${esc(p.name)}</p><p class="tl-date">${esc(p.date)}</p></div></div>
+                <p class="tl-text">${esc(p.text)}</p>
+                ${p.photos.length ? `<div class="tl-attach n${p.photos.length}">${p.photos.map((i) => `<button class="tl-att" data-act="zoom" data-arg="${place}:${i}" aria-label="添付写真を拡大">${photo(place, i)}</button>`).join("")}</div>` : ""}
+              </article>`
+            )
+            .join("")}
+        </div>
+        <p class="tl-note">${esc(R.note)}</p>`;
+    }
+    return `<div class="tl">
+      <p class="tl-brand">${esc(R.brand)}</p>
+      <div class="tl-search">
+        <button class="tl-select" data-act="search" aria-expanded="${ui.tlDropdown}"><span class="tl-magnify" aria-hidden="true"></span><span class="tl-selected">${esc(place ? SPOTS[place].name : R.placeholder)}</span><span aria-hidden="true">⌄</span></button>
+        <button class="tl-go" data-act="search">${esc(R.searchBtn)}</button>
+        ${dropdown}
+      </div>
+      <p class="tl-hint">${esc(R.hint)}</p>
+      ${result}
+    </div>`;
+  }
+
+  /* ---------------- 調査メモ（付箋付きノート） ---------------- */
+  function memoPanel() {
+    const M = D.memo;
+    const tab = ui.memoTab;
+    let content = "";
+    if (tab === "guest") {
+      content = M.groups
+        .map((g) => {
+          const items = Object.entries(D.wishes).filter(([id, w]) => w.who === g.who && knows(id));
+          if (!items.length) return "";
+          return `<section class="memo-sec"><h4>${g.who === "both" ? "👥" : avatar(g.who)} ${esc(g.label)}</h4><ul class="memo-ul">${items.map(([, w]) => `<li>${esc(w.text)}</li>`).join("")}</ul></section>`;
+        })
+        .join("");
+      const hidden = Object.keys(D.wishes).some((id) => !knows(id));
+      content += `<p class="memo-foot">${esc(M.plan)}${hidden ? `<br>${esc(M.hiddenHint)}` : ""}</p>`;
+    } else if (tab === "spots") {
+      const rows = Object.keys(SPOTS)
+        .map((id) => {
+          const facts = gameState.knownFacts.filter((f) => f.startsWith(id + ":"));
+          if (!facts.length) return "";
+          const openRow = !!ui.memoOpen[id];
+          return `<section class="memo-acc ${openRow ? "open" : ""}">
+              <button class="acc-head" data-act="acc" data-arg="${id}" aria-expanded="${openRow}"><span>${SPOTS[id].emoji} ${esc(SPOTS[id].name)}</span><span class="acc-n">${facts.length}件 ${openRow ? "▲" : "▼"}</span></button>
+              ${openRow ? `<ul class="memo-ul">${facts.map((f) => `<li>${esc(spotFactText(f))}</li>`).join("")}</ul>` : ""}
+            </section>`;
+        })
+        .join("");
+      content = rows || `<p class="memo-empty">${esc(M.spotsEmpty)}</p>`;
+    } else {
+      const rows = M.otherGroups
+        .map((g) => {
+          const facts = Object.keys(D.facts).filter((f) => D.facts[f].group === g.id && gameState.knownFacts.includes(f));
+          if (!facts.length) return "";
+          return `<section class="memo-sec"><h4>${esc(g.label)}</h4><ul class="memo-ul">${facts.map((f) => `<li>${esc(D.facts[f].text)}</li>`).join("")}</ul></section>`;
+        })
+        .join("");
+      content = rows || `<p class="memo-empty">${esc(M.otherEmpty)}</p>`;
+    }
+    return `<div class="notebook">
+      <div class="nb-tabs" role="tablist">
+        ${M.tabs.map((t) => `<button role="tab" aria-selected="${t.id === tab}" class="nb-tab ${t.id === tab ? "on" : ""}" style="--tc:${t.color}" data-act="memoTab" data-arg="${t.id}">${esc(t.label)}</button>`).join("")}
+      </div>
+      <div class="nb-paper" style="--tc:${M.tabs.find((t) => t.id === tab).color}" data-scroll="memo">${content}</div>
+    </div>`;
+  }
+  function bindMemo(rerender) {
+    actions.memoTab = (t) => {
+      ui.memoTab = t;
+      rerender();
+    };
+    actions.acc = (id) => {
+      ui.memoOpen[id] = !ui.memoOpen[id];
+      rerender();
+    };
+  }
+
+  function openMemo() {
+    recordOpen("memo");
+    memoView();
+  }
+  function memoView() {
+    exploreRender("memo", `${closeBtn()}${memoPanel()}`, { overlay: true, active: "memo", cls: "memo-view" });
+    bindMemo(memoView);
+    actions.back = () => ui.current();
+  }
+
+  /* ---------------- マップ（観光マップ・ハザードマップ） ---------------- */
+  function mapSvg(mode, opts) {
+    opts = opts || {};
+    const L = D.mapLayout;
+    const hz = mode === "hazard";
+    const chosenSlot = (id) => SLOT_KEYS.find((s) => opts.plan && opts.plan[s] === id);
+    const pin = (p, cls, id) => {
+      const slot = id && chosenSlot(id);
+      const body = `<circle cx="${p.x}" cy="${p.y}" r="${opts.pins ? 8 : 6}"/>
+        <text x="${p.x}" y="${p.y + (p.ly || -10)}" text-anchor="middle">${esc(p.label)}</text>
+        ${slot ? `<g class="pin-badge"><rect x="${p.x + 5}" y="${p.y - 17}" width="16" height="13" rx="4"/><text x="${p.x + 13}" y="${p.y - 7}" text-anchor="middle">${esc(SLOTS[slot].label)}</text></g>` : ""}`;
+      return id && opts.pins
+        ? `<g class="pin ${cls} tap ${ui.mapPin === id ? "sel" : ""}" data-act="pin" data-arg="${id}" role="button" tabindex="0" aria-label="${esc(p.label)}">${body}</g>`
+        : `<g class="pin ${cls}">${body}</g>`;
+    };
+    const roads = Object.values(L.roadPaths).map((r) => `<path class="road" d="${r.d}"/>`).join("");
+    const roadLabels = Object.entries(L.roadPaths)
+      .map(([k, r]) => `<text class="road-label" x="${r.label.x}" y="${r.label.y}" text-anchor="${r.label.anchor}">${esc(D.roads[k].name)}</text>`)
+      .join("");
+    return `
+    <svg class="map-svg ${hz ? "hz" : ""}" viewBox="${L.viewBox}" role="img" aria-label="${hz ? "架空の土砂災害ハザードマップ" : "架空の観光マップ"}">
+      <rect x="0" y="0" width="340" height="330" fill="${hz ? "#f4f4ef" : "#eef3e6"}"/>
+      <path d="${L.mountains}" fill="${hz ? "#dfe4d8" : "#b9d6a4"}"/>
+      <ellipse cx="${L.lake.cx}" cy="${L.lake.cy}" rx="${L.lake.rx}" ry="${L.lake.ry}" fill="#a9d3f0"/>
+      <path d="${L.river}" fill="none" stroke="#7fb7e6" stroke-width="6"/>
+      ${
+        hz
+          ? L.zones.yellow.map((d) => `<path class="zone yellow" d="${d}"/>`).join("") +
+            L.zones.red.map((e) => `<ellipse class="zone red" cx="${e.cx}" cy="${e.cy}" rx="${e.rx}" ry="${e.ry}"/>`).join("")
+          : ""
+      }
+      <g class="roads">${roads}</g>
+      ${L.districts.map((d) => `<text class="district" x="${d.x}" y="${d.y}" text-anchor="middle">${esc(d.name)}</text>`).join("")}
+      <text class="pass-label" x="${L.pass.x}" y="${L.pass.y}" text-anchor="end">▲${esc(L.pass.name)}</text>
+      ${roadLabels}
+      <g class="station"><rect x="${L.station.x - 9}" y="${L.station.y - 5}" width="18" height="10" rx="2"/><text x="${L.station.x + (L.station.lx || 0)}" y="${L.station.y + (L.station.ly || 18)}" text-anchor="${L.station.anchor || "middle"}">${esc(L.station.label)}</text></g>
+      ${pin(L.inn, "inn")}
+      ${Object.entries(SPOTS).map(([id, s]) => pin(s.map, "spot", id)).join("")}
+      ${
+        hz
+          ? L.shelters
+              .map(
+                (s) => `<g class="pin shelter"><rect x="${s.x - 7}" y="${s.y - 7}" width="14" height="14" rx="3"/><text x="${s.x}" y="${s.y + 3.5}" text-anchor="middle" class="shelter-mark">避</text><text x="${s.x}" y="${s.y + 18}" text-anchor="middle">${esc(s.label)}</text></g>`
+              )
+              .join("")
+          : ""
+      }
+    </svg>`;
+  }
+
+  function mapTabs() {
+    const M = D.map;
+    if (!gameState.hazardDiscovered) return `<p class="map-title">${esc(M.title)}</p>`;
+    const hz = ui.mapMode === "hazard";
+    return `<div class="map-tabs" role="tablist">
+        <button role="tab" aria-selected="${!hz}" class="map-tab ${!hz ? "on" : ""}" data-act="mapMode" data-arg="tourist">${esc(M.tabTourist)}</button>
+        <button role="tab" aria-selected="${hz}" class="map-tab hz ${hz ? "on" : ""}" data-act="mapMode" data-arg="hazard">⚠ ${esc(M.tabHazard)}</button>
+      </div>`;
+  }
+  function bindMapTabs(rerender) {
+    actions.mapMode = (m) => {
+      ui.mapMode = m;
+      ui.legendKey = null;
+      recordOpen(m === "hazard" ? "hazard" : "map");
+      rerender();
+    };
+  }
+
+  function hazardLegend() {
+    const H = D.hazard;
+    const exp = ui.legendKey && H.legend[ui.legendKey];
+    return `<div class="legend">${Object.entries(H.legend)
+      .map(([k, l]) => `<button class="legend-btn ${ui.legendKey === k ? "on" : ""}" data-act="legend" data-arg="${k}"><span class="swatch sw-hz-${k}"></span>${esc(l.label)}</button>`)
+      .join("")}</div>
+      <div class="legend-exp" aria-live="polite">${exp ? `<b>${esc(exp.label)}</b><br>${esc(exp.text)}` : esc(H.note)}</div>
+      <div class="note">${esc(H.caution)}</div>`;
+  }
+
+  function openMap(mode) {
+    ui.mapMode = mode === "hazard" ? "hazard" : "tourist";
+    ui.mapPin = null;
+    ui.mapReturn = ui.viewKey && ui.viewKey.startsWith("phone") ? phoneView : ui.current || lobby;
+    recordOpen(ui.mapMode === "hazard" ? "hazard" : "map");
+    mapView();
+  }
+
+  function mapView() {
+    const M = D.map;
+    const hz = ui.mapMode === "hazard";
+    const sel = ui.mapPin && SPOTS[ui.mapPin];
+    exploreRender(
+      "map",
+      `${closeBtn(M.close)}
+       <div class="map-sheet" data-scroll="map">
+         ${mapTabs()}
+         ${hz ? `<p class="map-sub">${esc(D.hazard.title)}</p>` : ""}
+         <div class="map-box">${mapSvg(ui.mapMode, { pins: true })}
+           ${sel ? `<div class="pin-pop"><b>${esc(sel.name)}</b><span class="small">${esc(sel.district)}／${esc(D.roads[sel.road].name)}沿い</span><button class="pin-x" data-act="pinClose" aria-label="閉じる">×</button></div>` : ""}
+         </div>
+         ${
+           hz
+             ? hazardLegend()
+             : `<p class="small">${esc(M.pinHint)}</p>
+                <div class="map-legend">${M.legend.map((l) => `<span><i class="lg-${l.cls}"></i>${esc(l.label)}</span>`).join("")}</div>
+                <h3 class="sub-h">${esc(M.roadsTitle)}</h3>
+                <ul class="road-list">${Object.values(D.roads)
+                  .map((r) => `<li><b>${esc(r.name)}</b><span>${esc(r.to)}</span>${r.note ? `<span class="small">${esc(r.note)}</span>` : ""}</li>`)
+                  .join("")}</ul>
+                <p class="small">${esc(M.note)}</p>`
+         }
+       </div>`,
+      { overlay: true, active: "map", cls: "map-view" }
+    );
+    bindMapTabs(mapView);
+    actions.pin = (id) => {
+      ui.mapPin = ui.mapPin === id ? null : id;
+      mapView();
+    };
+    actions.pinClose = () => {
+      ui.mapPin = null;
+      mapView();
+    };
+    actions.legend = (k) => {
+      ui.legendKey = k;
+      mapView();
+    };
+    actions.back = () => {
+      ui.viewKey = null;
+      (ui.mapReturn || lobby)();
+    };
+    actions.navMap = actions.back;
+  }
+
+  /* ---------------- ③ 旅行プラン作成（Figma：やること＋朝・昼・夕＋中央にマップ／調査メモ） ---------------- */
   function board() {
     const retry = gameState.round === 2;
-    logScene(retry ? "s5_board" : "s3");
+    if (ui.viewKey !== "board") logScene(retry ? "s5_board" : "s3");
+    const same = ui.viewKey === "board";
+    ui.viewKey = "board";
     const B = D.board;
     const plan = ui.plan;
     const count = planCount(plan);
@@ -808,85 +1281,106 @@
     const slotBtn = (s) => {
       const id = plan[s];
       const breakfast = s === "morning" && knows("breakfast");
-      return `<button class="slot ${active === s ? "active" : ""}" data-act="slot" data-arg="${s}" aria-pressed="${active === s}">
-          <span class="slot-label">${SLOTS[s].icon} ${esc(SLOTS[s].label)}</span>
-          <span class="slot-val">${id ? esc(SPOTS[id].name) : esc(B.empty)}</span>
-          ${breakfast ? `<span class="slot-note">🍚 ${esc(B.breakfastNote)}</span>` : ""}
+      return `<button class="slot2 ${active === s ? "active" : ""} ${id ? "filled" : ""}" data-act="slot" data-arg="${s}" aria-pressed="${active === s}">
+          <span class="s-label">${SLOTS[s].icon} ${esc(SLOTS[s].label)}</span>
+          <span class="s-val">${id ? esc(SPOTS[id].name) : esc(B.empty)}</span>
+          ${breakfast ? `<span class="s-note">🍚 ${esc(B.breakfastNote)}</span>` : ""}
         </button>`;
     };
-    const cards = Object.keys(SPOTS)
-      .map((id) => {
-        const s = SPOTS[id];
-        const usedIn = SLOT_KEYS.find((k) => k !== active && plan[k] === id);
+    let center;
+    if (ui.planMemo) {
+      center = memoPanel();
+    } else {
+      const sel = ui.mapPin;
+      let pop = "";
+      if (sel) {
+        const s = SPOTS[sel];
+        const usedIn = SLOT_KEYS.find((k) => k !== active && plan[k] === sel);
+        const inActive = plan[active] === sel;
         const closed = !s.hours.includes(active);
         const full = !plan[active] && count >= J.basic.count;
-        const chosen = plan[active] === id;
-        const disabled = !chosen && (closed || usedIn || full);
-        let tag = "";
-        if (!chosen) {
-          if (usedIn) tag = `<span class="closed used">${esc(SLOTS[usedIn].label)}${esc(B.usedIn)}</span>`;
-          else if (closed) tag = `<span class="closed">${esc(SLOTS[active].label)}${esc(B.closed)}</span>`;
-          else if (full) tag = `<span class="closed used">${esc(B.full)}</span>`;
-        }
-        // 体験の時間は、パンフレットで詳細を見た施設だけ表示
-        const acts = gameState.viewedSpotDetails.includes(id) && s.activities
+        let btn;
+        if (inActive) btn = `<button class="pill orange small" data-act="unassign">${esc(B.remove)}</button>`;
+        else if (usedIn) btn = `<span class="pop-msg">${esc(SLOTS[usedIn].label)}${esc(B.usedIn)}</span><button class="pill light small" data-act="unassignOther" data-arg="${usedIn}">${esc(B.remove)}</button>`;
+        else if (closed) btn = `<span class="pop-msg">${esc(SLOTS[active].label)}${esc(B.closed)}</span>`;
+        else if (full) btn = `<span class="pop-msg">${esc(B.full)}</span>`;
+        else btn = `<button class="pill orange small" data-act="assign">${esc(B.addTo.replace("{slot}", SLOTS[active].label))}</button>`;
+        const acts = gameState.viewedSpotDetails.includes(sel) && s.activities
           ? s.activities.map((a) => `<span class="pc-act">${esc(a.short)}：${a.slots.map((x) => esc(SLOTS[x].label)).join("・")}</span>`).join("")
           : "";
-        return `<button class="pick-card ${chosen ? "chosen" : ""}" data-act="pick" data-arg="${id}" ${disabled ? "disabled" : ""}>
-            <span class="pc-photo" aria-hidden="true">${s.emoji}</span>
-            <span class="pc-name">${esc(s.name)}</span>
-            <span class="area-tag">${esc(s.district)}</span>
-            ${hoursIcons(s.hours, s.hoursLabel)}
-            ${acts}
-            ${tag}
-          </button>`;
-      })
-      .join("");
-    const ready = count === J.basic.count;
+        pop = `<div class="pin-pop plan">
+            <div class="pop-top">${photo(sel, 0, "pop-photo")}<div><b>${esc(s.name)}</b><span class="small">${esc(s.district)}</span>${hoursIcons(s.hours, s.hoursLabel)}${acts}</div></div>
+            <div class="pop-actions">${btn}<button class="pin-x" data-act="pinClose" aria-label="${esc(B.pinClose)}">×</button></div>
+          </div>`;
+      }
+      center = `<div class="plan-map">${mapTabs()}<div class="map-box">${mapSvg(ui.mapMode, { pins: true, plan })}</div>${pop}</div>`;
+    }
     render({
-      scene: retry ? D.scenes.s5 : D.scenes.s3,
-      bg: "board",
-      keepScroll: ui.onBoard,
+      task: B.task,
+      bg: "paper",
+      cls: "plan-view",
+      keepScroll: same,
       body: `
-        <div class="board-head">
-          <div class="mission"><span class="mission-tag">MISSION</span><span>${esc(B.mission)}</span></div>
-          <button class="memo-link" data-act="memo">${esc(B.memo)}</button>
+        <div class="plan-row">
+          <div class="plan-row-head"><span>${esc(B.planLabel)}</span><button class="link-mini" data-act="toLobby">${esc(B.toLobby)}</button></div>
+          <div class="slots3">${SLOT_KEYS.map(slotBtn).join("")}</div>
+          <p class="plan-hint">${esc(count === J.basic.count ? B.ready : retry ? B.retryLead : B.howTo)}</p>
         </div>
-        ${thinkBubble(ready ? B.ready : retry ? B.retryLead : B.lead)}
-        <p class="lead small">${esc(B.howTo)}</p>
-        <div class="slots three">${SLOT_KEYS.map(slotBtn).join("")}</div>
-        <div class="pick-grid">${cards}</div>`,
+        <div class="plan-center" data-scroll="center">${center}</div>`,
       footer: `
-        <div class="row">
-          <button class="btn" data-act="mat">${esc(B.toMaterials)}</button>
-          <button class="btn primary" data-act="go" ${ready ? "" : "disabled"}>${esc(retry ? B.toFinal : B.toPresent)}</button>
-        </div>`,
+        <button class="pill dark wide" data-act="toggleMemo" aria-pressed="${ui.planMemo}">${esc(ui.planMemo ? B.closeMemo : B.openMemo)}</button>
+        <button class="pill orange" data-act="decide">${esc(retry ? B.decideFinal : B.decide)}</button>`,
     });
-    ui.onBoard = true;
-    const leave = (fn) => () => {
-      ui.onBoard = false;
-      fn();
-    };
     actions.slot = (s) => {
       if (ui.activeSlot === s && plan[s]) plan[s] = null; // 同じ枠をもう一度タップで空にする
       ui.activeSlot = s;
       board();
     };
-    actions.pick = (id) => {
-      if (plan[active] === id) plan[active] = null;
-      else plan[active] = id;
+    actions.pin = (id) => {
+      ui.mapPin = ui.mapPin === id ? null : id;
+      board();
+    };
+    actions.pinClose = () => {
+      ui.mapPin = null;
+      board();
+    };
+    actions.assign = () => {
+      plan[active] = ui.mapPin;
+      ui.mapPin = null;
       // 次の空き枠へ（2か所そろうまで）
       if (planCount(plan) < J.basic.count) {
         const nextEmpty = SLOT_KEYS.find((k) => !plan[k] && k !== active);
-        if (plan[active] && nextEmpty) ui.activeSlot = nextEmpty;
+        if (nextEmpty) ui.activeSlot = nextEmpty;
       }
       board();
     };
-    actions.memo = leave(() => openMaterial("memo", board));
-    actions.mat = leave(hub);
-    actions.go = () => {
+    actions.unassign = () => {
+      plan[active] = null;
+      board();
+    };
+    actions.unassignOther = (s) => {
+      plan[s] = null;
+      ui.activeSlot = s;
+      board();
+    };
+    actions.toggleMemo = () => {
+      ui.planMemo = !ui.planMemo;
+      if (ui.planMemo) recordOpen("memo");
+      board();
+    };
+    bindMemo(board);
+    bindMapTabs(board);
+    actions.toLobby = () => {
+      ui.mapPin = null;
+      backToLobby();
+    };
+    actions.back = actions.toLobby;
+    actions.decide = () => {
+      if (planCount(plan) !== J.basic.count) return toast(B.needTwo);
       if (!checkBasic()) return;
-      leave(retry ? confirmFinal : presentation)();
+      ui.viewKey = null;
+      ui.mapPin = null;
+      (retry ? confirmFinal : presentation)();
     };
   }
 
@@ -905,11 +1399,21 @@
     return false;
   }
 
-  /* ---------------- ④ 母の安全チェック ---------------- */
+  /* ---------------- ④ 母の安全チェック（Ver.2.2 の流れを維持） ---------------- */
+  function spotCard(id) {
+    const s = SPOTS[id];
+    return `
+      <div class="spot-card">
+        ${photo(id, 0, "spot-photo")}
+        <div class="spot-body">
+          <div class="spot-name">${esc(s.name)} <span class="area-tag">${esc(s.district)}</span></div>
+        </div>
+      </div>`;
+  }
   function planSummary(p) {
     return `<div class="plan-summary">
         ${planEntries(p)
-          .map(([s, id]) => `<div><span class="slot-label">${SLOTS[s].icon} ${esc(SLOTS[s].label)}</span>${spotCard(id, { noHours: true })}</div>`)
+          .map(([s, id]) => `<div><span class="slot-label">${SLOTS[s].icon} ${esc(SLOTS[s].label)}</span>${spotCard(id)}</div>`)
           .join("")}
       </div>`;
   }
@@ -922,7 +1426,7 @@
     logScene("s4");
     const plan = copyPlan(ui.plan);
     gameState.firstPlan = planRecord(plan); // この時点の初回プランを記録
-    dialogue(D.present.intro, () => runSafety(plan, 1), { scene: D.scenes.s4, bg: "evening", cast: ["mom"], extra: planSummary(plan) });
+    dialogue(D.present.intro, () => runSafety(plan, 1), { scene: D.scenes.s4, bg: "lobby-night", cast: ["mom"], extra: planSummary(plan) });
   }
 
   function runSafety(plan, round) {
@@ -931,7 +1435,7 @@
     if (round === 1) gameState.firstSafety = { pass: r.pass, issues: r.issues };
     else gameState.finalSafety = { pass: r.pass, issues: r.issues };
     const P = D.present;
-    const opts = { scene: round === 1 ? D.scenes.s4 : D.scenes.s5, bg: "evening", cast: ["mom"] };
+    const opts = { scene: round === 1 ? D.scenes.s4 : D.scenes.s5, bg: "lobby-night", cast: ["mom"] };
     if (r.pass) {
       if (round === 1) {
         gameState.finalPlan = planRecord(plan);
@@ -944,7 +1448,7 @@
       const types = [...new Set(r.issues.map((i) => i.type))];
       const lines = [...P.fail, ...types.map((t) => P.failHints[t]), ...P.failEnd];
       gameState.round = 2;
-      return dialogue(lines, hub, opts);
+      return dialogue(lines, backToLobby, opts);
     }
     gameState.result = "BAD";
     badEnd();
@@ -954,7 +1458,7 @@
     const P = D.present;
     render({
       scene: gameState.round === 1 ? D.scenes.s4 : D.scenes.s5,
-      bg: "evening",
+      bg: "lobby-night",
       body: `
         <div class="check-card">
           <p class="check-title">${avatar("mom")} ${esc(P.checkTitle)}</p>
@@ -983,7 +1487,7 @@
     const plan = copyPlan(ui.plan);
     gameState.finalPlan = planRecord(plan);
     logScene("final");
-    dialogue(D.present.finalIntro, () => runSafety(plan, 2), { scene: D.scenes.s5, bg: "evening", cast: ["mom"], extra: planSummary(plan) });
+    dialogue(D.present.finalIntro, () => runSafety(plan, 2), { scene: D.scenes.s5, bg: "lobby-night", cast: ["mom"], extra: planSummary(plan) });
   }
 
   /* ---------------- ⑥ 2人への提案 → GOOD / NORMAL ---------------- */
@@ -994,7 +1498,7 @@
     gameState.satisfaction = sat;
     const allOk = Object.values(sat).every((x) => x.ok);
     gameState.result = allOk ? "GOOD" : "NORMAL";
-    const opts = { scene: D.scenes.s6, bg: "morning", cast: ["misaki", "yui", "mom"] };
+    const opts = { scene: D.scenes.s6, bg: "lobby-morning", cast: ["misaki", "yui", "mom"] };
     const planCard = `<div class="recommend"><p class="rec-title">${esc(Pr.planTitle)}</p>${planSummary(plan)}</div>`;
     let lines;
     if (allOk) {
@@ -1017,7 +1521,7 @@
   function endCard(kind, E, extra) {
     render({
       scene: D.scenes[kind],
-      bg: kind === "bad" ? "evening" : "morning",
+      bg: kind === "bad" ? "lobby-night" : "lobby-morning",
       body: `
         <div class="end-card ${kind}">
           <div class="end-badge">${esc(E.badge)}</div>
@@ -1035,7 +1539,7 @@
     logScene("bad");
     dialogue(D.bad.lines, () => endCard("bad", D.bad, `<p class="small">${esc(D.bad.note)}</p>`), {
       scene: D.scenes.bad,
-      bg: "evening",
+      bg: "lobby-night",
       cast: ["mom"],
     });
   }
@@ -1048,11 +1552,17 @@
       saveLog();
     }
     const R = D.reflection;
+    const did = (k) => (k === "hazard" ? !!gameState.hazardDiscovered : k === "reviews" ? gameState.searchedReviews.length > 0 : opened(k));
     render({
       scene: D.scenes.reflection,
       bg: "paper",
       body: `
         <h2 class="reflect-title">${esc(R.title)}</h2>
+        <section class="reflect yours">
+          <h3>${esc(R.yourTitle)}</h3>
+          <ul class="yours-list">${R.yours.map((y) => `<li class="${did(y.key) ? "done" : ""}">${did(y.key) ? "✔" : "－"} ${esc(y.label)}</li>`).join("")}</ul>
+          <p class="small">${esc(R.yourNote)}</p>
+        </section>
         ${R.sections
           .map((s) => `<section class="reflect"><h3>${esc(s.head)}</h3>${s.body.map((p) => `<p>${esc(p)}</p>`).join("")}</section>`)
           .join("")}
@@ -1117,6 +1627,7 @@
     ["openedOrder", (l) => l.openedMaterials.map((m) => m.key).join(">")],
     ["openedAfterFail", (l) => (l.openedAfterFail || []).join(">")],
     ["questionsAsked", (l) => l.questionsAsked.map((q) => q.id).join(" ")],
+    ["searchedReviews", (l) => (l.searchedReviews || []).map((s) => s.spot).join(" ")],
     ["viewedWeatherArticle", (l) => l.viewedWeatherArticle],
     ["viewedBosaiSite", (l) => l.viewedBosaiSite],
     ["hazardDiscovered", (l) => !!l.hazardDiscovered],
@@ -1124,6 +1635,7 @@
     ["hazardDiscoveredAfterOpens", (l) => (l.hazardDiscovered ? l.hazardDiscovered.openedCountBefore : "")],
     ["basicIssues", (l) => l.basicIssues.map((b) => b.id + (b.known ? "(known)" : "(unknown)")).join(" ")],
     ["knownWishes", (l) => l.knownWishes.join(" ")],
+    ["knownFacts", (l) => (l.knownFacts || []).length],
   ];
   function toCsv(logs) {
     const cell = (v) => {
@@ -1150,7 +1662,7 @@
           <button class="btn" data-d="all">全ログJSON</button>
           <button class="btn" data-d="csv">全ログCSV</button>
           <button class="btn danger" data-d="clear">保存ログ削除</button>
-          <button class="btn primary" data-d="close">閉じる</button>
+          <button class="btn primary" data-d="close" data-m="no">閉じる</button>
         </div>
       </div>`;
     document.body.appendChild(ov);
