@@ -460,7 +460,7 @@ p { line-height: 1.7; margin: 0.4em 0; }
 }
 #app { isolation: isolate; }
 #bg { position: absolute; inset: 0; z-index: 0; overflow: hidden; container-type: size; }
-#screen { position: absolute; inset: 0; z-index: 1; }
+#screen { position: absolute; inset: 0; z-index: 1; pointer-events: none; } /* 背景レイヤー（ロビーの調べられる場所）へのタップを通す */
 .screen { position: relative; height: 100%; display: flex; flex-direction: column; pointer-events: none; }
 .screen > * { pointer-events: auto; }
 
