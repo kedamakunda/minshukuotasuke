@@ -1,5 +1,5 @@
 /* =========================================================
- * 雨の日の観光プランナー — ゲーム進行（Ver.2.4）
+ * 雨の日の観光プランナー — ゲーム進行・共通部品（Ver.2.5）
  * テキスト・施設・営業時間・地図・判定条件は data.js（GAME_DATA）にあります。
  * このファイルは災害の種類に依存しない共通の進行役です。
  *
@@ -24,6 +24,8 @@
   let gameState = null; // 計測用（開発者向けログ）
   let ui = null; // 画面の一時状態
   let actions = {}; // data-act → 関数
+  let CHARS = D.characters; // 会話に出る人物（ほかのシナリオでは人物を追加して使う）
+  let ext = null; // ほかのシナリオ（洪水編など）を遊んでいるときの情報 {id, state, finished, dev}
 
   function newGameState() {
     return {
@@ -101,13 +103,13 @@
     return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   }
   function avatar(who, extra) {
-    const c = D.characters[who];
+    const c = CHARS[who];
     if (!c || !c.icon) return "";
     return `<span class="avatar ${extra || ""}" style="--c:${c.color}" aria-hidden="true">${esc(c.icon)}</span>`;
   }
   // 立ち絵（画像がなければ仮の立ち絵）
   function portrait(who, speaking) {
-    const c = D.characters[who];
+    const c = CHARS[who];
     if (!c) return "";
     const cls = `portrait ${speaking ? "speaking" : ""}`;
     if (c.portrait) return `<img class="${cls}" src="${esc(c.portrait)}" alt="${esc(c.name)}" decoding="async">`;
@@ -253,15 +255,9 @@
     <div id="bg" class="bg bg-title" aria-hidden="false">
       <div class="lobby-scene" id="lobbyScene">
         <img class="lobby-img" src="${esc(D.lobby.bg)}" alt="" decoding="async" fetchpriority="high">
-        <div class="hotspots">
-          ${D.lobby.hotspots
-            .map(
-              (h) => `<button class="hot" data-act="hot" data-arg="${h.id}" style="left:${h.x}%;top:${h.y}%;--ax:${h.ax === undefined ? 0.5 : h.ax}">
-                <span class="hot-ring" aria-hidden="true"></span><span class="hot-label">${esc(h.label)}</span><span class="hot-check" aria-hidden="true">✓</span></button>`
-            )
-            .join("")}
-        </div>
+        <div class="hotspots" id="lobbyHotspots"></div>
       </div>
+      <div class="town-scene" id="townScene"></div>
       <div class="bg-shade"></div>
     </div>
     <div id="screen"></div>
@@ -272,10 +268,39 @@
   const toastEl = document.getElementById("toast");
   const viewerEl = document.getElementById("viewer");
 
+  // 調べられる場所のボタン（ロビー・町の背景で共通）。x・y は背景画像に対する％
+  function hotspotsHtml(list) {
+    return list
+      .map(
+        (h) => `<button class="hot" data-act="hot" data-arg="${h.id}" style="left:${h.x}%;top:${h.y}%;--ax:${h.ax === undefined ? 0.5 : h.ax}">
+                <span class="hot-ring" aria-hidden="true"></span><span class="hot-label">${esc(h.label)}</span><span class="hot-check" aria-hidden="true">✓</span></button>`
+      )
+      .join("");
+  }
+  // ロビーの調べられる場所をシナリオごとに入れ替える（同じ内容なら作り直さない）
+  function setLobbyHotspots(list) {
+    const el = document.getElementById("lobbyHotspots");
+    const html = hotspotsHtml(list);
+    if (el.dataset.html !== html) {
+      el.innerHTML = html;
+      el.dataset.html = html;
+    }
+  }
+  // 町の背景（洪水編など。art は背景のSVG、hotspots は調べられる場所）
+  function setTownScene(key, art, list) {
+    const el = document.getElementById("townScene");
+    const sig = key + "|" + list.map((h) => h.id).join(",");
+    if (el.dataset.sig === sig) return;
+    el.dataset.sig = sig;
+    el.innerHTML = `${art}<div class="hotspots">${hotspotsHtml(list)}</div>`;
+  }
+  setLobbyHotspots(D.lobby.hotspots);
+
   // bg：title / lobby / lobby-dim / lobby-night / lobby-morning / paper / dark など
   function setBg(bg) {
     const lobby = /^lobby/.test(bg);
-    bgEl.className = `bg bg-${bg}${lobby ? " show-lobby" : ""}`;
+    const town = /^town/.test(bg);
+    bgEl.className = `bg bg-${bg}${lobby ? " show-lobby" : ""}${town ? " show-town" : ""}`;
   }
 
   function updateHotspots() {
@@ -307,7 +332,7 @@
         ${footer ? `<footer class="footer">${footer}</footer>` : ""}
       </div>`;
     actions.askTitle = askTitle;
-    actions.dev = openDev;
+    actions.dev = ext && ext.dev ? ext.dev : openDev;
     if (keepScroll) {
       screenEl.querySelectorAll("[data-scroll]").forEach((el) => {
         if (scrolls[el.dataset.scroll] !== undefined) el.scrollTop = scrolls[el.dataset.scroll];
@@ -360,7 +385,7 @@
     } catch (e) {}
   }
   window.addEventListener("popstate", () => {
-    if (!gameState) return;
+    if (!gameState && !ext) return;
     trapHistory();
     const modal = document.querySelector(".modal");
     if (modal) return modal.querySelector('[data-m="no"], [data-m="yes"]').click();
@@ -369,7 +394,8 @@
     askTitle();
   });
   window.addEventListener("beforeunload", (e) => {
-    if (gameState && !gameState.finishedAt && !DEV) {
+    const playing = ext ? !ext.finished() : gameState && !gameState.finishedAt;
+    if (playing && !DEV) {
       e.preventDefault();
       e.returnValue = "";
     }
@@ -435,7 +461,7 @@
     let i = 0;
     const show = () => {
       const [who, raw] = lines[i];
-      const ch = D.characters[who];
+      const ch = CHARS[who];
       const speaking = who === "think" ? "me" : who;
       const cast = (opts.cast || ["mom"]).map((w) => portrait(w, w === speaking)).join("");
       const cls = who === "sys" ? "narration" : who === "think" ? "think" : "";
@@ -492,27 +518,52 @@
   }
 
   /* ---------------- タイトル ---------------- */
+  // タイトル：民宿の依頼（シナリオ）を選ぶ。一覧は scenarios.js
   function title() {
     gameState = null;
+    ext = null;
+    CHARS = D.characters;
+    closeViewer();
+    const G = window.INN_GAME;
     render({
       noTop: true,
       bg: "title",
       body: `
         <div class="title-wrap">
           <div class="title-art" aria-hidden="true">☔🏠🌿</div>
-          <h1>${esc(D.meta.title)}</h1>
-          <p class="subtitle">${esc(D.meta.subtitle)}</p>
-          <p class="disclaimer">${esc(D.meta.disclaimer)}</p>
+          <p class="inn-name">${esc(G.inn)}</p>
+          <h1>${esc(G.title)}</h1>
+          <p class="subtitle">${esc(G.lead)}</p>
+          <p class="case-pick">${esc(G.pick)}</p>
+          <div class="case-list">
+            ${G.scenarios
+              .map(
+                (c, i) => `<button class="case-card" data-act="pick" data-arg="${esc(c.id)}" ${i === 0 ? "data-autofocus" : ""}>
+                  <span class="case-no">${esc(c.no)}</span>
+                  <span class="case-body"><span class="case-dis">${esc(c.disaster)}${c.tag ? `<span class="case-tag">${esc(c.tag)}</span>` : ""}</span>
+                  <b class="case-title">「${esc(c.title)}」</b><span class="case-text">${esc(c.text)}</span></span>
+                </button>`
+              )
+              .join("")}
+          </div>
+          <p class="disclaimer">${esc(G.disclaimer)}</p>
         </div>`,
-      footer: `<button class="btn primary big" data-act="start" data-autofocus>${esc(D.ui.start)}</button>
-               <p class="ver">ver ${esc(D.meta.version)}</p>`,
+      footer: `<p class="ver">ver ${esc(D.meta.version)}</p>`,
     });
+    actions.pick = (id) => {
+      if (id === D.meta.scenarioId) return startGame();
+      const sc = (window.InnScenarios || {})[id];
+      if (sc) sc.start();
+    };
     actions.start = startGame;
   }
 
   function startGame() {
     gameState = newGameState();
     ui = newUi();
+    ext = null;
+    CHARS = D.characters;
+    setLobbyHotspots(D.lobby.hotspots);
     closeViewer();
     trapHistory();
     updateHotspots();
@@ -849,12 +900,12 @@
       win = `<p class="tw-text">${esc(T.pickWho)}</p>
         <div class="tw-choices">
           ${Object.keys(T.guests)
-            .map((g) => `<button class="tw-choice" data-act="who" data-arg="${g}">${esc(D.characters[g].name)}さんに聞く</button>`)
+            .map((g) => `<button class="tw-choice" data-act="who" data-arg="${g}">${esc(CHARS[g].name)}さんに聞く</button>`)
             .join("")}
           <button class="tw-choice sub" data-act="back">${esc(T.end)}</button>
         </div>`;
     } else {
-      const ch = D.characters[w];
+      const ch = CHARS[w];
       win = `<span class="speaker" style="--c:${ch.color}">${esc(ch.name)}</span>
         <p class="tw-text">${esc(T.pickQuestion)}</p>
         <div class="tw-choices">
@@ -925,15 +976,7 @@
     else if (page === "reviews") inner = phoneReviews();
     exploreRender(
       "phone-" + page,
-      `${closeBtn(Ph.close)}
-       <div class="phone-frame">
-         <div class="phone-island" aria-hidden="true"></div>
-         <div class="phone-bar">
-           ${page === "home" ? `<span class="phone-time">${esc(Ph.time)}</span>` : `<button class="phone-back" data-act="phoneBack">${esc(Ph.back)}</button>`}
-         </div>
-         <div class="phone-screen" data-scroll="phone">${inner}</div>
-       </div>
-       ${first ? foundBubble(Ph.found) : ""}`,
+      phoneShell({ home: page === "home", time: Ph.time, back: Ph.back, close: Ph.close, inner, found: first ? Ph.found : "" }),
       { self: phoneView, cls: "phone-view", raw: true, bubble: "" }
     );
     actions.found = () => {
@@ -970,12 +1013,28 @@
     actions.back = () => (page === "home" ? backToLobby() : actions.phoneBack());
   }
 
-  function phoneHome() {
+  // スマホの外観（ほかのシナリオでも共通）。home のときは時刻、それ以外は「戻る」
+  function phoneShell({ home, time, back, close, inner, found }) {
+    return `${closeBtn(close)}
+       <div class="phone-frame">
+         <div class="phone-island" aria-hidden="true"></div>
+         <div class="phone-bar">
+           ${home ? `<span class="phone-time">${esc(time)}</span>` : `<button class="phone-back" data-act="phoneBack">${esc(back)}</button>`}
+         </div>
+         <div class="phone-screen" data-scroll="phone">${inner}</div>
+       </div>
+       ${found ? foundBubble(found) : ""}`;
+  }
+  function phoneApps(apps) {
     return `<div class="phone-home">
-      ${D.phone.apps
+      ${apps
         .map((a) => `<button class="phone-app" data-act="app" data-arg="${a.id}"><span class="app-icon" style="--c:${a.color}" aria-hidden="true">${a.icon}</span><span>${esc(a.name)}</span></button>`)
         .join("")}
     </div>`;
+  }
+
+  function phoneHome() {
+    return phoneApps(D.phone.apps);
   }
 
   function phoneWeather() {
@@ -1107,11 +1166,15 @@
         .join("");
       content = rows || `<p class="memo-empty">${esc(M.otherEmpty)}</p>`;
     }
+    return notebook(M.tabs, tab, content);
+  }
+  // 調査メモの外観（付箋付きノート）。tabs: [{id, label, color}]（ほかのシナリオでも共通）
+  function notebook(tabs, tab, content) {
     return `<div class="notebook">
       <div class="nb-tabs" role="tablist">
-        ${M.tabs.map((t) => `<button role="tab" aria-selected="${t.id === tab}" class="nb-tab ${t.id === tab ? "on" : ""}" style="--tc:${t.color}" data-act="memoTab" data-arg="${t.id}">${esc(t.label)}</button>`).join("")}
+        ${tabs.map((t) => `<button role="tab" aria-selected="${t.id === tab}" class="nb-tab ${t.id === tab ? "on" : ""}" style="--tc:${t.color}" data-act="memoTab" data-arg="${t.id}">${esc(t.label)}</button>`).join("")}
       </div>
-      <div class="nb-paper" style="--tc:${M.tabs.find((t) => t.id === tab).color}" data-scroll="memo">${content}</div>
+      <div class="nb-paper" style="--tc:${tabs.find((t) => t.id === tab).color}" data-scroll="memo">${content}</div>
     </div>`;
   }
   function bindMemo(rerender) {
@@ -1682,6 +1745,49 @@
       if (k === "close") ov.remove();
     });
   }
+
+  /* ---------------- 共通部品（ほかのシナリオから使う） ----------------
+   * 洪水編（flood.js）などは、ここにある部品で画面を作る。
+   * 民宿ロビー・会話・立ち絵・スマホ・調査メモ・通知・確認ダイアログ・戻る操作が共通になる。 */
+  window.InnKit = {
+    D,
+    DEV,
+    esc,
+    avatar,
+    portrait,
+    render,
+    setBg,
+    get actions() {
+      return actions;
+    },
+    dialogue,
+    dialogueSegments,
+    transition,
+    toast,
+    confirmModal,
+    thinkBubble,
+    foundBubble,
+    closeBtn,
+    notebook,
+    phoneShell,
+    phoneApps,
+    setLobbyHotspots,
+    setTownScene,
+    trapHistory,
+    title,
+    askTitle,
+    download,
+    downloadText,
+    // シナリオを始める：人物を追加し、進行状態を登録する
+    begin(info, characters) {
+      gameState = null;
+      ui = null;
+      ext = info;
+      CHARS = Object.assign({}, D.characters, characters || {});
+      closeViewer();
+      trapHistory();
+    },
+  };
 
   // テスト・調整用に公開
   window.AmePlanner = {
