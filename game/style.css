@@ -866,3 +866,10 @@ p { line-height: 1.7; margin: 0.4em 0; }
 .map-legend i.lg-i1 { background: rgba(250, 210, 80, .7); border: 1px solid #d9a600; }
 /* 最初のひとこと（吹き出し）は見るだけ。下にある「調べられる場所」へのタップを通す（小さい画面で重なるため） */
 .lobby-view .content > .lobby-lead { pointer-events: none; }
+/* 洪水編：最初に見つけてほしい場所（昔の写真の案内板）を目立たせる */
+.hot.feature { background: var(--orange); border-color: #fff; font-size: .95rem; padding: 11px 14px; box-shadow: 0 0 0 4px rgba(255, 211, 107, .55), 0 6px 16px rgba(0,0,0,.4); }
+.hot.feature .hot-ring { border-color: #fff; }
+.tap-photo { display: block; width: 100%; padding: 0; cursor: pointer; font: inherit; }
+.tap-photo:active { transform: scale(.98); }
+.tap-photo:focus-visible { outline: 3px solid #f0b429; outline-offset: 2px; }
+.tap-note { margin: 0 0 4px; font-weight: bold; color: #a2562a; }

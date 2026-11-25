@@ -7,7 +7,7 @@
  * ※町・お店・地図・浸水の記録・数値はすべて架空です。
  *
  * 進行は flags（フラグ）で管理します。主なフラグ：
- *  photoFound 写真を見つけた → photoShown 芳江さんに見せた（新しい記憶）
+ *  photoFound 写真を見つけた → photoShown 写真を見た芳江さんの回想（新しい記憶）
  *  oldMapSeen 昔の案内図 / recordSeen 浸水実績図 → roadSolved 通れなかった道を推理
  *  adFound 昔の広告（栗乃屋）→ heardMove 移転を聞いた → moveRead 移転の記事
  *  hzRiver・hzInland ハザードマップ2種 → regionSolved 移転先の地域を推理
@@ -37,48 +37,29 @@ window.FLOOD_DATA = {
     reflection: "振り返り",
   },
 
-  /* ---------- ① 依頼（自然な会話の中で） ---------- */
+  /* ---------- ① 依頼（短い会話。質問を選ぶ聞き込みはしない） ---------- */
   intro: [
-    {
-      cast: ["mom"],
-      lines: [
-        ["sys", "雨上がりの朝。民宿「花守荘」のロビー。"],
-        ["mom", "おはよう。昨日から泊まっている芳江さんが、あなたに相談があるんですって。"],
-      ],
-    },
     {
       cast: ["client", "mom"],
       lines: [
-        ["client", "おはようございます。実はね、昔この町で、母と行こうとしていた和菓子屋さんを探しているの。"],
-        ["client", "栗まんじゅうがおいしいって評判で、子どもの私はずっと楽しみにしていたのよ。"],
-        ["client", "でもその日はひどい雨で……途中の道が水につかっていて、引き返すしかなかったの。"],
-        ["me", "それから一度も行けなかったんですか？"],
-        ["client", "ええ。そのあとすぐに引っ越してしまって。お店の名前も、場所も覚えていないの。"],
-        ["client", "ただ……帰るときに、大きな時計を見た気がするのよね。"],
+        ["sys", "雨上がりの朝。民宿「花守荘」のロビー。"],
+        ["client", "昔この町で、母と行こうとしていた和菓子屋さんを探しているの。栗まんじゅうが名物のお店よ。"],
+        ["client", "でもその日はひどい雨で、途中の道が水につかっていて……引き返すしかなかったの。"],
+        ["client", "お店の名前も場所も覚えていないけれど、帰るときに大きな時計を見た気がするのよね。"],
         ["mom", "町の中のことなら、この子が案内できますよ。"],
-        ["client", "まあ、うれしい。それじゃあ、一緒に町を歩いてもらえるかしら。"],
-        ["me", "はい！ 一緒に探しましょう。"],
-        ["think", "手がかりは「大雨で道が水につかっていた」「大きな時計」「栗まんじゅうが名物」の3つ。町を調べてみよう。"],
+        ["me", "一緒に探しましょう！ まずは、駅の南口の桜町商店街へ行ってみませんか？"],
+        ["client", "ええ、ぜひ。昔の町並みが、少しでも残っているといいわね。"],
       ],
     },
   ],
   introFacts: ["req_rain", "req_clock", "req_manju", "req_mother"],
-
-  mission: {
-    tag: "依頼",
-    title: "あの日、行けなかったお店を探そう",
-    items: [
-      { label: "依頼者", text: "芳江さん（宿泊客・60代）。一緒に町を歩きます" },
-      { label: "わかっていること", text: "大雨で道路が冠水していた／大きな時計が見えた／栗まんじゅうが名物の和菓子屋" },
-      { label: "進め方", text: "「町マップ」で移動し、気になる場所をタップして調べよう。わかったことは調査メモに残ります" },
-    ],
-    button: "調査をはじめる",
-  },
+  // 依頼のあと、民宿の探索をはさまずに最初の場所へ移動する
+  introGoTo: "sakura",
+  introTransition: "芳江さんと一緒に、桜町商店街へ向かった。",
 
   /* ---------- やること（上から順に、まだ済んでいない最初のものを表示） ---------- */
   tasks: [
-    { until: "photoFound", text: "町に出て、芳江さんの記憶の手がかりを探そう" },
-    { until: "photoShown", text: "見つけた写真を芳江さんに見せよう" },
+    { until: "photoShown", text: "商店街で、芳江さんの記憶の手がかりを探そう" },
     { until: "roadSolved", text: "大雨の日に通れなかった「線路の下の道」を推理しよう" },
     { until: "adFound", text: "ガード下の先にあった商店街で、和菓子屋の手がかりを探そう" },
     { until: "heardMove", text: "栗乃屋があった場所を訪ねよう" },
@@ -88,9 +69,8 @@ window.FLOOD_DATA = {
   ],
   // 母に相談したときのヒント（tasks の until ごと）
   hints: {
-    photoFound: "地域のお知らせに、写真展のことが書いてあったわよ。桜町商店街に行ってみたら？",
-    photoShown: "見つけた写真、芳江さんに見せてあげたら？ 何か思い出すかもしれないわ。",
-    roadSolved: "線路の下の道は何本かあるわね。昔の案内図と、大雨の記録を見比べてみたら？ 答えが決まったら「推理する」よ。",
+    photoShown: "桜町商店街の入り口に、昔の写真が飾られた案内板があるわよ。",
+    roadSolved: "線路の下の道は何本かあるわね。昔の町の案内図と、昔の大雨の記録を見比べてみたら？",
     adFound: "ガード下の先の商店街に行ってみたら？ 商店会の掲示板があるはずよ。",
     heardMove: "広告のお店があった場所を訪ねてみたら？",
     regionSolved: "移転の記事は読んだ？ 町の公式サイトのハザードマップも見てみるといいわ。",
@@ -121,7 +101,6 @@ window.FLOOD_DATA = {
       desc: "わたしの家の民宿。出発地点",
       lobby: true,
       map: { x: 150, y: 104 },
-      lead: "まずは町に出て、手がかりを探してみよう。下の「町マップ」から移動できるよ。",
       hotspots: [
         { id: "notice", label: "地域のお知らせ", x: 38, y: 35 },
         { id: "client", label: "芳江さん", x: 62, y: 54 },
@@ -131,14 +110,17 @@ window.FLOOD_DATA = {
     },
     sakura: {
       name: "桜町商店街",
-      desc: "駅の南口にある商店街。写真展をしている",
+      desc: "駅の南口にある商店街。昔の写真が飾られた案内板がある",
       art: "sakura",
       map: { x: 200, y: 200 },
-      lead: "駅の南口の商店街に来た。昔の町の手がかりはあるかな？",
+      // 最初に着いたときだけ出るひとこと（昔の写真が見つかったら出さない）
+      lead: "駅の南口の商店街に着いた。入り口の案内板に、昔の写真が飾られている……！",
+      leadUntil: "photoFound",
+      // feature：その旗が立つまで目立たせる。show：旗が立ってから表示（最初は選べるものを絞る）
       hotspots: [
-        { id: "exhibit", label: "昔の町並み写真展", x: 12, y: 50, ax: 0 },
-        { id: "board", label: "古い町の案内板", x: 88, y: 43, ax: 1 },
-        { id: "local", label: "商店街の人", x: 62, y: 66 },
+        { id: "exhibit", label: "📷 昔の写真の案内板", x: 10, y: 58, ax: 0, feature: "photoShown" },
+        { id: "board", label: "昔の町の案内図", x: 88, y: 43, ax: 1, show: "photoShown" },
+        { id: "local", label: "商店街の人", x: 62, y: 66, show: "photoShown" },
       ],
     },
     old: {
@@ -147,7 +129,6 @@ window.FLOOD_DATA = {
       art: "old",
       show: "roadSolved",
       map: { x: 290, y: 218 },
-      lead: "ここが、桜町ガード下の先にあった商店街……。和菓子屋の手がかりはあるかな？",
       hotspots: [
         { id: "adboard", label: "商店会の掲示板", x: 12, y: 50, ax: 0 },
         { id: "sign", label: "古い看板の跡", x: 70, y: 36 },
@@ -160,7 +141,6 @@ window.FLOOD_DATA = {
       art: "hill",
       show: "regionSolved",
       map: { x: 286, y: 50 },
-      lead: "丘の上の商店街に来た。栗乃屋につながるお店はあるかな？",
       hotspots: [
         { id: "bakery", label: "パン屋", x: 12, y: 46, ax: 0 },
         { id: "teahouse", label: "茶屋", x: 47, y: 64 },
@@ -192,12 +172,12 @@ window.FLOOD_DATA = {
       tag: "回覧板",
       title: "地域のお知らせ",
       items: [
-        "桜町商店街で「昔の町並み写真展」を開催中です（花守駅 南口から徒歩3分）。",
+        "桜町商店街の入り口に「昔の写真の案内板」ができました（花守駅 南口）。",
         "花守丘商店街「秋の味めぐり」今月末まで。",
         "防災行政無線の点検を行います（15日 午前10時）。",
       ],
       from: "花守町 町内会",
-      found: "地域のお知らせだ。写真展……昔の町の写真が見られるかも！",
+      found: "地域のお知らせだ。",
       facts: ["notice_exhibit"],
     },
     guide: {
@@ -216,17 +196,18 @@ window.FLOOD_DATA = {
     exhibit: {
       kind: "photo",
       tag: "桜町商店会",
-      title: "昔の町並み写真展",
+      title: "昔の写真の案内板",
       caption: "昭和50年代の花守駅 南口（提供：桜町商店会）",
       text: "大きな時計台と線路が写っている。奥には、線路の下へ下っていく道が見える。",
-      found: "この写真……大きな時計が写っている！ 芳江さんに見せてみよう。",
+      // 初めて見たとき：写真（またはこのメッセージ）をタップすると、芳江さんの回想が自動で始まる
+      found: "大きな時計が写っている……！ 写真をタップして、芳江さんと見てみよう。",
+      tapPhoto: "写真をタップすると、芳江さんと一緒に見られます",
       facts: ["photo"],
       flag: "photoFound",
-      showButton: "この写真を芳江さんに見せる",
     },
     oldmap: {
       kind: "oldmap",
-      tag: "桜町商店街の案内板",
+      tag: "桜町商店街",
       title: "昭和の花守町 案内図",
       text: "昭和60年ごろの町の案内図。線路の下をくぐる道は3か所ある。",
       found: "昔の町の案内図だ。今はない時計台も描かれている。",
@@ -269,14 +250,6 @@ window.FLOOD_DATA = {
       cast: ["client"],
       lead: "芳江さんは一緒に町を歩いている。",
       options: [
-        {
-          id: "photo",
-          q: "見つけた写真を見せる",
-          show: "photoFound",
-          hide: "photoShown",
-          event: "showPhoto",
-          primary: true,
-        },
         {
           id: "report",
           q: "お店が見つかったことを伝える",
@@ -408,11 +381,11 @@ window.FLOOD_DATA = {
   showPhoto: {
     cast: ["client"],
     lines: [
-      ["me", "芳江さん、商店街で昔の駅前の写真を見つけました。この時計に見覚えはありますか？"],
-      ["client", "あっ……この時計！ たぶん、これだわ。"],
-      ["client", "そうそう、近くに線路があって、その下をくぐる道だったの。少し下り坂になっていて……。"],
-      ["client", "坂の先が水につかっていたのよ。父が「これ以上は危ない」って、引き返したの。"],
-      ["think", "線路の下をくぐる、下り坂の道……。昔の道の位置と、あの日の雨の記録を調べてみよう。"],
+      ["me", "芳江さん、この写真を見てください。大きな時計が写っています。"],
+      ["client", "あっ……この時計台！ 見覚えがあるわ。"],
+      ["client", "そうそう、時計のそばに線路があって、その下をくぐる低い道だったの。少し下り坂になっていて……。"],
+      ["client", "あの日は、その道が水につかっていたのよ。父が「これ以上は危ない」って、引き返したの。"],
+      ["think", "線路の下の低い道が、冠水していたんだ……。"],
     ],
     facts: ["mem_under", "mem_water"],
     flag: "photoShown",
@@ -446,10 +419,10 @@ window.FLOOD_DATA = {
     req_clock: { tab: "client", group: "request", text: "帰るときに、大きな時計を見た気がする" },
     req_manju: { tab: "client", group: "request", text: "栗まんじゅうが名物の和菓子屋。店の名前も場所も覚えていない" },
     req_mother: { tab: "client", group: "request", text: "母に連れていってもらう約束だった" },
-    mem_under: { tab: "client", group: "memory", text: "線路の下をくぐる道だった。少し下り坂になっていた" },
-    mem_water: { tab: "client", group: "memory", text: "坂の先が水につかっていて、父が引き返した" },
+    mem_under: { tab: "client", group: "memory", text: "時計台のそばの、線路の下をくぐる低い道だった（少し下り坂）" },
+    mem_water: { tab: "client", group: "memory", text: "線路下の低い道が冠水していて、父が引き返した" },
 
-    notice_exhibit: { tab: "town", group: "found", text: "桜町商店街で「昔の町並み写真展」をしている（地域のお知らせ）" },
+    notice_exhibit: { tab: "town", group: "found", text: "桜町商店街の入り口に、昔の写真の案内板がある（地域のお知らせ）" },
     guide_town: { tab: "town", group: "found", text: "花守駅の北側に花守荘、南口に桜町商店街、川沿いに柳川通りがある（町の案内）" },
     guide_hill: { tab: "town", group: "found", text: "丘の上の花守丘商店街には、パン屋・茶屋・和菓子屋が並ぶ（町の案内）" },
     photo: { tab: "town", group: "found", text: "昔の駅前の写真：大きな時計台と線路、線路の下へ下る道が写っている" },
@@ -720,7 +693,7 @@ window.FLOOD_DATA = {
     title: "振り返り",
     yourTitle: "今回あなたが調べたこと",
     yours: [
-      { flag: "photoShown", label: "昔の写真を見せた" },
+      { flag: "photoShown", label: "昔の写真で記憶をたどった" },
       { flag: "oldMapSeen", label: "昔の案内図" },
       { fact: "news1988", label: "1988年の大雨の記事" },
       { flag: "recordSeen", label: "浸水実績図" },

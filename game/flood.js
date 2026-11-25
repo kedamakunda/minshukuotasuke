@@ -116,28 +116,19 @@
     );
     K.setLobbyHotspots(F.places.inn.hotspots);
     logScene("intro");
-    K.dialogueSegments(F.intro, mission, { scene: F.scenes.intro, bg: "lobby" });
+    K.dialogueSegments(F.intro, afterIntro, { scene: F.scenes.intro, bg: "lobby" });
   }
 
-  function mission() {
-    const M = F.mission;
-    K.render({
-      scene: F.scenes.intro,
-      bg: "lobby-dim",
-      body: `
-        <div class="mission big">
-          <span class="mission-tag">${esc(M.tag)}</span>
-          <p class="mission-title">${esc(M.title)}</p>
-          <ul class="mission-list">${M.items.map((it) => `<li><b>${esc(it.label)}</b>${esc(it.text)}</li>`).join("")}</ul>
-        </div>`,
-      footer: `<button class="btn primary" data-act="go" data-autofocus>${esc(M.button)}</button>`,
-    });
-    K.actions.go = () => {
-      addFacts(F.introFacts, "intro");
-      S.place = "inn";
+  // 依頼のあとは民宿の探索をはさまず、芳江さんと一緒に最初の場所へ移動する
+  function afterIntro() {
+    addFacts(F.introFacts, "intro"); // 先に記録するので、ここで戻っても消えない
+    S.place = F.introGoTo;
+    recordOpen("move:" + S.place);
+    K.transition(F.introTransition, () => {
       logScene("explore");
+      U.viewKey = null;
       placeView();
-    };
+    });
   }
 
   /* ---------------- 探索画面の共通（やること＋下部ボタン） ---------------- */
@@ -147,7 +138,7 @@
         <button class="pill dark ${active === "map" ? "on" : ""}" data-act="navMap" aria-pressed="${active === "map"}">${esc(N.map)}</button>
         <button class="pill dark ${active === "memo" ? "on" : ""}" data-act="navMemo" aria-pressed="${active === "memo"}">${esc(N.memo)}</button>
       </div>
-      <button class="pill orange" data-act="navDeduce">${esc(N.deduce)}</button>`;
+      ${readyQ() ? `<button class="pill orange" data-act="navDeduce">${esc(N.deduce)}</button>` : ""}`;
   }
   function bindNav() {
     const a = K.actions;
@@ -192,11 +183,12 @@
   function placeView() {
     const id = S.place;
     const P = F.places[id];
-    const hs = P.hotspots.filter(visible);
+    // feature：その旗が立つまで目立たせる（最初の発見のあとは通常の表示に戻す）
+    const hs = P.hotspots.filter(visible).map((h) => (h.feature && !has(h.feature) ? Object.assign({}, h, { cls: "feature" }) : h));
     if (P.lobby) K.setLobbyHotspots(hs);
     else K.setTownScene(id, townArt(P.art), hs);
     markDone();
-    const first = !S.seen["place:" + id];
+    const lead = P.lead && !has(P.leadUntil);
     const companion = !P.lobby
       ? `<button class="hot phone-hot companion-hot ${needsAttention("client") ? "" : "done"}" data-act="companion"><span class="hot-ring" aria-hidden="true"></span><span class="hot-label">👤 ${esc(F.ui.companion)}</span></button>`
       : "";
@@ -204,7 +196,7 @@
       "place-" + id,
       `<div class="lobby-lead">
          <p class="place-chip">📍 ${esc(P.name)}</p>
-         ${first ? `${K.thinkBubble(P.lead)}<p class="lobby-hint">${esc(K.D.explore.hint)}</p>` : ""}
+         ${lead ? K.thinkBubble(P.lead) : ""}
        </div>
        <button class="hot phone-hot" data-act="phone"><span class="hot-ring" aria-hidden="true"></span><span class="hot-label">📱 ${esc(F.ui.phone)}</span></button>
        ${companion}`,
@@ -248,9 +240,13 @@
       inner = `<div class="sheet paper-doc"><p class="sheet-tag">${esc(d.tag)}</p><h2>${esc(d.title)}</h2>${list(d.items)}</div>`;
     } else if (d.kind === "photo") {
       inner = `<div class="sheet paper-doc"><p class="sheet-tag">${esc(d.tag)}</p><h2>${esc(d.title)}</h2>
-          <div class="old-photo">${oldPhotoSvg()}<span class="photo-tag">写真（仮）</span></div>
-          <p class="small">${esc(d.caption)}</p><p>${esc(d.text)}</p>
-          ${!has("photoShown") ? `<div class="doc-actions"><button class="pill orange small" data-act="showPhoto">${esc(d.showButton)}</button></div>` : ""}</div>`;
+          ${
+            has("photoShown")
+              ? `<div class="old-photo">${oldPhotoSvg()}<span class="photo-tag">写真（仮）</span></div>`
+              : `<button class="old-photo tap-photo" data-act="showPhoto" aria-label="${esc(d.tapPhoto)}">${oldPhotoSvg()}<span class="photo-tag">写真（仮）</span></button>
+                 <p class="small tap-note">👆 ${esc(d.tapPhoto)}</p>`
+          }
+          <p class="small">${esc(d.caption)}</p><p>${esc(d.text)}</p></div>`;
     } else if (d.kind === "oldmap") {
       inner = `<div class="map-sheet old-sheet"><p class="sheet-tag">${esc(d.tag)}</p><p class="map-title">${esc(d.title)}</p>
           <div class="map-box">${townSvg("old", { pins: "under" })}</div><p class="small">${esc(d.text)}</p></div>`;
@@ -267,6 +263,8 @@
     const a = K.actions;
     a.found = () => {
       S.seen["doc:" + id] = true;
+      // 昔の写真：発見メッセージをタップしても、芳江さんの回想が始まる
+      if (d.kind === "photo" && !has("photoShown")) return showPhotoEvent();
       docView(id);
     };
     a.showPhoto = () => {
@@ -585,6 +583,12 @@
     return null;
   }
 
+  // 「推理する」ボタンを出すのは、推理に必要な資料がそろってから
+  function readyQ() {
+    const q = currentQ();
+    return q && F.deduce[q].need.every(has) ? q : null;
+  }
+
   function deduceBoard() {
     const Dd = F.deduce;
     const q = currentQ();
@@ -881,8 +885,10 @@
         <rect x="150" y="120" width="120" height="74" fill="#e9e4da"/><path d="M140 124 L210 92 L280 124 Z" fill="#8c5a4a"/><text x="210" y="160" text-anchor="middle" font-size="16" fill="#555">花守駅</text>
         <rect x="0" y="240" width="110" height="250" fill="#e8c9a8"/><rect x="0" y="300" width="110" height="26" fill="#d26b5b"/>
         <rect x="250" y="240" width="110" height="250" fill="#cfd9c4"/><rect x="250" y="300" width="110" height="26" fill="#5b8ad2"/>
-        <rect x="14" y="290" width="70" height="56" fill="#fff" stroke="#6b4a2a" stroke-width="5"/><rect x="22" y="298" width="24" height="18" fill="#b9a27c"/><rect x="52" y="298" width="24" height="18" fill="#a58b64"/><rect x="22" y="322" width="54" height="16" fill="#c9b48c"/>
-        <path d="M30 346 L22 392 M68 346 L76 392" stroke="#6b4a2a" stroke-width="5"/>
+        <rect x="8" y="270" width="96" height="86" rx="4" fill="#fffaf0" stroke="#6b4a2a" stroke-width="6"/>
+        <rect x="16" y="280" width="38" height="28" fill="#b9a27c"/><circle cx="26" cy="288" r="5" fill="#f4ead2" stroke="#5e4b33" stroke-width="2"/><rect x="24" y="292" width="4" height="14" fill="#5e4b33"/>
+        <rect x="60" y="280" width="36" height="28" fill="#a58b64"/><rect x="16" y="314" width="80" height="34" fill="#c9b48c"/><path d="M30 340 L46 322 L62 322 L78 340 Z" fill="#8d7656"/>
+        <path d="M28 356 L20 404 M84 356 L92 404" stroke="#6b4a2a" stroke-width="6"/>
         <rect x="268" y="248" width="60" height="44" fill="#f4ead2" stroke="#5e4b33" stroke-width="4"/><path d="M298 292 V360" stroke="#5e4b33" stroke-width="5"/><path d="M276 262 H320 M276 274 H312" stroke="#a58b64" stroke-width="3"/>
         <circle cx="223" cy="392" r="16" fill="#5f8a9a"/><rect x="207" y="408" width="32" height="56" rx="12" fill="#5f8a9a"/>`;
     } else if (kind === "old") {
@@ -925,5 +931,6 @@
     start,
     loadLogs,
     currentQ,
+    readyQ,
   };
 })();

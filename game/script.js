@@ -1,5 +1,5 @@
 /* =========================================================
- * 雨の日の観光プランナー — ゲーム進行・共通部品（Ver.2.5）
+ * 雨の日の観光プランナー — ゲーム進行・共通部品（Ver.2.6）
  * テキスト・施設・営業時間・地図・判定条件は data.js（GAME_DATA）にあります。
  * このファイルは災害の種類に依存しない共通の進行役です。
  *
@@ -272,7 +272,7 @@
   function hotspotsHtml(list) {
     return list
       .map(
-        (h) => `<button class="hot" data-act="hot" data-arg="${h.id}" style="left:${h.x}%;top:${h.y}%;--ax:${h.ax === undefined ? 0.5 : h.ax}">
+        (h) => `<button class="hot ${h.cls || ""}" data-act="hot" data-arg="${h.id}" style="left:${h.x}%;top:${h.y}%;--ax:${h.ax === undefined ? 0.5 : h.ax}">
                 <span class="hot-ring" aria-hidden="true"></span><span class="hot-label">${esc(h.label)}</span><span class="hot-check" aria-hidden="true">✓</span></button>`
       )
       .join("");
@@ -289,7 +289,7 @@
   // 町の背景（洪水編など。art は背景のSVG、hotspots は調べられる場所）
   function setTownScene(key, art, list) {
     const el = document.getElementById("townScene");
-    const sig = key + "|" + list.map((h) => h.id).join(",");
+    const sig = key + "|" + list.map((h) => h.id + (h.cls ? "." + h.cls : "")).join(",");
     if (el.dataset.sig === sig) return;
     el.dataset.sig = sig;
     el.innerHTML = `${art}<div class="hotspots">${hotspotsHtml(list)}</div>`;
