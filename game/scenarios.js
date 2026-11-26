@@ -11,6 +11,14 @@ window.INN_GAME = {
   pick: "依頼を選んでください",
   scenarios: [
     {
+      id: "tsunami",
+      no: "③",
+      disaster: "津波",
+      title: "港町の待ち合わせ",
+      text: "初めて町に来たお客さんが、友人との待ち合わせ場所がわからなくなってしまいました。",
+      tag: "第1話・試作",
+    },
+    {
       id: "flood",
       no: "①",
       disaster: "洪水・内水氾濫",

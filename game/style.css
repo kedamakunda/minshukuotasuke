@@ -873,3 +873,55 @@ p { line-height: 1.7; margin: 0.4em 0; }
 .tap-photo:active { transform: scale(.98); }
 .tap-photo:focus-visible { outline: 3px solid #f0b429; outline-offset: 2px; }
 .tap-note { margin: 0 0 4px; font-weight: bold; color: #a2562a; }
+
+/* =========================================================
+ * 津波編（港町の待ち合わせ）の追加
+ * 標識は図記号を作らず、正確な名称をテキストで表示する仮表示
+ * ========================================================= */
+.ts-mission { text-align: center; }
+.ts-mission .mission-tag { align-self: center; }
+.sign-plate { display: inline-flex; flex-direction: column; align-items: center; justify-content: center; background: #1f7a4a; color: #fff; border: 3px solid #fff; box-shadow: 0 0 0 2px #1f7a4a, 0 4px 10px rgba(0,0,0,.2); border-radius: 6px; padding: 6px 10px; font-weight: bold; text-align: center; }
+.sign-plate.big { padding: 14px 16px; min-width: 70%; }
+.sp-name { font-size: .95rem; letter-spacing: .06em; display: inline-flex; align-items: center; gap: 8px; }
+.sign-plate.big .sp-name { font-size: 1.4rem; }
+.sp-arrow { font-size: 1.3em; }
+.sp-desc { font-size: .74rem; font-weight: normal; margin-top: 6px; line-height: 1.5; }
+.sign-zoom { text-align: center; margin: 12px 0 6px; }
+.talk-extra .sign-zoom { background: rgba(255,255,255,.85); border-radius: 12px; padding: 10px 8px; margin: 0; }
+.fac-card { background: #fff; border: 1px solid #ccc; border-radius: 10px; padding: 10px 12px; margin: 8px 0; animation: fadeUp .2s ease; }
+.fac-name { font-weight: bold; margin: 0 0 6px; display: flex; align-items: center; gap: 8px; }
+.fac-key { width: 24px; height: 24px; border-radius: 50%; background: #2b3a46; color: #fff; display: inline-flex; align-items: center; justify-content: center; font-size: .8rem; flex: none; }
+.fac-card dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; margin: 0; font-size: .82rem; line-height: 1.6; }
+.fac-card dt { color: #6b4a1f; font-weight: bold; white-space: nowrap; }
+.fac-card dd { margin: 0; }
+.sym-tag { display: inline-block; background: #1f7a4a; color: #fff; border-radius: 4px; padding: 0 8px; font-weight: bold; font-size: .78rem; }
+.sym-tag.none { background: #e5e5e5; color: #666; }
+.kind-row { display: grid; grid-template-columns: 92px 1fr; gap: 10px; align-items: start; margin: 12px 0; }
+.kind-row .sign-plate { width: 100%; padding: 6px 2px; }
+.kind-row .sp-name { font-size: .76rem; letter-spacing: 0; }
+.kind-row p { margin: 2px 0 0; font-size: .8rem; }
+.memo-goal { font-weight: bold; font-size: .8rem; background: #fff3d6; border-radius: 8px; padding: 4px 8px; margin: 0 0 8px; line-height: 1.5; }
+.clue-chips { display: flex; flex-wrap: wrap; gap: 4px; justify-content: center; margin: 6px 0 0; }
+.clue-chips span { font-size: .72rem; background: #fde8ec; border: 1px solid #e9b8c3; border-radius: 999px; padding: 1px 8px; }
+.pt-info.ok { background: #e8f4ec; font-weight: bold; color: #1f5a3c; }
+.ts-map .ts-stairs path { stroke: #7a6a52; stroke-width: 2; fill: none; }
+.ts-map .ts-stairs .st-rail { stroke-width: 1.2; }
+.ts-map .ts-bldg { fill: #e2d6c2; stroke: #8a7a62; stroke-width: 1.5; }
+.ts-map .ts-school { fill: #f0e2c0; stroke: #a8946a; stroke-width: 1.5; }
+.ts-map .house { fill: #ece2d0; stroke: #c0b090; }
+.ts-map .sea-label { font-size: 11px; font-weight: bold; fill: #2f6fa8; }
+.ts-map .ts-signmark rect { fill: #1f7a4a; }
+.ts-map .ts-signmark text { fill: #fff; stroke: none; font-size: 9px; font-weight: bold; }
+.ts-map .here circle { fill: #2b5fb5; stroke: #fff; stroke-width: 2; }
+.ts-map .here text { font-size: 9px; font-weight: bold; }
+.ts-map .ts-route { fill: none; stroke: var(--orange); stroke-width: 5; stroke-linecap: round; stroke-linejoin: round; opacity: .85; }
+.ts-map .pin.node circle { fill: #fff; stroke: #2b3a46; stroke-width: 2; }
+.ts-map .pin.node.done circle { fill: #2f7a55; stroke: #fff; }
+.ts-map .node-mark { fill: #2b3a46; stroke: none; font-size: 10px; font-weight: bold; }
+.ts-map .pin.node.done .node-mark { fill: #fff; }
+.refl-signs { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; margin: 6px 0; }
+.refl-signs .sign-plate.big { min-width: 0; flex: 1 1 40%; }
+.refl-signs .sign-plate.big .sp-name { font-size: 1.05rem; }
+.refl-map { max-width: 300px; margin: 6px auto; }
+/* 地図の地点：見た目より広いタップ領域（透明） */
+.ts-map .pin circle.hit { fill: transparent !important; stroke: none !important; pointer-events: all; }
