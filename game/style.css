@@ -875,53 +875,138 @@ p { line-height: 1.7; margin: 0.4em 0; }
 .tap-note { margin: 0 0 4px; font-weight: bold; color: #a2562a; }
 
 /* =========================================================
- * 津波編（港町の待ち合わせ）の追加
- * 標識は図記号を作らず、正確な名称をテキストで表示する仮表示
+ * 津波編（港町の待ち合わせ Ver.0.7）の追加
+ * 標識の図は JIS の図記号を参考にした簡略化したイメージ（tsunami.js の pictoInner）
  * ========================================================= */
-.ts-mission { text-align: center; }
+.ts-mission { text-align: center; margin-top: 3vh; }
 .ts-mission .mission-tag { align-self: center; }
-.sign-plate { display: inline-flex; flex-direction: column; align-items: center; justify-content: center; background: #1f7a4a; color: #fff; border: 3px solid #fff; box-shadow: 0 0 0 2px #1f7a4a, 0 4px 10px rgba(0,0,0,.2); border-radius: 6px; padding: 6px 10px; font-weight: bold; text-align: center; }
-.sign-plate.big { padding: 14px 16px; min-width: 70%; }
-.sp-name { font-size: .95rem; letter-spacing: .06em; display: inline-flex; align-items: center; gap: 8px; }
-.sign-plate.big .sp-name { font-size: 1.4rem; }
-.sp-arrow { font-size: 1.3em; }
-.sp-desc { font-size: .74rem; font-weight: normal; margin-top: 6px; line-height: 1.5; }
-.sign-zoom { text-align: center; margin: 12px 0 6px; }
-.talk-extra .sign-zoom { background: rgba(255,255,255,.85); border-radius: 12px; padding: 10px 8px; margin: 0; }
+.ts-note-light { text-align: center; color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,.6); }
+.doc-view .ts-note-light { color: #555; text-shadow: none; }
+
+/* --- 回想（電話） --- */
+.screen.flashback { background: rgba(110, 80, 36, .5); }
+.screen.flashback .textbox { background: #f6ecd6; }
+.screen.flashback .topbar .scene-label { background: #6b4a1f; color: #fff; }
+.fb-label { text-align: center; color: #fff; font-weight: bold; letter-spacing: .3em; text-shadow: 0 1px 3px rgba(0,0,0,.6); margin: 4px 0 8px; }
+.call-card { margin: 6vh auto 0; width: min(80%, 260px); background: rgba(20, 30, 28, .92); color: #fff; border-radius: 26px; padding: 28px 16px; text-align: center; box-shadow: 0 10px 30px rgba(0,0,0,.4); }
+.call-icon { font-size: 2.6rem; display: inline-block; }
+.call-card.ringing .call-icon { animation: ring-shake 1s ease-in-out infinite; }
+@keyframes ring-shake { 0%,100% { transform: rotate(0); } 20% { transform: rotate(-14deg); } 40% { transform: rotate(14deg); } 60% { transform: rotate(-8deg); } 80% { transform: rotate(8deg); } }
+.call-who { font-size: 1.3rem; font-weight: bold; margin: 10px 0 2px; }
+.call-state { margin: 0; opacity: .8; }
+.call-badge { margin: 0 auto; width: fit-content; background: rgba(20, 30, 28, .88); color: #fff; border-radius: 999px; padding: 6px 16px; font-size: .85rem; }
+.call-badge.ended { background: rgba(120, 40, 40, .9); }
+
+/* --- SNSの投稿・写真 --- */
+.sns-post { background: #fff; border-radius: 14px; padding: 10px 12px; margin: 12px auto 6px; max-width: 340px; box-shadow: 0 6px 18px rgba(0,0,0,.25); text-align: left; }
+.talk-extra .sns-post { margin: 0 auto; padding: 8px 10px; max-width: 300px; }
+.sns-head { display: flex; align-items: center; gap: 8px; }
+.sns-head small { display: block; font-size: .68rem; color: #888; font-weight: normal; }
+.sns-icon { width: 34px; height: 34px; border-radius: 50%; background: #4f8fb0; color: #fff; display: inline-flex; align-items: center; justify-content: center; font-weight: bold; flex: none; }
+.sns-app { margin-left: auto; font-size: .66rem; color: #fff; background: #333; border-radius: 6px; padding: 1px 6px; }
+.sns-text { margin: 6px 0; font-size: .92rem; }
+.sns-likes { margin: 4px 0 0; font-size: .74rem; color: #c0506a; }
+.sns-photo { border-radius: 8px; overflow: hidden; line-height: 0; }
+.sns-photo .snap, .compare-grid .snap, .photo-big .snap { display: block; width: 100%; height: auto; }
+.sns-photo-btn { position: relative; display: block; width: 100%; padding: 0; border: 0; background: none; cursor: pointer; font: inherit; }
+.sns-photo-btn:active { transform: scale(.98); }
+.sns-photo-btn:focus-visible { outline: 3px solid #f0b429; outline-offset: 2px; }
+.sns-zoom { position: absolute; right: 6px; bottom: 6px; background: rgba(0,0,0,.6); color: #fff; border-radius: 999px; padding: 3px 8px; font-size: .8rem; line-height: 1.4; }
+.sns-hint { color: #a2562a; font-weight: bold; margin: 4px 0 0; }
+.small-photo { max-width: 240px; margin: 0 auto; border: 4px solid #fff; }
+.photo-view .content { padding: 8px 12px; overflow-y: auto; }
+.photo-view .x-btn { position: relative; }
+.photo-big { clear: both; border: 4px solid #fff; border-radius: 6px; overflow: hidden; line-height: 0; background: #fff; }
+.photo-note { color: #fff; font-size: .86rem; margin: 10px 2px 0; }
+.photo-note.small { opacity: .8; font-size: .74rem; }
+.compare-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.compare-grid figure { margin: 0; background: #fff; border-radius: 8px; padding: 4px; box-shadow: 0 2px 6px rgba(0,0,0,.15); line-height: 0; }
+.compare-grid figcaption { line-height: 1.4; font-size: .7rem; font-weight: bold; padding: 0 2px 3px; }
+.talk-extra .compare-grid { background: rgba(255,255,255,.85); border-radius: 12px; padding: 6px; }
+.ts-zoom { display: block; margin: 10px auto 0; }
+
+/* --- 探索画面：場所の名前・戻る --- */
+.ts-top { position: absolute; left: 12px; right: 12px; top: 6px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; z-index: 2; }
+.ts-top .place-chip { margin: 0; }
+.ts-back { background: #2b3a46; color: #fff; border: 2px solid #fff; border-radius: 999px; padding: 6px 12px; font-size: .8rem; font-weight: bold; cursor: pointer; min-height: 36px; }
+.ts-back:active { transform: scale(.96); }
+.lobby-view .content > .ts-lead { top: 48px; }
+
+/* --- 標識（図記号＋名称） --- */
+.ts-signs { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; margin: 8px 0; }
+.ts-sign { margin: 0; width: 118px; background: #fff; border: 2px solid #ccc; border-radius: 8px; padding: 6px; text-align: center; box-shadow: 0 2px 6px rgba(0,0,0,.12); }
+.ts-sign svg { display: block; width: 100%; height: auto; }
+.ts-sign figcaption { background: #00975a; color: #fff; margin-top: 4px; border-radius: 3px; padding: 3px 2px; line-height: 1.25; }
+.ts-sign figcaption b { display: block; font-size: .9rem; }
+.ts-sign figcaption small { display: block; font-size: .56rem; opacity: .9; }
+.ts-signs.big .ts-sign { width: min(42%, 150px); }
+.ts-signs.big .ts-sign:only-child { width: min(56%, 180px); }
+.ts-signs.mini { display: inline-flex; gap: 4px; margin: 0; vertical-align: middle; flex-wrap: nowrap; }
+.ts-signs.mini .ts-sign { width: 34px; padding: 1px; border-width: 1px; box-shadow: none; }
+.ts-signs.mini figcaption { display: none; }
+.ts-signs.mini figcaption small { display: none; }
+.ts-signs.pair .ts-sign { width: 104px; }
+.ts-sign.small { width: 64px; padding: 3px; flex: none; }
+.ts-sign.small figcaption b { font-size: .55rem; }
+.ts-sign.small figcaption small { display: none; }
+.talk-extra .ts-signs { background: rgba(255,255,255,.85); border-radius: 12px; padding: 8px; margin: 0; }
+
+/* --- 施設の案内板 --- */
+.ts-board { clear: both; background: #fffaf0; border: 5px solid #5a4a32; border-radius: 6px; padding: 10px 12px; box-shadow: 0 10px 24px rgba(0,0,0,.35); }
+.talk-extra .ts-board { box-shadow: none; padding: 6px 8px; border-width: 3px; }
+.tb-title { font-weight: bold; font-size: 1.05rem; margin: 0 0 4px; text-align: center; border-bottom: 2px solid #5a4a32; padding-bottom: 4px; }
+.tb-lead { font-size: .82rem; margin: 6px 0; }
+.tb-row { display: flex; gap: 10px; align-items: flex-start; margin: 8px 0; }
+.tb-row p { margin: 2px 0 0; font-size: .82rem; line-height: 1.55; }
+.tb-head { font-weight: bold; font-size: .92rem !important; display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; }
+.hz-tag { font-size: .7rem; background: #2363c9; color: #fff; border-radius: 4px; padding: 0 6px; }
+.tb-not { font-size: .8rem; background: #f3f3f3; border-left: 4px solid #999; padding: 4px 8px; margin: 8px 0 0; }
+.ts-sheet h2 { margin: 2px 0 6px; }
+
+/* --- 町マップ --- */
 .fac-card { background: #fff; border: 1px solid #ccc; border-radius: 10px; padding: 10px 12px; margin: 8px 0; animation: fadeUp .2s ease; }
-.fac-name { font-weight: bold; margin: 0 0 6px; display: flex; align-items: center; gap: 8px; }
-.fac-key { width: 24px; height: 24px; border-radius: 50%; background: #2b3a46; color: #fff; display: inline-flex; align-items: center; justify-content: center; font-size: .8rem; flex: none; }
-.fac-card dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; margin: 0; font-size: .82rem; line-height: 1.6; }
+.fac-name { font-weight: bold; margin: 0 0 6px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.fac-card dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; margin: 0; font-size: .82rem; line-height: 1.6; align-items: center; }
 .fac-card dt { color: #6b4a1f; font-weight: bold; white-space: nowrap; }
 .fac-card dd { margin: 0; }
-.sym-tag { display: inline-block; background: #1f7a4a; color: #fff; border-radius: 4px; padding: 0 8px; font-weight: bold; font-size: .78rem; }
-.sym-tag.none { background: #e5e5e5; color: #666; }
-.kind-row { display: grid; grid-template-columns: 92px 1fr; gap: 10px; align-items: start; margin: 12px 0; }
-.kind-row .sign-plate { width: 100%; padding: 6px 2px; }
-.kind-row .sp-name { font-size: .76rem; letter-spacing: 0; }
-.kind-row p { margin: 2px 0 0; font-size: .8rem; }
-.memo-goal { font-weight: bold; font-size: .8rem; background: #fff3d6; border-radius: 8px; padding: 4px 8px; margin: 0 0 8px; line-height: 1.5; }
-.clue-chips { display: flex; flex-wrap: wrap; gap: 4px; justify-content: center; margin: 6px 0 0; }
-.clue-chips span { font-size: .72rem; background: #fde8ec; border: 1px solid #e9b8c3; border-radius: 999px; padding: 1px 8px; }
-.pt-info.ok { background: #e8f4ec; font-weight: bold; color: #1f5a3c; }
-.ts-map .ts-stairs path { stroke: #7a6a52; stroke-width: 2; fill: none; }
-.ts-map .ts-stairs .st-rail { stroke-width: 1.2; }
-.ts-map .ts-bldg { fill: #e2d6c2; stroke: #8a7a62; stroke-width: 1.5; }
-.ts-map .ts-school { fill: #f0e2c0; stroke: #a8946a; stroke-width: 1.5; }
+.visit-tag { font-size: .68rem; background: #e5e5e5; color: #666; border-radius: 6px; padding: 0 6px; }
+.visit-tag.on { background: #2f7a55; color: #fff; }
+.ts-go { display: block; width: 100%; margin-top: 8px; }
 .ts-map .house { fill: #ece2d0; stroke: #c0b090; }
 .ts-map .sea-label { font-size: 11px; font-weight: bold; fill: #2f6fa8; }
-.ts-map .ts-signmark rect { fill: #1f7a4a; }
-.ts-map .ts-signmark text { fill: #fff; stroke: none; font-size: 9px; font-weight: bold; }
-.ts-map .here circle { fill: #2b5fb5; stroke: #fff; stroke-width: 2; }
-.ts-map .here text { font-size: 9px; font-weight: bold; }
-.ts-map .ts-route { fill: none; stroke: var(--orange); stroke-width: 5; stroke-linecap: round; stroke-linejoin: round; opacity: .85; }
-.ts-map .pin.node circle { fill: #fff; stroke: #2b3a46; stroke-width: 2; }
-.ts-map .pin.node.done circle { fill: #2f7a55; stroke: #fff; }
-.ts-map .node-mark { fill: #2b3a46; stroke: none; font-size: 10px; font-weight: bold; }
-.ts-map .pin.node.done .node-mark { fill: #fff; }
-.refl-signs { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; margin: 6px 0; }
-.refl-signs .sign-plate.big { min-width: 0; flex: 1 1 40%; }
-.refl-signs .sign-plate.big .sp-name { font-size: 1.05rem; }
-.refl-map { max-width: 300px; margin: 6px auto; }
-/* 地図の地点：見た目より広いタップ領域（透明） */
+.ts-map .ab-letter { font-size: 10px; }
+.ts-map .pin.here-pin circle:not(.hit) { fill: #2b5fb5; }
+.ts-map .here-tag { font-size: 12px; }
 .ts-map .pin circle.hit { fill: transparent !important; stroke: none !important; pointer-events: all; }
+
+/* --- 調査メモ --- */
+.memo-goal { font-weight: bold; font-size: .8rem; background: #fff3d6; border-radius: 8px; padding: 4px 8px; margin: 0 0 8px; line-height: 1.5; }
+.memo-photo { max-width: 260px; margin: 0 auto; }
+.memo-sub { font-weight: bold; font-size: .82rem; margin: 10px 0 2px; border-bottom: 1px dashed #bbb; }
+.memo-progress { list-style: none; padding: 0; margin: 4px 0; font-size: .82rem; }
+.memo-progress li { color: #999; }
+.memo-progress li.done { color: #1f5a3c; font-weight: bold; }
+
+/* --- 推理 --- */
+.deduce-photo { max-width: 210px; margin: 0 auto 8px; }
+.cand-list { display: flex; flex-direction: column; gap: 6px; }
+.cand { display: flex; flex-direction: column; gap: 4px; text-align: left; background: #fff; border: 2px solid #bbb; border-radius: 10px; padding: 8px 10px; cursor: pointer; font: inherit; min-height: 48px; }
+.cand.sel { border-color: var(--orange); background: #fff6e3; }
+.cand-name { font-weight: bold; }
+.cand { flex-direction: row; align-items: center; justify-content: space-between; }
+.cand-sub { font-size: .74rem; color: #555; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.confirm-pick { text-align: center; font-weight: bold; font-size: 1.1rem; margin: 4px 0 10px; }
+
+/* --- 周りを見渡す演出 --- */
+.look-around .content { display: flex; align-items: center; justify-content: center; overflow: hidden; }
+.look-pan { position: absolute; inset: 0; background: radial-gradient(circle at 50% 50%, transparent 0 28%, rgba(0,0,0,.65) 46%); background-size: 220% 100%; animation: look-pan 2.6s ease-in-out forwards; pointer-events: none; }
+@keyframes look-pan { 0% { background-position: 0% 50%; } 55% { background-position: 100% 50%; } 100% { background-position: 62% 50%; } }
+.look-text { position: relative; background: rgba(255,255,255,.92); border-radius: 12px; padding: 10px 14px; font-weight: bold; margin: 0 16px; }
+
+/* --- 振り返り --- */
+.ts-flow { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: center; margin: 6px 0; font-size: .78rem; }
+.ts-flow span { background: #eaf3fb; border: 1px solid #9db3d6; border-radius: 8px; padding: 3px 8px; }
+.ts-links { margin: 4px 0; padding-left: 1.2em; font-size: .86rem; line-height: 1.8; }
+.ts-links a { color: #2363c9; word-break: break-all; }
+.reflect .ts-sign { width: 92px; }
+.reflect .ts-signs.pair .ts-sign { width: 92px; }

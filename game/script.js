@@ -1,5 +1,5 @@
 /* =========================================================
- * 雨の日の観光プランナー — ゲーム進行・共通部品（Ver.2.7）
+ * 雨の日の観光プランナー — ゲーム進行・共通部品（Ver.2.8）
  * テキスト・施設・営業時間・地図・判定条件は data.js（GAME_DATA）にあります。
  * このファイルは災害の種類に依存しない共通の進行役です。
  *
@@ -455,7 +455,7 @@
   }
 
   /* ---------------- 会話 ---------------- */
-  // lines: [[who, text], ...] / opts: {scene, bg, cast, extra}
+  // lines: [[who, text], ...] / opts: {scene, bg, cast, extra, cls}
   function dialogue(lines, done, opts) {
     opts = opts || {};
     let i = 0;
@@ -468,7 +468,7 @@
       render({
         scene: opts.scene,
         bg: opts.bg || "lobby",
-        cls: "talk-screen",
+        cls: "talk-screen " + (opts.cls || ""),
         body: `
           ${opts.extra ? `<div class="talk-extra">${opts.extra}</div>` : ""}
           <div class="cast">${cast}</div>`,
