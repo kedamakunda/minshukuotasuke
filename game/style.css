@@ -1010,3 +1010,22 @@ p { line-height: 1.7; margin: 0.4em 0; }
 .ts-links a { color: #2363c9; word-break: break-all; }
 .reflect .ts-sign { width: 92px; }
 .reflect .ts-signs.pair .ts-sign { width: 92px; }
+
+/* ---------- 土砂災害編：最初の調査のチュートリアル（Ver.2.9〜） ---------- */
+/* 使う場所だけを光らせ、ほかは少し暗くして押せなくする */
+.tut-lock,
+.bg-lobby-explore .hot.tut-lock,
+.phone-hot.tut-lock { opacity: .38 !important; pointer-events: none !important; filter: grayscale(.6); }
+.tut-lock .hot-ring { animation: none; opacity: 0; }
+.tut-focus { box-shadow: 0 0 0 3px #ffd36b, 0 0 14px 4px rgba(255, 211, 107, .85); animation: tutPulse 1.4s ease-in-out infinite; }
+.hot.tut-focus { box-shadow: 0 0 0 4px #ffd36b, 0 0 18px 6px rgba(255, 211, 107, .9); }
+@keyframes tutPulse { 50% { box-shadow: 0 0 0 5px #ffd36b, 0 0 22px 8px rgba(255, 211, 107, .55); } }
+.hot.tut-focus { animation: none; }
+@media (prefers-reduced-motion: reduce) { .tut-focus { animation: none; } }
+/* 案内の吹き出し（画面の下。タップの邪魔をしない） */
+.tut-bubble { position: absolute; left: 12px; right: 12px; bottom: 12px; pointer-events: none; animation: fadeUp .35s ease; z-index: 6; }
+.tut-bubble .speech { margin: 0; }
+.tut-bubble .speech p { box-shadow: 0 4px 14px rgba(0,0,0,.3); }
+.tut-inline { clear: both; margin: 4px 0 10px; animation: fadeUp .35s ease; }
+.tut-inline .speech { margin: 0; }
+.tut-inline .speech p { box-shadow: 0 3px 10px rgba(0,0,0,.2); }

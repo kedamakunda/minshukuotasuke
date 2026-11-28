@@ -1,5 +1,5 @@
 /* =========================================================
- * 雨の日の観光プランナー — ゲーム進行・共通部品（Ver.2.8）
+ * 雨の日の観光プランナー — ゲーム進行・共通部品（Ver.2.9）
  * テキスト・施設・営業時間・地図・判定条件は data.js（GAME_DATA）にあります。
  * このファイルは災害の種類に依存しない共通の進行役です。
  *
@@ -43,6 +43,7 @@
       knownFacts: [], // 調査メモ（観光地・その他）に出ている情報
       factLog: [], // {id, source, round, at}
       firstSeen: {}, // 初回発見の演出を見たか（pamphlet / notice / reservation / phone）
+      tutorial: "pamphlet", // 最初の調査のチュートリアル：pamphlet → close → memo → memoOpen → done
       searchedReviews: [], // {spot, round, at}
       viewedPhotos: 0,
       viewedWeatherArticle: false,
@@ -87,6 +88,7 @@
       photoZoom: false,
       planMemo: false, // プラン作成画面で調査メモを表示中か
       introHint: true,
+      tutSpot: null, // チュートリアルで詳細を見た観光地（調査メモで開いて見せる）
     };
   }
 
@@ -656,6 +658,40 @@
       keepScroll: same,
     });
     bindNav();
+    tutNav();
+  }
+
+  /* --- 最初の調査のチュートリアル（土砂災害編の1回目の調査だけ） --- */
+  function tutStep() {
+    return gameState && gameState.round === 1 ? gameState.tutorial || "done" : "done";
+  }
+  function tutBubble(key) {
+    return `<div class="tut-bubble">${thinkBubble(D.explore.tutorial[key])}</div>`;
+  }
+  // 下部のボタン：チュートリアル中は使うボタンだけを光らせ、ほかは押せなくする
+  function tutNav() {
+    const step = tutStep();
+    if (step === "done") return;
+    const memoStep = step === "memo" || step === "memoOpen";
+    screenEl.querySelectorAll(".footer [data-act]").forEach((b) => {
+      const use = memoStep && b.dataset.act === "navMemo";
+      b.classList.toggle("tut-focus", use && step === "memo");
+      b.classList.toggle("tut-lock", !use);
+      if (!use) b.disabled = true;
+    });
+    const guard = (fn) => () => (tutStep() === "done" ? fn() : null);
+    actions.navMap = guard(actions.navMap);
+    actions.navPlan = guard(actions.navPlan);
+    if (!memoStep) actions.navMemo = guard(actions.navMemo);
+  }
+  // ロビーの調べられる場所：チュートリアル中はパンフレットだけ
+  function tutHotspots() {
+    const step = tutStep();
+    bgEl.querySelectorAll("#lobbyHotspots .hot").forEach((b) => {
+      const use = step === "pamphlet" && b.dataset.arg === "pamphlet";
+      b.classList.toggle("tut-focus", use);
+      b.classList.toggle("tut-lock", step !== "done" && !use);
+    });
   }
 
   function closeBtn(label) {
@@ -664,20 +700,33 @@
 
   function lobby() {
     logScene(gameState.round === 1 ? "s2" : "s5");
+    // チュートリアル：パンフレットを閉じたら調査メモへ、調査メモを閉じたら自由探索へ
+    if (tutStep() === "close") gameState.tutorial = "memo";
+    if (tutStep() === "memoOpen") {
+      gameState.tutorial = "done";
+      ui.introHint = true;
+    }
+    const step = tutStep();
     updateHotspots();
-    const lead = gameState.round === 2 ? D.explore.retryLead : ui.introHint ? D.explore.lead : "";
+    tutHotspots();
+    const T = D.explore.tutorial;
+    const lead =
+      gameState.round === 2 ? D.explore.retryLead : step === "pamphlet" ? T.pamphlet : step === "memo" ? T.memo : ui.introHint ? D.explore.lead : "";
+    const hint = step === "done" ? `<p class="lobby-hint">${esc(D.explore.hint)}</p>` : "";
     exploreRender(
       "lobby",
-      `${lead ? `<div class="lobby-lead">${thinkBubble(lead)}<p class="lobby-hint">${esc(D.explore.hint)}</p></div>` : ""}
-       <button class="hot phone-hot" data-act="phone"><span class="hot-ring" aria-hidden="true"></span><span class="hot-label">📱 ${esc(D.lobby.phone.label)}</span></button>`,
+      `${lead ? `<div class="lobby-lead">${thinkBubble(lead)}${hint}</div>` : ""}
+       <button class="hot phone-hot ${step === "done" ? "" : "tut-lock"}" data-act="phone" ${step === "done" ? "" : "disabled"}><span class="hot-ring" aria-hidden="true"></span><span class="hot-label">📱 ${esc(D.lobby.phone.label)}</span></button>`,
       { bg: "lobby-explore", cls: "lobby-view", self: lobby, raw: true }
     );
     actions.hot = openHotspot;
-    actions.phone = () => openPhone();
+    actions.phone = () => (tutStep() === "done" ? openPhone() : null);
     actions.back = null;
   }
 
   function openHotspot(id) {
+    const step = tutStep();
+    if (step !== "done" && !(step === "pamphlet" && id === "pamphlet")) return;
     ui.introHint = false;
     if (id === "pamphlet") return openPamphlet();
     if (id === "notice") return openNotice();
@@ -738,7 +787,7 @@
     exploreRender(
       "pam-list",
       `${closeBtn()}
-       <p class="guide-tip">${esc(P.guide)}</p>
+       ${tutStep() === "pamphlet" ? `<div class="tut-inline">${thinkBubble(D.explore.tutorial.list)}</div>` : `<p class="guide-tip">${esc(P.guide)}</p>`}
        <div class="book" data-scroll="book">
          <div class="page left">${ids.slice(0, half).map(item).join("")}<span class="page-no">2</span></div>
          <div class="page right">${ids.slice(half).map(item).join("")}<span class="page-no">3</span></div>
@@ -757,6 +806,10 @@
       if (!gameState.viewedSpotDetails.includes(id)) gameState.viewedSpotDetails.push(id);
       addFacts([...s.detail.map((_, i) => `${id}:detail:${i}`), ...(s.activities || []).map((_, i) => `${id}:act:${i}`)], "spot:" + id);
     }
+    // チュートリアル：詳細を見たら、パンフレットを閉じるよう案内する
+    if (tutStep() === "pamphlet") gameState.tutorial = "close";
+    const tut = tutStep() === "close";
+    if (tut) ui.tutSpot = id;
     const acts = (s.activities || []).map((a) => `<div class="activity"><b>${esc(a.name)}</b>${hoursIcons(a.slots)}</div>`).join("");
     exploreRender(
       "pam-" + id,
@@ -778,10 +831,11 @@
        </div>
        <div class="doc-actions">
          <button class="pill light" data-act="list">${esc(P.backToList)}</button>
-         <button class="pill light" data-act="back">${esc(P.close)}</button>
+         <button class="pill light ${tut ? "tut-focus" : ""}" data-act="back">${esc(P.close)}</button>
        </div>`,
-      { self: () => pamphletDetail(id), cls: "doc-view" }
+      { self: () => pamphletDetail(id), cls: "doc-view", bubble: tut ? tutBubble("detail") : "" }
     );
+    if (tut) screenEl.querySelector(".x-btn").classList.add("tut-focus");
     actions.list = pamphletList;
     actions.back = backToLobby;
   }
@@ -1190,10 +1244,17 @@
 
   function openMemo() {
     recordOpen("memo");
+    // チュートリアル：パンフレットで詳細を見た観光地を開いて見せる
+    if (tutStep() === "memo") {
+      gameState.tutorial = "memoOpen";
+      ui.memoTab = "spots";
+      if (ui.tutSpot) ui.memoOpen[ui.tutSpot] = true;
+    }
     memoView();
   }
   function memoView() {
-    exploreRender("memo", `${closeBtn()}${memoPanel()}`, { overlay: true, active: "memo", cls: "memo-view" });
+    const tut = tutStep() === "memoOpen";
+    exploreRender("memo", `${closeBtn()}${memoPanel()}`, { overlay: true, active: "memo", cls: "memo-view", bubble: tut ? tutBubble("memoOpen") : "" });
     bindMemo(memoView);
     actions.back = () => ui.current();
   }
