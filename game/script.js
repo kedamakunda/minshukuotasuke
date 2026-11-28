@@ -1,5 +1,5 @@
 /* =========================================================
- * 雨の日の観光プランナー — ゲーム進行・共通部品（Ver.2.9）
+ * 雨の日の観光プランナー — ゲーム進行・共通部品（Ver.3.0）
  * テキスト・施設・営業時間・地図・判定条件は data.js（GAME_DATA）にあります。
  * このファイルは災害の種類に依存しない共通の進行役です。
  *
@@ -271,10 +271,14 @@
   const viewerEl = document.getElementById("viewer");
 
   // 調べられる場所のボタン（ロビー・町の背景で共通）。x・y は背景画像に対する％
+  // figures があるときは、ラベルの代わりに立ち絵の画像を置く（x・y は足元の中央、w は幅）
   function hotspotsHtml(list) {
     return list
-      .map(
-        (h) => `<button class="hot ${h.cls || ""}" data-act="hot" data-arg="${h.id}" style="left:${h.x}%;top:${h.y}%;--ax:${h.ax === undefined ? 0.5 : h.ax}">
+      .map((h) =>
+        h.figures
+          ? `<button class="hot hot-figures ${h.cls || ""}" data-act="hot" data-arg="${h.id}" aria-label="${esc(h.label)}" style="left:${h.x}%;top:${h.y}%;width:${h.w}%">
+                ${h.figures.map((src) => `<img src="${esc(src)}" alt="" decoding="async" draggable="false">`).join("")}</button>`
+          : `<button class="hot ${h.cls || ""}" data-act="hot" data-arg="${h.id}" style="left:${h.x}%;top:${h.y}%;--ax:${h.ax === undefined ? 0.5 : h.ax}">
                 <span class="hot-ring" aria-hidden="true"></span><span class="hot-label">${esc(h.label)}</span><span class="hot-check" aria-hidden="true">✓</span></button>`
       )
       .join("");
@@ -1785,6 +1789,7 @@
           <button class="btn" data-d="cur">現在のログJSON</button>
           <button class="btn" data-d="all">全ログJSON</button>
           <button class="btn" data-d="csv">全ログCSV</button>
+          <button class="btn" data-d="pos">位置合わせモード</button>
           <button class="btn danger" data-d="clear">保存ログ削除</button>
           <button class="btn primary" data-d="close" data-m="no">閉じる</button>
         </div>
@@ -1804,7 +1809,100 @@
         ov.remove();
       }
       if (k === "close") ov.remove();
+      if (k === "pos") {
+        ov.remove();
+        posAdjust();
+      }
     });
+  }
+
+  // 位置合わせモード（開発用。?dev=1 のときだけ DEV パネルから開ける）
+  // ロビー・町の調べられる場所をドラッグで動かし、data.js に書く x・y・w の数値を表示する。
+  // 動かした結果は画面上だけの仮のもの。再読み込みすると data.js の値に戻る。
+  let posPanel = null;
+  function posAdjust() {
+    if (posPanel) return;
+    document.body.classList.add("pos-adjust");
+    posPanel = document.createElement("div");
+    posPanel.className = "pos-panel";
+    document.body.appendChild(posPanel);
+    let sel = null; // 選んでいる場所のボタン
+    let drag = null;
+    const round = (v) => Math.round(v * 2) / 2;
+    const num = (b, k) => parseFloat(b.style[k]) || 0;
+    const text = (b) => `x: ${num(b, "left")}, y: ${num(b, "top")}` + (b.classList.contains("hot-figures") ? `, w: ${num(b, "width")}` : "");
+    const draw = () => {
+      if (!sel) {
+        posPanel.innerHTML = `<p><b>位置合わせモード</b>：ロビー（調べる画面）で、動かしたい場所をドラッグしてください。</p>
+          <div class="row"><button class="btn" data-p="end">終了</button></div>`;
+        return;
+      }
+      const fig = sel.classList.contains("hot-figures");
+      posPanel.innerHTML = `<p><b>${esc(sel.dataset.arg)}</b>　<code>${text(sel)}</code></p>
+        ${fig ? `<label class="pos-size">大きさ <input type="range" min="10" max="60" step="0.5" value="${num(sel, "width")}" data-p="w"></label>` : ""}
+        <div class="row"><button class="btn primary" data-p="copy">数値をコピー</button><button class="btn" data-p="end">終了</button></div>
+        <p class="small">data.js の「${esc(sel.dataset.arg)}」の行の数値を書きかえてください。再読み込みすると元に戻ります。</p>`;
+    };
+    const onDown = (e) => {
+      const b = e.target.closest("#bg .hot");
+      if (!b) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (sel) sel.classList.remove("pos-sel");
+      sel = b;
+      sel.classList.add("pos-sel");
+      const r = b.parentElement.getBoundingClientRect();
+      drag = { b, sx: e.clientX, sy: e.clientY, x: num(b, "left"), y: num(b, "top"), w: r.width, h: r.height };
+      draw();
+    };
+    const onMove = (e) => {
+      if (!drag) return;
+      e.preventDefault();
+      drag.b.style.left = round(drag.x + ((e.clientX - drag.sx) / drag.w) * 100) + "%";
+      drag.b.style.top = round(drag.y + ((e.clientY - drag.sy) / drag.h) * 100) + "%";
+      const code = posPanel.querySelector("code");
+      if (code) code.textContent = text(drag.b);
+    };
+    const onUp = () => (drag = null);
+    // 位置合わせ中は、調べられる場所を押しても画面を開かない
+    const onClick = (e) => {
+      if (e.target.closest("#bg .hot")) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    };
+    window.addEventListener("pointerdown", onDown, true);
+    window.addEventListener("pointermove", onMove, { capture: true, passive: false });
+    window.addEventListener("pointerup", onUp, true);
+    window.addEventListener("click", onClick, true);
+    posPanel.addEventListener("input", (e) => {
+      if (e.target.dataset.p !== "w" || !sel) return;
+      sel.style.width = e.target.value + "%";
+      posPanel.querySelector("code").textContent = text(sel);
+    });
+    posPanel.addEventListener("click", (e) => {
+      const p = e.target.closest("[data-p]");
+      if (!p) return;
+      if (p.dataset.p === "copy" && sel) {
+        const s = text(sel);
+        const done = () => {
+          p.textContent = "コピーしました";
+          setTimeout(() => (p.textContent = "数値をコピー"), 1500);
+        };
+        if (navigator.clipboard) navigator.clipboard.writeText(s).then(done, () => {});
+      }
+      if (p.dataset.p === "end") {
+        window.removeEventListener("pointerdown", onDown, true);
+        window.removeEventListener("pointermove", onMove, true);
+        window.removeEventListener("pointerup", onUp, true);
+        window.removeEventListener("click", onClick, true);
+        if (sel) sel.classList.remove("pos-sel");
+        document.body.classList.remove("pos-adjust");
+        posPanel.remove();
+        posPanel = null;
+      }
+    });
+    draw();
   }
 
   /* ---------------- 共通部品（ほかのシナリオから使う） ----------------

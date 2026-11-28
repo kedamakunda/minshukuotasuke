@@ -19,7 +19,7 @@ window.GAME_DATA = {
     title: "雨の日の観光プランナー",
     subtitle: "エピソード：土砂災害",
     scenarioId: "landslide", // 将来：flood（洪水）／tsunami（津波）
-    version: "2.9",
+    version: "3.0",
     town: "花守町",
     inn: "花守荘",
     disclaimer:
@@ -31,8 +31,8 @@ window.GAME_DATA = {
     me: { name: "わたし", color: "#4a7bd0", icon: "私", portrait: null },
     think: { name: "わたし（心の声）", color: "#4a7bd0", icon: "" },
     mom: { name: "母", color: "#d07a4a", icon: "母", portrait: null },
-    misaki: { name: "美咲", color: "#3f9a6b", icon: "美", portrait: null },
-    yui: { name: "結衣", color: "#c25a8a", icon: "結", portrait: null },
+    misaki: { name: "美咲", color: "#3f9a6b", icon: "美", portrait: "assets/chara/misaki.png" },
+    yui: { name: "結衣", color: "#c25a8a", icon: "結", portrait: "assets/chara/yui.png" },
     sys: { name: "", color: "#777", icon: "" },
   },
 
@@ -335,7 +335,8 @@ window.GAME_DATA = {
     height: 1672,
     hotspots: [
       { id: "notice", label: "地域のお知らせ", x: 38, y: 35 },
-      { id: "guests", label: "宿泊客の2人", x: 62, y: 54 },
+      // figures：文字のラベルの代わりに立ち絵を置く（x・y は足元の中央、w は2人分の幅。背景画像に対する％）
+      { id: "guests", label: "宿泊客の2人", x: 57.5, y: 66.5, w: 35, figures: ["assets/chara/misaki.png", "assets/chara/yui.png"] },
       { id: "ledger", label: "予約台帳", x: 90, y: 51, ax: 1 },
       { id: "pamphlet", label: "パンフレット（机の上）", x: 27, y: 64, ax: 0.3 },
     ],

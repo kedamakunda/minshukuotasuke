@@ -732,8 +732,10 @@ p { line-height: 1.7; margin: 0.4em 0; }
 .talk-screen .content { display: flex; flex-direction: column; justify-content: flex-end; padding: 8px 10px 0; overflow: hidden; }
 .talk-extra { flex: 0 1 auto; min-height: 0; overflow-y: auto; margin-bottom: auto; }
 .cast { display: flex; justify-content: center; align-items: flex-end; gap: 6px; flex: none; }
-.portrait { height: min(44vh, 340px); width: auto; transition: filter .25s ease, transform .25s ease, opacity .25s ease; opacity: .62; filter: brightness(.82); transform: scale(.96); transform-origin: bottom center; }
+.portrait { height: min(44vh, 340px); width: auto; transition: filter .25s ease, transform .25s ease; filter: brightness(.72) saturate(.85); transform: scale(.96); transform-origin: bottom center; }
 .portrait.speaking { opacity: 1; filter: none; transform: none; }
+/* 画像の立ち絵（左右の透明な余白を切り、3人並んでも収まる幅にする） */
+.cast img.portrait { width: min(32%, 130px); object-fit: cover; object-position: center bottom; }
 .portrait.ph { position: relative; width: min(30%, 118px); display: flex; flex-direction: column; align-items: center; justify-content: flex-end; }
 .ph-head { width: 46%; aspect-ratio: 1; border-radius: 50%; background: var(--c); border: 3px solid rgba(255,255,255,.85); }
 .ph-body { width: 84%; flex: 1; max-height: 70%; margin-top: 4px; background: var(--c); border-radius: 40% 40% 6px 6px; border: 3px solid rgba(255,255,255,.85); border-bottom: 0; }
@@ -1013,9 +1015,10 @@ p { line-height: 1.7; margin: 0.4em 0; }
 
 /* ---------- 土砂災害編：最初の調査のチュートリアル（Ver.2.9〜） ---------- */
 /* 使う場所だけを光らせ、ほかは少し暗くして押せなくする */
-.tut-lock,
+.pill.tut-lock,
 .bg-lobby-explore .hot.tut-lock,
 .phone-hot.tut-lock { opacity: .38 !important; pointer-events: none !important; filter: grayscale(.6); }
+.hot.tut-lock { pointer-events: none !important; } /* ロビー以外の画面では、ほかの場所と同じく非表示のまま */
 .tut-lock .hot-ring { animation: none; opacity: 0; }
 .tut-focus { box-shadow: 0 0 0 3px #ffd36b, 0 0 14px 4px rgba(255, 211, 107, .85); animation: tutPulse 1.4s ease-in-out infinite; }
 .hot.tut-focus { box-shadow: 0 0 0 4px #ffd36b, 0 0 18px 6px rgba(255, 211, 107, .9); }
@@ -1029,3 +1032,39 @@ p { line-height: 1.7; margin: 0.4em 0; }
 .tut-inline { clear: both; margin: 4px 0 10px; animation: fadeUp .35s ease; }
 .tut-inline .speech { margin: 0; }
 .tut-inline .speech p { box-shadow: 0 3px 10px rgba(0,0,0,.2); }
+
+/* ---------- ロビーの宿泊客（文字のラベルの代わりに立ち絵を置く。Ver.3.0〜） ---------- */
+.hot.hot-figures {
+  transform: translate(-50%, -100%); display: flex; align-items: flex-end; gap: 0;
+  background: none; border: 0; border-radius: 0; padding: 0; box-shadow: none;
+}
+.hot.hot-figures:active { transform: translate(-50%, -100%) scale(.98); }
+.hot-figures img {
+  display: block; width: 50%; aspect-ratio: 33 / 100; object-fit: cover; object-position: center bottom;
+  pointer-events: none; user-select: none; -webkit-user-drag: none;
+  filter: drop-shadow(0 6px 6px rgba(60, 40, 20, .35));
+}
+/* まだ話を聞いていないときは、ふちをほんのり光らせてタップできることを示す */
+.hot-figures:not(.done) img { animation: figureGlow 2.4s ease-in-out infinite; }
+@keyframes figureGlow { 50% { filter: drop-shadow(0 0 6px rgba(255, 211, 107, .95)) drop-shadow(0 6px 6px rgba(60, 40, 20, .35)); } }
+@media (prefers-reduced-motion: reduce) { .hot-figures img { animation: none; } }
+/* チュートリアル中は透けさせず、暗くして押せなくする */
+.bg-lobby-explore .hot-figures.tut-lock { opacity: 1 !important; filter: brightness(.7) saturate(.7); }
+.hot-figures.tut-lock img { animation: none; }
+
+/* ---------- 位置合わせモード（開発用。?dev=1 の DEV パネルから。Ver.3.0〜） ---------- */
+.pos-adjust .bg-lobby-explore .hot,
+.pos-adjust .bg-town-explore .hot { pointer-events: auto !important; opacity: 1 !important; touch-action: none; cursor: move; }
+.pos-adjust #bg .hot.pos-sel { outline: 2px dashed #ff3b6b; outline-offset: 2px; }
+.pos-panel {
+  position: fixed; left: 50%; top: 8px; transform: translateX(-50%); z-index: 9999;
+  width: min(94vw, 420px); background: rgba(255, 255, 255, .96); color: #222;
+  border: 2px solid #ff3b6b; border-radius: 12px; padding: 8px 10px; font-size: .8rem;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, .3);
+}
+.pos-panel p { margin: 0 0 6px; }
+.pos-panel code { font-size: .85rem; background: #f4f4f4; padding: 1px 4px; border-radius: 4px; }
+.pos-panel .pos-size { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+.pos-panel .pos-size input { flex: 1; }
+.pos-panel .row { display: flex; gap: 6px; flex-wrap: wrap; }
+.pos-panel .btn { width: auto; flex: 0 0 auto; min-height: 0; padding: 6px 14px; font-size: .8rem; }
