@@ -43,7 +43,8 @@
       knownFacts: [], // 調査メモ（観光地・その他）に出ている情報
       factLog: [], // {id, source, round, at}
       firstSeen: {}, // 初回発見の演出を見たか（pamphlet / notice / reservation / phone）
-      tutorial: "pamphlet", // 最初の調査のチュートリアル：pamphlet → close → memo → memoOpen → done
+      skipped: [], // スキップしたもの {what: "talk" | "tutorial", at}（Ver.3.7〜）
+      tutorial: "map", // 最初の調査のチュートリアル：map → mapOpen → pamphlet → close → memo → memoOpen → done（map・mapOpen は Ver.3.7〜）
       searchedReviews: [], // {spot, round, at}
       viewedPhotos: 0,
       viewedWeatherArticle: false,
@@ -90,6 +91,10 @@
       photoZoom: false,
       planMemo: false, // プラン作成画面で調査メモを表示中か
       introHint: true,
+      introVoiceDone: false, // 「ほかにも、…」を会話の枠で読んだか（読んだあとは上に1行で出す。Ver.3.7〜）
+      voiceDone: {}, // 読み終えた（タッチで消した）心の声
+      voiceTimer: null,
+      autoTimer: null, // 自動で次へ進むときのタイマー（パンフレットの表紙など）
       tutSpot: null, // チュートリアルで詳細を見た観光地（調査メモで開いて見せる）
     };
   }
@@ -424,6 +429,9 @@
   // other：洪水編・津波編から呼ばれたとき true（土砂災害編だけ位置を変えられるようにする。Ver.3.1〜）
   function toast(text, other) {
     toastEl.classList.toggle("toast-landslide", !other);
+    // （メモへの追加は画面を描き直す前に呼ばれることがあるので、描き直したあとで位置を決める）
+    toastEl.style.bottom = "";
+    setTimeout(placeToast, 0);
     toastEl.textContent = text;
     toastEl.hidden = false;
     toastEl.classList.remove("show");
@@ -431,6 +439,13 @@
     toastEl.classList.add("show");
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => (toastEl.hidden = true), 2200);
+  }
+
+  // 画面の下に心の声の枠が出ているときは、お知らせをその上に出す（重ならないように。Ver.3.7〜）
+  function placeToast() {
+    const vb = toastEl.classList.contains("toast-landslide") && screenEl.querySelector(".voice-wrap:not(.voice-top) .voice-box");
+    const host = toastEl.parentElement;
+    toastEl.style.bottom = vb && host ? `${host.getBoundingClientRect().bottom - vb.getBoundingClientRect().top + 10}px` : "";
   }
 
   // 写真の拡大表示
@@ -452,6 +467,12 @@
   });
 
   // 確認ダイアログ（共通）。no を省略するとボタン1つ
+  // 上の帯（DEV・タイトルへ戻るボタンの左）にボタンを足す
+  function addTopButton(html) {
+    const tr = screenEl.querySelector(".top-right");
+    if (tr) tr.insertAdjacentHTML("afterbegin", html);
+  }
+
   function confirmModal({ title, body, yes, no, yesClass, onYes }) {
     const ov = document.createElement("div");
     ov.className = "modal";
@@ -553,6 +574,22 @@
         else show();
       };
       // 文字を出している途中にタップしたら、まず全文を出す
+      // スキップ（opts.skip があるときだけ。最初の会話用。Ver.3.7〜）：上の帯に「会話をスキップ」を出す
+      if (opts.skip) {
+        addTopButton(`<button class="icon-btn skip-btn" data-act="skipTalk">${esc(D.ui.skipTalk)} ≫</button>`);
+        actions.skipTalk = () =>
+          confirmModal({
+            title: D.ui.skipTalkTitle,
+            body: `<p>${esc(D.ui.skipTalkBody)}</p>`,
+            yes: D.ui.skipYes,
+            no: D.ui.skipNo,
+            onYes: () => {
+              clearInterval(timer);
+              if (gameState) gameState.skipped.push({ what: "talk", at: now() });
+              opts.skip();
+            },
+          });
+      }
       actions.next = () => {
         if (timer) return finish();
         if (btn) return; // ボタンのある行は、ボタンを押したときだけ進む
@@ -709,7 +746,7 @@
   /* ---------------- ① 宿泊客からの相談 ---------------- */
   function scene1() {
     logScene("s1");
-    dialogueSegments(D.intro, missionScreen, { scene: D.scenes.s1, bg: "lobby" });
+    dialogueSegments(D.intro, missionScreen, { scene: D.scenes.s1, bg: "lobby", skip: missionScreen });
   }
 
   // ミッションと遊び方を1つの枠にまとめた画面（Ver.3.6〜）。
@@ -789,6 +826,10 @@
   // 探索中の画面を描く（key：同じ画面の中の操作ならスクロール位置を保つ）
   function exploreRender(key, body, opts) {
     opts = opts || {};
+    // 前の画面で待っていた心の声は出さない。強調の状態も画面ごとに決め直す（Ver.3.7〜）
+    clearTimeout(ui.voiceTimer);
+    clearTimeout(ui.autoTimer);
+    document.body.classList.remove("voice-wait", "tut-blink");
     const same = ui.viewKey === key;
     ui.viewKey = key;
     if (!opts.overlay) ui.current = opts.self;
@@ -802,6 +843,18 @@
     });
     bindNav();
     tutNav();
+    // チュートリアル中は、上の帯に「チュートリアルをスキップ」を出す（会話のスキップとは別。Ver.3.7〜）
+    if (tutStep() !== "done") {
+      addTopButton(`<button class="icon-btn skip-btn" data-act="skipTutorial">${esc(D.ui.skipTutorial)} ≫</button>`);
+      actions.skipTutorial = () =>
+        confirmModal({
+          title: D.ui.skipTutorialTitle,
+          body: `<p>${esc(D.ui.skipTutorialBody)}</p>`,
+          yes: D.ui.skipYes,
+          no: D.ui.skipNo,
+          onYes: skipTutorial,
+        });
+    }
     centerPamphlet();
   }
 
@@ -813,42 +866,157 @@
     const sr = screenEl.querySelector(".screen").getBoundingClientRect();
     const cr = st.closest(".content").getBoundingClientRect(); // 表示のときに動く .ex-scroll ではなく、動かない外側で測る
     const center = sr.top + sr.height / 2;
-    let shift = center - (cr.top + cr.height / 2);
-    // 詳細ページの「一覧に戻る」の分を見開きの下に空けておき、下のボタンの帯と重なるときは、重ならない分だけ上にずらす。
-    // 表紙・一覧も同じだけずらすので、開く前と後で位置は変わらない
+    // 見開きの下に「一覧に戻る」（詳細ページ）の分を空け、さらにその下に会話の枠（心の声）の分を空ける。
+    // 入りきらないときは上にずらす（Ver.3.7〜。会話の枠に極力かからないように）。
+    // 表紙・一覧・詳細は同じ計算なので、開く前と後で位置は変わらない
     const bh = st.querySelector(".pam-center").offsetHeight;
     const below = 62; // 「一覧に戻る」ボタン（高さ約40px）＋すき間
-    const over = center + bh / 2 + below - cr.bottom;
+    const voice = 144; // 会話の枠（高さ120〜126px）＋下の余白10px＋すき間
+    const topLimit = cr.top + 114; // 上の「× 閉じる」と一覧の案内の文（高さ約110px）にかからない
+    const bottomLimit = cr.bottom - voice;
+    let top = center - bh / 2; // 画面全体のまん中
     let actionsTop = false;
-    if (over > 0) {
-      if (center - over - bh / 2 >= cr.top + 114) shift -= over; // 上の「× 閉じる」と一覧の案内の文（高さ約110px）にかからない範囲でずらす
-      else actionsTop = true; // それでも入らない小さい画面では、まん中のまま、ボタンを見開きの上に出す
+    if (top + bh + below > bottomLimit) top = bottomLimit - below - bh;
+    if (top < topLimit) {
+      // それでも入らない小さい画面では、ボタンを見開きの上に出し、見開きはできるだけ上に置く（会話の枠に少しかかる）
+      actionsTop = true;
+      top = Math.max(topLimit, Math.min(center - bh / 2, bottomLimit - bh));
     }
+    const shift = top - (cr.top + cr.height / 2 - bh / 2);
     st.style.setProperty("--pam-shift", `${shift}px`);
     st.classList.toggle("actions-top", actionsTop);
   }
   window.addEventListener("resize", centerPamphlet);
 
+  // ロビーの上の文章は1行で出す。入りきらないときは文字を小さくする（Ver.3.7〜）
+  function fitLeadLine() {
+    const el = screenEl.querySelector(".lead-line");
+    if (!el) return;
+    let fs = 15;
+    el.style.fontSize = fs + "px";
+    while (el.scrollWidth > el.clientWidth && fs > 9) {
+      fs -= 0.5;
+      el.style.fontSize = fs + "px";
+    }
+  }
+  window.addEventListener("resize", fitLeadLine);
+
   /* --- 最初の調査のチュートリアル（土砂災害編の1回目の調査だけ） --- */
   function tutStep() {
     return gameState && gameState.round === 1 ? gameState.tutorial || "done" : "done";
   }
-  function tutBubble(key) {
-    return `<div class="tut-bubble">${thinkBubble(D.explore.tutorial[key])}</div>`;
+  // 心の声を、会話と同じ形の枠で画面の下に出す（後ろは薄い影。枠の外のタップは下の画面に通す）。土砂災害編の調べる画面用（Ver.3.7〜）
+  // 文字は会話と同じく1文字ずつ出し、出切ったら「▼」を出す。枠をタッチすると actions.voiceNext（Ver.3.7〜）
+  function voiceBox(text) {
+    const ch = CHARS.think;
+    return `<div class="tut-bubble voice-wrap"><button class="textbox think voice-box voice-tap typing" data-act="voiceNext">
+        <span class="speaker" style="--c:${ch.color}">${esc(ch.name)}</span>
+        <span class="line" aria-label="${esc(text)}"><span class="typed"></span><span class="untyped" aria-hidden="true">${esc(text)}</span></span>
+        <span class="tap">${esc(D.ui.tapToNext)} ▼</span></button></div>`;
+  }
+  // 枠の文字を1文字ずつ出す（会話の dialogue と同じ速さ。動きを減らす設定の端末では最初から全文）
+  function typeVoice(box, text) {
+    const typedEl = box.querySelector(".typed");
+    const untypedEl = box.querySelector(".untyped");
+    const chars = Array.from(String(text));
+    let n = 0;
+    let timer = null;
+    const finish = () => {
+      clearInterval(timer);
+      timer = null;
+      typedEl.textContent = text;
+      untypedEl.textContent = "";
+      box.classList.remove("typing");
+    };
+    if (window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches) finish();
+    else
+      timer = setInterval(() => {
+        if (!typedEl.isConnected) return clearInterval(timer);
+        n++;
+        if (n >= chars.length) return finish();
+        typedEl.textContent = chars.slice(0, n).join("");
+        untypedEl.textContent = chars.slice(n).join("");
+      }, 45);
+    return { running: () => !!timer, finish };
+  }
+  // チュートリアルで心の声を消したあと、自動でロビーに戻るときの時間（ミリ秒。Ver.3.7〜）
+  // 心の声を消してから wait だけそのまま見せ、そのあと TUT_FADE_OUT かけてふんわり消して（フェードアウト）ロビーに戻る
+  const TUT_AUTO_BACK = 800; // マップ・パンフレット
+  const TUT_AUTO_BACK_MEMO = 1500; // 調査メモは少しゆっくり（メモの中身を見られるように）
+  const TUT_FADE_OUT = 400; // 消えるのにかける時間
+  function tutAutoBack(viewKey, wait, go) {
+    ui.autoTimer = setTimeout(() => {
+      if (ui.viewKey !== viewKey) return;
+      const content = screenEl.querySelector(".content");
+      if (content) {
+        content.style.transition = `opacity ${TUT_FADE_OUT}ms ease`;
+        content.style.opacity = "0";
+      }
+      ui.autoTimer = setTimeout(() => {
+        if (ui.viewKey === viewKey) go();
+      }, TUT_FADE_OUT);
+    }, wait);
+  }
+  // チュートリアルなどの心の声（Ver.3.7〜）：
+  // 画面を描いてから約1秒、全体が見える時間をおいて枠を出す → 1文字ずつ表示 → タッチで枠を消す。
+  // 枠が出ている間は、次に押す場所の強調（tut-focus）を止め、枠を消したあとに点滅させる。
+  // 一度消した心の声（key）は、同じ画面を描き直しても出さない。onDismiss があれば、点滅の代わりにそれを呼ぶ
+  // text に配列を渡すと、同じ枠のまま続けて読む（タッチで次の文へ。最後の文のあとで枠を消す）
+  function tutVoice(key, text, onDismiss) {
+    const lines = Array.isArray(text) ? text : [text];
+    const body = document.body;
+    if (ui.voiceDone[key]) {
+      if (!onDismiss) body.classList.add("tut-blink");
+      return;
+    }
+    body.classList.add("voice-wait");
+    const viewKey = ui.viewKey;
+    ui.voiceTimer = setTimeout(() => {
+      const content = screenEl.querySelector(".content");
+      if (ui.viewKey !== viewKey || !content) return;
+      content.insertAdjacentHTML("beforeend", voiceBox(lines[0]));
+      const box = content.querySelector(".voice-box");
+      if (viewKey === "lobby") placeLobbyVoice();
+      placeToast();
+      let li = 0;
+      let typing = typeVoice(box, lines[0]);
+      actions.voiceNext = () => {
+        if (typing.running()) return typing.finish(); // 途中でタッチしたら、まず全文を出す
+        if (++li < lines.length) {
+          // 次の文を同じ枠で続けて出す
+          box.querySelector(".line").setAttribute("aria-label", lines[li]);
+          box.querySelector(".typed").textContent = "";
+          box.querySelector(".untyped").textContent = lines[li];
+          box.classList.add("typing");
+          typing = typeVoice(box, lines[li]);
+          return;
+        }
+        ui.voiceDone[key] = true;
+        const vw = content.querySelector(".voice-wrap");
+        if (vw) vw.remove();
+        body.classList.remove("voice-wait");
+        if (onDismiss) onDismiss();
+        else body.classList.add("tut-blink");
+        placeToast();
+      };
+      box.focus({ preventScroll: true });
+    }, 1000);
   }
   // 下部のボタン：チュートリアル中は使うボタンだけを光らせ、ほかは押せなくする
   function tutNav() {
     const step = tutStep();
     if (step === "done") return;
     const memoStep = step === "memo" || step === "memoOpen";
+    // マップの説明（Ver.3.7〜）：ロビーではマップのボタンだけ押せる。マップを開いている間はどのボタンも押せない
+    const navUse = step === "map" ? "navMap" : memoStep ? "navMemo" : "";
     screenEl.querySelectorAll(".footer [data-act]").forEach((b) => {
-      const use = memoStep && b.dataset.act === "navMemo";
-      b.classList.toggle("tut-focus", use && step === "memo");
+      const use = b.dataset.act === navUse;
+      b.classList.toggle("tut-focus", use && (step === "memo" || step === "map"));
       b.classList.toggle("tut-lock", !use);
       if (!use) b.disabled = true;
     });
     const guard = (fn) => () => (tutStep() === "done" ? fn() : null);
-    actions.navMap = guard(actions.navMap);
+    if (step !== "map") actions.navMap = guard(actions.navMap);
     actions.navPlan = guard(actions.navPlan);
     if (!memoStep) actions.navMemo = guard(actions.navMemo);
   }
@@ -870,26 +1038,76 @@
     logScene(gameState.round === 1 ? "s2" : "s5");
     // チュートリアル：パンフレットを閉じたら調査メモへ、調査メモを閉じたら自由探索へ
     if (tutStep() === "close") gameState.tutorial = "memo";
+    if (tutStep() === "mapOpen") gameState.tutorial = "map"; // マップの説明の途中で閉じたときは、マップを開くところからやり直す
     if (tutStep() === "memoOpen") {
       gameState.tutorial = "done";
       ui.introHint = true;
+      ui.introVoiceDone = false;
+      delete ui.voiceDone.intro;
     }
     const step = tutStep();
     updateHotspots();
     tutHotspots();
     const T = D.explore.tutorial;
-    const lead =
-      gameState.round === 2 ? D.explore.retryLead : step === "pamphlet" ? T.pamphlet : step === "memo" ? T.memo : ui.introHint ? D.explore.lead : "";
-    const hint = step === "done" ? `<p class="lobby-hint">${esc(D.explore.hint)}</p>` : "";
+    // チュートリアル中のセリフと「ほかにも、…」は、会話と同じ枠で画面の下に出す（Ver.3.7〜）。
+    // 「ほかにも、…」はタッチすると枠が消え、同じ文章を上に1行で出す
+    const round2 = gameState.round === 2;
+    const voiceKey = round2 ? "" : step === "map" ? "map" : step === "pamphlet" ? "pamphlet" : step === "memo" ? "memo" : ui.introHint && !ui.introVoiceDone ? "intro" : "";
+    const lead = round2 ? D.explore.retryLead : step === "done" && ui.introHint && ui.introVoiceDone ? D.explore.lead : "";
     exploreRender(
       "lobby",
-      `${lead ? `<div class="lobby-lead">${thinkBubble(lead)}${hint}</div>` : ""}
+      `${lobbyLeadHtml(lead)}
        <button class="hot phone-hot phone-device ${step === "done" ? "" : "tut-lock"}" data-act="phone" aria-label="${esc(D.lobby.phone.label)}" ${step === "done" ? "" : "disabled"}><span class="hot-ring" aria-hidden="true"></span><span class="pd-screen" aria-hidden="true"><span class="pd-apps"></span><span class="pd-text">${esc(D.lobby.phone.short || D.lobby.phone.label)}</span></span></button>`,
       { bg: "lobby-explore", cls: "lobby-view", self: lobby, raw: true }
     );
+    fitLeadLine();
+    if (voiceKey === "intro")
+      tutVoice("intro", D.explore.lead, () => {
+        // 「ほかにも、…」は、枠を消したあと同じ文章を上に1行で出す
+        ui.introVoiceDone = true;
+        const content = screenEl.querySelector(".content");
+        if (content) content.insertAdjacentHTML("afterbegin", lobbyLeadHtml(D.explore.lead));
+        fitLeadLine();
+      });
+    else if (voiceKey) tutVoice(voiceKey, T[voiceKey]);
     actions.hot = openHotspot;
     actions.phone = () => (tutStep() === "done" ? openPhone() : null);
     actions.back = null;
+  }
+
+  // ロビーの心の声の枠が、チュートリアルで光らせている場所（机の上のパンフレットなど）を隠してしまう小さい画面では、
+  // 枠を画面の上に出す（Ver.3.7〜。320×568 など）
+  function placeLobbyVoice() {
+    const vw = screenEl.querySelector(".lobby-view .voice-wrap");
+    if (!vw) return;
+    vw.classList.remove("voice-top");
+    const box = vw.querySelector(".voice-box").getBoundingClientRect();
+    const hidden = [...bgEl.querySelectorAll(".hot.tut-focus")].some((h) => {
+      const r = h.getBoundingClientRect();
+      return r.height > 0 && r.bottom > box.top - 8 && r.top < box.bottom;
+    });
+    vw.classList.toggle("voice-top", hidden);
+  }
+  window.addEventListener("resize", placeLobbyVoice);
+
+  // チュートリアルを飛ばして、自由に調べられる状態のロビーへ（Ver.3.7〜）
+  function skipTutorial() {
+    clearTimeout(ui.voiceTimer);
+    clearTimeout(ui.autoTimer);
+    gameState.skipped.push({ what: "tutorial", step: gameState.tutorial, at: now() });
+    gameState.tutorial = "done";
+    ui.introHint = true;
+    ui.introVoiceDone = true; // 「ほかにも、…」は会話の枠を出さず、上に1行で出す
+    document.body.classList.remove("voice-wait", "tut-blink");
+    ui.viewKey = null;
+    lobby();
+  }
+
+  // ロビーの上の1行の文章（と、調べ方のヒント）
+  function lobbyLeadHtml(lead) {
+    if (!lead) return "";
+    const hint = tutStep() === "done" ? `<p class="lobby-hint">${esc(D.explore.hint)}</p>` : "";
+    return `<div class="lobby-lead"><p class="lead-line">${esc(lead)}</p>${hint}</div>`;
   }
 
   function openHotspot(id) {
@@ -915,6 +1133,15 @@
     pamphletList();
   }
 
+  // 表紙の中身（表紙の画面と、一覧で表紙をめくる動きの両方で使う）
+  function coverInner() {
+    const P = D.pamphlet;
+    return `<div class="cover-art" aria-hidden="true">${photo("garden", 2, "cover-photo")}<span class="photo-tag">${esc(P.coverNote)}</span></div>
+         <p class="cover-sub">${esc(P.coverSub)}</p>
+         <h2 class="cover-title">${esc(P.coverTitle).split(" ").map((w) => `<span>${w}</span>`).join(" ")}</h2>
+         <p class="cover-tap">${esc(P.tapToOpen)}</p>`;
+  }
+
   function pamphletCover() {
     const P = D.pamphlet;
     const tut = tutStep() === "pamphlet"; // チュートリアル中は閉じられない（Ver.3.1〜）
@@ -922,25 +1149,32 @@
       "pam-cover",
       `${tut ? "" : closeBtn()}
        <div class="pam-stage"><div class="pam-center">
-       <div class="book-cover" data-act="openBook" role="button" tabindex="0">
-         <div class="cover-art" aria-hidden="true">${photo("garden", 2, "cover-photo")}<span class="photo-tag">${esc(P.coverNote)}</span></div>
-         <p class="cover-sub">${esc(P.coverSub)}</p>
-         <h2 class="cover-title">${esc(P.coverTitle).split(" ").map((w) => `<span>${w}</span>`).join(" ")}</h2>
-         <p class="cover-tap">${esc(P.tapToOpen)}</p>
-       </div>
+       <div class="book-cover" data-act="openBook" role="button" tabindex="0">${coverInner()}</div>
        </div></div>`,
-      { self: pamphletCover, cls: "doc-view ls-open pam-open", bubble: foundBubble(P.found) }
+      { self: pamphletCover, cls: "doc-view ls-open pam-open" } // 「この町について…」の吹き出しは Ver.3.7 で削除
     );
+    // 表紙を少し見せたあと、自動で開く（Ver.3.7〜）。表紙を見開きの右側のページの位置へ動かし、
+    // 一覧の画面で表紙をめくる動き（coverFlap）につなげる。タッチすればすぐ開く
+    let opening = false;
     const open = () => {
+      if (opening || ui.viewKey !== "pam-cover") return;
+      opening = true;
+      clearTimeout(ui.autoTimer);
       gameState.firstSeen.pamphlet = true;
-      pamphletList();
+      screenEl.querySelector(".screen").classList.add("cover-moving");
+      ui.autoTimer = setTimeout(() => {
+        if (ui.viewKey === "pam-cover") pamphletList({ opening: true });
+      }, 420);
     };
     actions.openBook = open;
     actions.found = open;
     actions.back = tut ? null : backToLobby;
+    ui.autoTimer = setTimeout(open, 1200);
   }
 
-  function pamphletList() {
+  // opts.opening: 表紙から開いたところ（表紙をめくる動きを見せる。Ver.3.7〜）
+  function pamphletList(opts) {
+    const opening = !!(opts && opts.opening);
     const P = D.pamphlet;
     const ids = Object.keys(SPOTS);
     // 一覧でわかる情報を調査メモへ（短い紹介文は Ver.3.6 から詳細ページでだけ見せるので、詳細を開いたときに追加する）
@@ -960,15 +1194,21 @@
     exploreRender(
       "pam-list",
       `${tutList ? "" : closeBtn()}
-       ${tutStep() === "pamphlet" ? `<div class="tut-inline">${thinkBubble(D.explore.tutorial.list)}</div>` : `<p class="guide-tip">${esc(P.guide)}</p>`}
+       ${tutList ? "" : `<p class="guide-tip">${esc(P.guide)}</p>`}
        <div class="pam-stage"><div class="pam-center">
-       <div class="book" data-scroll="book">
+       <div class="book${opening ? " opening" : ""}" data-scroll="book">
          <div class="page left">${ids.slice(0, half).map(item).join("")}<span class="page-no">2</span></div>
          <div class="page right">${ids.slice(half).map(item).join("")}<span class="page-no">3</span></div>
        </div>
+       ${opening ? `<div class="book-cover cover-flap" aria-hidden="true">${coverInner()}</div>` : ""}
        </div></div>`,
-      { self: pamphletList, cls: "doc-view ls-open pam-open" }
+      { self: pamphletList, cls: "doc-view ls-open pam-open" + (opening ? " pam-opening" : "") }
     );
+    if (opening) {
+      const flap = screenEl.querySelector(".cover-flap");
+      if (flap) flap.addEventListener("animationend", () => flap.remove());
+    }
+    if (tutList) tutVoice("list", D.explore.tutorial.list);
     actions.detail = pamphletDetail;
     actions.back = tutList ? null : backToLobby;
   }
@@ -1009,8 +1249,11 @@
          ${/* 「パンフレットを閉じる」ボタンは右上の「× 閉じる」と同じなので出さない（Ver.3.6〜） */ ""}
        </div>
        </div></div>`,
-      { self: () => pamphletDetail(id), cls: "doc-view ls-open pam-open", bubble: tut ? tutBubble("detail") : "" }
+      { self: () => pamphletDetail(id), cls: "doc-view ls-open pam-open" }
     );
+    // チュートリアル：心の声を消したら、少し遅れて自動でロビーに戻る（Ver.3.7〜）
+    if (tut)
+      tutVoice("detail", D.explore.tutorial.detail, () => tutAutoBack("pam-" + id, TUT_AUTO_BACK, backToLobby));
     if (tut) screenEl.querySelector(".x-btn").classList.add("tut-focus");
     actions.list = tut ? null : pamphletList; // チュートリアル中は一覧に戻らず、閉じて調査メモへ進む（Ver.3.1〜）
     actions.back = backToLobby;
@@ -1429,7 +1672,10 @@
   }
   function memoView() {
     const tut = tutStep() === "memoOpen";
-    exploreRender("memo", `${closeBtn()}${memoPanel()}`, { overlay: true, active: "memo", cls: "memo-view", bubble: tut ? tutBubble("memoOpen") : "" });
+    exploreRender("memo", `${closeBtn()}${memoPanel()}`, { overlay: true, active: "memo", cls: "memo-view" });
+    // 心の声を消したら、続けて自動でロビーに戻る（Ver.3.7〜）
+    if (tut)
+      tutVoice("memoOpen", D.explore.tutorial.memoOpen, () => tutAutoBack("memo", TUT_AUTO_BACK_MEMO, () => ui.current()));
     bindMemo(memoView);
     actions.back = () => ui.current();
   }
@@ -1518,6 +1764,7 @@
     ui.mapPin = null;
     ui.mapReturn = ui.viewKey && ui.viewKey.startsWith("phone") ? phoneView : ui.current || lobby;
     recordOpen(ui.mapMode === "hazard" ? "hazard" : "map");
+    if (tutStep() === "map") gameState.tutorial = "mapOpen";
     mapView();
   }
 
@@ -1525,19 +1772,23 @@
     const M = D.map;
     const hz = ui.mapMode === "hazard";
     const sel = ui.mapPin && SPOTS[ui.mapPin];
+    // マップの説明（Ver.3.7〜）：最初は地図だけ（道路名・民宿や駅の名前は出す）を見せ、心の声を読んだら観光地の名前とピンを出す。
+    // 説明の間は閉じるボタンを出さず、ピンも押せない
+    const tut = tutStep() === "mapOpen";
+    const bare = tut && !ui.voiceDone.mapBg;
     exploreRender(
       "map",
-      `${closeBtn(M.close)}
+      `${tut ? "" : closeBtn(M.close)}
        <div class="map-sheet" data-scroll="map">
          ${mapTabs()}
          ${hz ? `<p class="map-sub">${esc(D.hazard.title)}</p>` : ""}
-         <div class="map-box">${mapSvg(ui.mapMode, { pins: true })}
+         <div class="map-box${tut ? " tut-map" : ""}${bare ? " tut-bare" : ""}">${mapSvg(ui.mapMode, { pins: !tut })}
            ${sel ? `<div class="pin-pop"><b>${esc(sel.name)}</b><span class="small">${esc(sel.district)}／${esc(D.roads[sel.road].name)}沿い</span><button class="pin-x" data-act="pinClose" aria-label="閉じる">×</button></div>` : ""}
          </div>
          ${
            hz
              ? hazardLegend()
-             : `<p class="small">${esc(M.pinHint)}</p>
+             : `${tut ? "" : `<p class="small">${esc(M.pinHint)}</p>`}
                 <div class="map-legend">${M.legend.map((l) => `<span><i class="lg-${l.cls}"></i>${esc(l.label)}</span>`).join("")}</div>
                 <h3 class="sub-h">${esc(M.roadsTitle)}</h3>
                 <ul class="road-list">${Object.values(D.roads)
@@ -1566,6 +1817,35 @@
       (ui.mapReturn || lobby)();
     };
     actions.navMap = actions.back;
+    if (tut) mapTutorial();
+  }
+
+  // マップの説明の心の声を順に出す。最後の心の声を消したら、自動でロビーに戻ってパンフレットの説明へ（Ver.3.7〜）
+  function mapTutorial() {
+    const T = D.explore.tutorial;
+    const steps = [
+      ["mapBg", () => screenEl.querySelector(".map-box")?.classList.remove("tut-bare")], // 施設名・ピンなどを出す
+      [
+        "mapPins", // 「観光地といえば…」と「このなかから…」は、同じ枠で続けて出す
+        () => {
+          gameState.tutorial = "pamphlet";
+          tutAutoBack("map", TUT_AUTO_BACK, () => {
+            ui.viewKey = null;
+            lobby();
+          });
+        },
+      ],
+    ];
+    const run = (k) => {
+      if (k >= steps.length) return;
+      const [key, after] = steps[k];
+      if (ui.voiceDone[key]) return run(k + 1);
+      tutVoice(key, key === "mapPins" ? [T.mapPins, T.mapGoal] : T[key], () => {
+        if (after) after();
+        run(k + 1);
+      });
+    };
+    run(0);
   }
 
   /* ---------------- ③ 旅行プラン作成（Figma：やること＋朝・昼・夕＋中央にマップ／調査メモ） ---------------- */

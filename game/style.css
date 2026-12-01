@@ -1319,3 +1319,73 @@ p { line-height: 1.7; margin: 0.4em 0; }
 .pam-center .doc-actions { position: absolute; left: 0; right: 0; top: 100%; }
 /* 小さい画面で見開きの下に入りきらないときは、見開きの上に出す（script.js の centerPamphlet が判断） */
 .pam-stage.actions-top .doc-actions { top: auto; bottom: 100%; margin: 0 0 8px; }
+
+/* ---------- 心の声を会話と同じ形で画面の下に出す（土砂災害編の調べる画面。Ver.3.7〜） ----------
+ * 後ろ（画面の下のほう）は薄い影で塗る。タップは下の画面に通す */
+.tut-bubble.voice-wrap {
+  left: 0; right: 0; bottom: 0; padding: 70px 10px 10px;
+  background: linear-gradient(to top, rgba(0, 0, 0, .38), rgba(0, 0, 0, .22) 55%, rgba(0, 0, 0, 0));
+}
+.voice-box { cursor: default; box-shadow: 0 4px 14px rgba(0, 0, 0, .25); }
+.voice-box .line { font-weight: normal; }
+/* ロビーの上の文章：「私」のアイコンなしで、文章だけを1行で（大きさは script.js の fitLeadLine で合わせる） */
+.lead-line {
+  margin: 0; padding: 8px 10px; background: rgba(255, 255, 255, .95); border-radius: 999px;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, .2); font-weight: bold; font-size: 15px; line-height: 1.4;
+  white-space: nowrap; overflow: hidden; text-align: center; color: #2c3e5c;
+}
+.lobby-lead .lobby-hint { margin-left: 0; }
+/* ロビーでも心の声の枠と影はタップを通す（下の調べられる場所を押せるように）。タッチで進む枠だけは押せる（Ver.3.7〜） */
+.lobby-view .content > .voice-wrap { pointer-events: none; }
+.voice-wrap .voice-tap { pointer-events: auto; cursor: pointer; font: inherit; color: inherit; }
+/* 調査メモのチュートリアル中（下に心の声の枠が出ているとき）は、メモ帳を枠の上までの高さにし、中だけスクロールする（Ver.3.7〜） */
+.voice-wait .memo-view .notebook { max-height: calc(100% - 96px); } /* 枠が出る前（待っている間）から縮めておき、出たときにずれないようにする */
+.voice-wait .memo-view .nb-paper { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+/* 小さい画面で、光らせている場所が心の声の枠に隠れるときは、枠を上に出す（影も上から。Ver.3.7〜） */
+.tut-bubble.voice-wrap.voice-top {
+  top: 0; bottom: auto; padding: 22px 10px 60px;
+  background: linear-gradient(to bottom, rgba(0, 0, 0, .38), rgba(0, 0, 0, .22) 55%, rgba(0, 0, 0, 0));
+}
+
+/* ---------- 心の声の出し方（Ver.3.7〜） ----------
+ * 枠が出ている（出る前の待ち時間も）間は、次に押す場所の光を止める。枠を消したら点滅させる */
+.voice-wait .tut-focus { box-shadow: none !important; animation: none !important; }
+.tut-blink .tut-focus, .tut-blink .hot.tut-focus { animation: tutBlink 1s ease-in-out infinite !important; }
+@keyframes tutBlink {
+  0%, 100% { box-shadow: 0 0 0 4px #ffd36b, 0 0 20px 8px rgba(255, 211, 107, .95); }
+  50% { box-shadow: 0 0 0 2px rgba(255, 211, 107, .25), 0 0 4px 1px rgba(255, 211, 107, .15); }
+}
+@media (prefers-reduced-motion: reduce) { .tut-blink .tut-focus, .tut-blink .hot.tut-focus { animation: none !important; } }
+/* 文字を出している間は「▼」を出さない */
+.voice-box.typing .tap { visibility: hidden; }
+.voice-box { animation: fadeUp .25s ease; }
+
+/* ---------- パンフレットを自動で開く動き（Ver.3.7〜） ----------
+ * 表紙の画面：表紙を見開きの右側のページの位置へ動かす（.cover-moving）。
+ * 一覧の画面：右側のページの上に表紙（.cover-flap）を重ね、背（左の端）を軸にめくる。左側のページはふわっと出す */
+.cover-moving .pam-center .book-cover { transform: translateX(50%); transition: transform .4s ease-in-out; }
+.cover-moving .found-bubble { opacity: 0; transition: opacity .3s ease; }
+.pam-opening .content > .ex-scroll { animation: none; }
+.pam-center .cover-flap {
+  position: absolute; top: 0; left: 50%; width: 50%; height: 100%; margin: 0; z-index: 3; pointer-events: none;
+  transform-origin: left center; backface-visibility: hidden; animation: coverOpen .7s ease-in-out forwards;
+}
+@keyframes coverOpen { from { transform: perspective(1400px) rotateY(0deg); } to { transform: perspective(1400px) rotateY(-180deg); } }
+.book.opening .page.left { animation: pageIn .5s ease .2s both; }
+@keyframes pageIn { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .cover-moving .pam-center .book-cover { transition: none; }
+  .pam-center .cover-flap { animation-duration: .01s; }
+  .book.opening .page.left { animation: none; }
+}
+
+/* ---------- マップの説明（チュートリアル。Ver.3.7〜） ----------
+ * 最初は地図（背景・道路名・民宿や駅の名前）だけを見せ（.tut-bare）、心の声を読んだら観光地の名前とピンをふわっと出す */
+.map-box .mp-pin, .map-box .mp-label { transition: opacity .6s ease; }
+.map-box.tut-bare .mp-pin, .map-box.tut-bare .mp-label { opacity: 0; }
+/* 説明の間は、地図が下の心の声の枠にかからない大きさにする（縦の短い画面だけ小さくなる）。
+   100dvh から 上の帯46px・下のボタン約123px・心の声の枠144px・地図の上の余白など60px を引いた大きさまで */
+.map-box.tut-map .map-canvas { width: min(100%, calc(100dvh - 373px)); margin: 0 auto; }
+/* ---------- スキップのボタン（上の帯。Ver.3.7〜） ---------- */
+.icon-btn.skip-btn { width: auto; padding: 0 10px; font-size: .75rem; font-weight: bold; white-space: nowrap; }
+.topbar .scene-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

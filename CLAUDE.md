@@ -30,7 +30,8 @@
 ## 土砂災害編の構成（Ver.2.2 で決まった内容。Ver.2.3〜2.5 も同じ）
 - 舞台：花守町・民宿「花守荘」。②土砂災害エピソード（`meta.scenarioId: "landslide"`）。将来①洪水・③津波を同じ形のデータで追加できる構造を保つ。
 - シナリオ固有の内容（会話・施設・営業時間・道路・地図の配置 `mapLayout`・お願いメモの希望 `wishes`・質問 `talk`・判定 `judge`・振り返り）はすべて `game/data.js`。`game/script.js` は共通の進行役。
-- 最初の調査のチュートリアル（Ver.2.9〜）：ミッションのあと、パンフレット → 詳細 → 調査メモ → 自由探索を操作しながら進める。進行は `state.tutorial`（pamphlet → close → memo → memoOpen → done）、セリフは `data.js` の `explore.tutorial`。1回目の調査だけ。光らせる・押せなくする見た目は `tut-focus`／`tut-lock`。
+- 最初の調査のチュートリアル（Ver.2.9〜）：ミッションのあと、マップ（Ver.3.7〜）→ パンフレット → 詳細 → 調査メモ → 自由探索を操作しながら進める。進行は `state.tutorial`（map → mapOpen → pamphlet → close → memo → memoOpen → done）、セリフは `data.js` の `explore.tutorial`。1回目の調査だけ。光らせる・押せなくする見た目は `tut-focus`／`tut-lock`。
+- チュートリアルの心の声（Ver.3.7〜）：`script.js` の `tutVoice`。画面を描いて約1秒後に会話の枠を出し、1文字ずつ表示、タッチで消す。消すと次に押す場所が点滅（`tut-blink`）。一度消したものは `ui.voiceDone` に記録。
 - 流れ：相談 → 資料調査（自由順・必須なし）→ 朝・昼・夕から2か所 → 母の安全チェック（安全性のみ。不合格時のみ1回修正、再不合格で BAD）→ 2人の満足度チェック → GOOD／NORMAL → 共通の振り返り。
 - ハザードマップは最初は隠し、天気予報の関連記事 → 防災情報サイトから発見するとマップのタブに追加される。観光マップには警戒区域を出さない。
 - 移動時間・滞在時間は未実装（`spots.stay`・`roads.travel` が予約枠）。

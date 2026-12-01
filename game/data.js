@@ -19,7 +19,7 @@ window.GAME_DATA = {
     title: "雨の日の観光プランナー",
     subtitle: "エピソード：土砂災害",
     scenarioId: "landslide", // 将来：flood（洪水）／tsunami（津波）
-    version: "3.6",
+    version: "3.7",
     town: "花守町",
     inn: "花守荘",
     disclaimer:
@@ -350,6 +350,11 @@ window.GAME_DATA = {
     nav: { map: "マップ", memo: "調査メモ", plan: "プラン作成へ" },
     // 最初の調査のチュートリアル（パンフレット → 詳細 → 調査メモ → 自由探索）。主人公の心の声で案内する
     tutorial: {
+      // マップの説明（Ver.3.7〜。パンフレットの前）
+      map: "まずはマップを見てみよう",
+      mapBg: "この街の地図だ。",
+      mapPins: "観光地といえばこのあたりかな。",
+      mapGoal: "このなかから、お客さんに自信を持ってお勧めできる観光プランを作ろう",
       pamphlet: "お母さんも言ってたし、まずは机の上のパンフレットを見てみよう",
       list: "いろんな観光地がのってる。気になるところをタッチして詳しく見てみよう",
       detail: "プラン作りに役立つ情報は、メモに書いておこう",
@@ -490,7 +495,7 @@ window.GAME_DATA = {
     coverTitle: "花守町 観光ガイド",
     coverSub: "HANAMORI TOWN GUIDE",
     coverNote: "表紙イラスト（仮）",
-    found: "この町について書いてあるパンフレットだ。",
+    found: "この町について書いてあるパンフレットだ。", // Ver.3.7 から表紙の画面に出していない（残しておく）
     tapToOpen: "タップして開く",
     guide: "気になる観光地をタップすると、詳しい情報を確認できます",
     hoursTitle: "営業時間",
@@ -918,5 +923,14 @@ window.GAME_DATA = {
     yes: "戻る",
     no: "続ける",
     tapToNext: "タップで次へ",
+    // スキップ（Ver.3.7〜。最初の会話とチュートリアルで別々のボタン）
+    skipTalk: "会話をスキップ",
+    skipTalkTitle: "会話をスキップしますか？",
+    skipTalkBody: "最初の会話を飛ばして、ミッションの説明に進みます。",
+    skipTutorial: "チュートリアルをスキップ",
+    skipTutorialTitle: "チュートリアルをスキップしますか？",
+    skipTutorialBody: "マップ・パンフレット・調査メモの説明を飛ばして、自由に調べられるようにします。",
+    skipYes: "スキップする",
+    skipNo: "続ける",
   },
 };
