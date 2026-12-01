@@ -1068,3 +1068,114 @@ p { line-height: 1.7; margin: 0.4em 0; }
 .pos-panel .pos-size input { flex: 1; }
 .pos-panel .row { display: flex; gap: 6px; flex-wrap: wrap; }
 .pos-panel .btn { width: auto; flex: 0 0 auto; min-height: 0; padding: 6px 14px; font-size: .8rem; }
+
+/* ---------- 会話の途中のボタン（行の3つ目に { button: "…" }。Ver.3.1〜） ---------- */
+.textbox.has-btn { cursor: default; min-height: 96px; padding-bottom: 14px; }
+.talk-btn { display: block; width: 100%; margin-top: 10px; }
+
+/* ---------- 名前の入力（Ver.3.1〜） ---------- */
+.name-box .mission-title { display: block; }
+.name-input { width: 100%; font: inherit; font-size: 1.1rem; font-weight: normal; padding: 10px 12px; border: 2px solid #2b3a46; border-radius: 10px; margin: 6px 0 4px; background: #fff; }
+.name-input:focus { outline: 3px solid #f0b429; outline-offset: 1px; }
+.name-box .small { font-weight: normal; margin: 4px 0 0; }
+.fp-title { margin: 14px 0 6px; font-size: .95rem; }
+.fp-list { display: flex; flex-wrap: wrap; gap: 8px; }
+.fp-item { position: relative; }
+.fp-item input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
+.fp-item span { display: inline-block; min-width: 4.2em; text-align: center; padding: 8px 12px; border: 2px solid #2b3a46; border-radius: 999px; background: #fff; font-weight: bold; }
+.fp-item input:checked + span { background: #2b3a46; color: #fff; }
+.fp-item input:focus-visible + span { outline: 3px solid #f0b429; outline-offset: 2px; }
+
+/* ---------- 土砂災害編：ラベルを出さない調べられる場所（Ver.3.1〜） ---------- */
+/* data.js の lobby.hotspots で cls: "hot-hidden" を付けた場所。ボタンの大きさのまま透明にし、その場所をタッチすると開く */
+.hot.hot-hidden { background: transparent; border-color: transparent; color: transparent; }
+.hot.hot-hidden:not(.tut-focus) { box-shadow: none; }
+.hot.hot-hidden .hot-ring,
+.hot.hot-hidden .hot-check { display: none !important; }
+
+/* ---------- 土砂災害編：調査メモのボタンをノート風に（Ver.3.1〜） ---------- */
+/* 左にリング（白い穴）と針金。どちらも装飾で、押せる範囲はボタン本体のまま */
+.pill.memo-note {
+  position: relative; border-radius: 10px; background: #ecb84a; color: #fff;
+  font-size: 1.05rem; letter-spacing: .08em; padding-left: 30px; min-height: 46px;
+  text-shadow: 0 1px 0 rgba(120, 80, 0, .25);
+}
+.pill.memo-note:not(.tut-focus) { box-shadow: 0 3px 0 #c9942a; }
+.pill.memo-note.on:not(.tut-focus) { box-shadow: 0 3px 0 #c9942a, inset 0 0 0 2px #fff; }
+.pill.memo-note::before,
+.pill.memo-note::after { content: ""; position: absolute; top: 6px; bottom: 6px; pointer-events: none; }
+.pill.memo-note::before { /* リングの穴 */
+  left: 8px; width: 12px;
+  background: radial-gradient(circle at 6px 5.5px, #c9942a 0 2px, #fff 2.2px 3.8px, transparent 4.2px) 0 0 / 12px 11px repeat-y;
+}
+.pill.memo-note::after { /* 針金（ボタンの左端から少しはみ出す） */
+  left: -5px; width: 19px; border-radius: 2px;
+  background: repeating-linear-gradient(to bottom, transparent 0 4px, #c8c8c8 4px 7px, transparent 7px 11px);
+}
+
+/* ---------- 土砂災害編：マップのボタンを地図風に（Ver.3.1〜） ---------- */
+/* 三つ折りの紙の地図（折り目の濃淡）に、川・道とピン。どれも装飾で、押せる範囲はボタン本体のまま */
+.pill.map-note {
+  position: relative; overflow: hidden; border-radius: 8px; color: #2f4a22;
+  font-size: 1.05rem; letter-spacing: .08em; padding-left: 30px; min-height: 46px;
+  text-shadow: 0 0 3px #fff, 0 0 3px #fff;
+  background:
+    linear-gradient(90deg, rgba(0,0,0,.06) 0 33.3%, rgba(255,255,255,.18) 33.3% 66.6%, rgba(0,0,0,.06) 66.6%),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 50' preserveAspectRatio='none'%3E%3Cpath d='M0 38 C40 30 60 46 100 36 S160 20 200 28' fill='none' stroke='%2390c2e0' stroke-width='6'/%3E%3Cpath d='M30 0 L60 50 M140 0 C130 20 150 30 135 50' fill='none' stroke='%23f4ecd6' stroke-width='3'/%3E%3C/svg%3E") center / 100% 100% no-repeat,
+    #cde2b0;
+}
+.pill.map-note:not(.tut-focus) { box-shadow: 0 3px 0 #9bb57f; }
+.pill.map-note.on:not(.tut-focus) { box-shadow: 0 3px 0 #9bb57f, inset 0 0 0 2px #fff; }
+.pill.map-note::before { /* 赤いピン */
+  content: ""; position: absolute; left: 12px; top: 50%; width: 14px; height: 14px; margin-top: -10px;
+  border-radius: 50% 50% 50% 0; transform: rotate(-45deg); pointer-events: none;
+  background: radial-gradient(circle at 50% 50%, #fff 0 2.5px, #e0463a 3px);
+  box-shadow: -1px 1px 2px rgba(0,0,0,.25);
+}
+
+/* ---------- 土砂災害編：ロビーのスマホをスマホの形に（Ver.3.1〜） ---------- */
+.hot.phone-device {
+  display: block; width: 54px; height: 92px; padding: 9px 4px 11px; border-radius: 13px;
+  background: linear-gradient(145deg, #3a3d44, #16171a); border: 2px solid #8a8f99;
+  box-shadow: 0 6px 14px rgba(0,0,0,.45);
+}
+.hot.phone-device::before { /* 上のスピーカー */
+  content: ""; position: absolute; top: 3px; left: 50%; width: 14px; height: 3px; margin-left: -7px; border-radius: 2px; background: #555a63;
+}
+.hot.phone-device::after { /* 下のホームバー */
+  content: ""; position: absolute; bottom: 4px; left: 50%; width: 16px; height: 3px; margin-left: -8px; border-radius: 2px; background: #8a8f99;
+}
+.phone-device .hot-ring { border-radius: 15px; }
+.phone-device .pd-screen {
+  display: flex; flex-direction: column; align-items: center; justify-content: space-between;
+  width: 100%; height: 100%; border-radius: 6px; padding: 5px 3px 4px;
+  background: linear-gradient(170deg, #7ec8e3, #3d7fb8 70%, #2c5f93);
+}
+.phone-device .pd-apps { /* アプリのアイコン（2列×3段） */
+  width: 30px; height: 40px;
+  background:
+    linear-gradient(#ffd36b, #ffd36b) 0 0 / 12px 10px no-repeat,
+    linear-gradient(#fff, #fff) 18px 0 / 12px 10px no-repeat,
+    linear-gradient(#8fd18a, #8fd18a) 0 15px / 12px 10px no-repeat,
+    linear-gradient(#ff8a7a, #ff8a7a) 18px 15px / 12px 10px no-repeat,
+    linear-gradient(#c9b6ff, #c9b6ff) 0 30px / 12px 10px no-repeat,
+    linear-gradient(#ffffff, #ffffff) 18px 30px / 12px 10px no-repeat;
+  opacity: .9;
+}
+.phone-device .pd-text { font-size: .62rem; line-height: 1; color: #fff; letter-spacing: .02em; text-shadow: 0 1px 2px rgba(0,0,0,.4); }
+
+/* ---------- 土砂災害編：遊び方の説明（Ver.3.1〜） ---------- */
+.howto { text-align: center; }
+.howto .mission-tag { align-self: center; }
+.howto-icon { font-size: 2.6rem; line-height: 1; margin: 10px 0 2px; }
+.howto-text { font-weight: normal; line-height: 1.75; text-align: left; margin: 4px 0 8px; }
+.howto-dots { display: flex; justify-content: center; gap: 8px; margin-top: 4px; }
+.howto-dots span { width: 8px; height: 8px; border-radius: 50%; background: #c9cfd4; }
+.howto-dots span.on { background: #2b3a46; }
+.howto-btns { display: grid; grid-template-columns: 1fr 1.6fr; gap: 10px; }
+.howto .mission-title { font-size: 1.05rem; text-wrap: balance; }
+
+/* ---------- 土砂災害編：通知（「調査メモに追加しました」など）の位置（Ver.3.1〜） ----------
+ * ここを変えると土砂災害編だけ動く（洪水編・津波編は上の .toast { top: 118px; } のまま）。
+ * 上からの位置：top の数字を変える。下から出したいときは top: auto; bottom: 150px; のように書く。 */
+.toast.toast-landslide { top: auto; bottom: 150px }

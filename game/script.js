@@ -57,6 +57,8 @@
       finalPlan: null,
       finalSafety: null,
       openedAfterFail: [], // 安全チェック不合格のあとに確認した資料
+      playerName: "", // 名前の入力画面で決めた主人公の名前
+      firstPerson: "", // 名前の入力画面で選んだ一人称
       satisfaction: null, // {misaki, yui}
       result: null, // GOOD / NORMAL / BAD
       sceneLog: [],
@@ -101,8 +103,18 @@
   }
 
   /* ---------------- ユーティリティ ---------------- */
+  // 主人公の名前（名前の入力画面で決める。文章中の {なまえ} を置きかえる）
+  const NAME_KEY = "amePlanner.playerName";
+  const FP_KEY = "amePlanner.firstPerson"; // 一人称（文章中の {一人称} を置きかえる）
+  let playerName = "";
+  let firstPerson = D.player.firstPersons[0];
+  try {
+    playerName = localStorage.getItem(NAME_KEY) || "";
+    const fp = localStorage.getItem(FP_KEY);
+    if (fp && D.player.firstPersons.includes(fp)) firstPerson = fp;
+  } catch (err) {}
   function esc(s) {
-    return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+    return String(s).replace(/\{なまえ\}/g, playerName).replace(/\{一人称\}/g, firstPerson).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   }
   function avatar(who, extra) {
     const c = CHARS[who];
@@ -409,7 +421,9 @@
 
   // 通知（調査メモに追加したときなど）
   let toastTimer = 0;
-  function toast(text) {
+  // other：洪水編・津波編から呼ばれたとき true（土砂災害編だけ位置を変えられるようにする。Ver.3.1〜）
+  function toast(text, other) {
+    toastEl.classList.toggle("toast-landslide", !other);
     toastEl.textContent = text;
     toastEl.hidden = false;
     toastEl.classList.remove("show");
@@ -462,11 +476,13 @@
 
   /* ---------------- 会話 ---------------- */
   // lines: [[who, text], ...] / opts: {scene, bg, cast, extra, cls}
+  // 3つ目に { button: "話しかける" } を書いた行は、文章をタップしても進まず、そのボタンを押すと次へ進む（Ver.3.1〜）
   function dialogue(lines, done, opts) {
     opts = opts || {};
     let i = 0;
     const show = () => {
-      const [who, raw] = lines[i];
+      const [who, raw, lineOpt] = lines[i];
+      const btn = lineOpt && lineOpt.button;
       const ch = CHARS[who];
       const speaking = who === "think" ? "me" : who;
       const cast = (opts.cast || ["mom"]).map((w) => portrait(w, w === speaking)).join("");
@@ -478,7 +494,14 @@
         body: `
           ${opts.extra ? `<div class="talk-extra">${opts.extra}</div>` : ""}
           <div class="cast">${cast}</div>`,
-        footer: `
+        footer: btn
+          ? `
+          <div class="textbox has-btn ${cls}">
+            ${ch.name ? `<span class="speaker" style="--c:${ch.color}">${esc(ch.name)}</span>` : ""}
+            <span class="line">${esc(raw)}</span>
+          </div>
+          <button class="btn primary talk-btn" data-act="next" data-autofocus>${esc(btn)}</button>`
+          : `
           <button class="textbox ${cls}" data-act="next" data-autofocus>
             ${ch.name ? `<span class="speaker" style="--c:${ch.color}">${esc(ch.name)}</span>` : ""}
             <span class="line">${esc(raw)}</span>
@@ -573,7 +596,54 @@
     closeViewer();
     trapHistory();
     updateHotspots();
-    scene1();
+    nameScreen();
+  }
+
+  // 名前の入力（最初の会話の前）
+  function nameScreen() {
+    const P = D.player;
+    render({
+      scene: D.scenes.s1,
+      bg: "lobby-dim",
+      body: `
+        <form class="mission big name-box" data-name-form>
+          <span class="mission-tag">${esc(P.tag)}</span>
+          <label class="mission-title" for="playerName">${esc(P.title)}</label>
+          <input id="playerName" class="name-input" type="text" maxlength="${P.maxLength}" placeholder="${esc(P.placeholder)}" value="${esc(playerName)}" autocomplete="off" data-autofocus>
+          <p class="small">${esc(P.note)}</p>
+          <p class="fp-title" id="fpTitle">${esc(P.firstPersonTitle)}</p>
+          <div class="fp-list" role="radiogroup" aria-labelledby="fpTitle">
+            ${P.firstPersons
+              .map((fp) => `<label class="fp-item"><input type="radio" name="firstPerson" value="${esc(fp)}"${fp === firstPerson ? " checked" : ""}><span>${esc(fp)}</span></label>`)
+              .join("")}
+          </div>
+        </form>`,
+      footer: `<button class="btn primary" data-act="go">${esc(P.button)}</button>`,
+    });
+    const input = screenEl.querySelector("#playerName");
+    const btn = screenEl.querySelector('[data-act="go"]');
+    const sync = () => (btn.disabled = !input.value.trim());
+    input.addEventListener("input", sync);
+    sync();
+    const go = () => {
+      const v = input.value.trim().slice(0, P.maxLength);
+      if (!v) return;
+      const fp = screenEl.querySelector('input[name="firstPerson"]:checked');
+      playerName = v;
+      firstPerson = fp ? fp.value : P.firstPersons[0];
+      gameState.playerName = v;
+      gameState.firstPerson = firstPerson;
+      try {
+        localStorage.setItem(NAME_KEY, v);
+        localStorage.setItem(FP_KEY, firstPerson);
+      } catch (err) {}
+      scene1();
+    };
+    screenEl.querySelector("[data-name-form]").addEventListener("submit", (e) => {
+      e.preventDefault();
+      go();
+    });
+    actions.go = go;
   }
 
   function askTitle() {
@@ -608,7 +678,32 @@
         </div>`,
       footer: `<button class="btn primary" data-act="go" data-autofocus>${esc(M.button)}</button>`,
     });
-    actions.go = lobby;
+    actions.go = () => howtoScreen(0);
+  }
+
+  // 遊び方の説明（ミッションのあと、ロビーの前に数ページ。Ver.3.1〜）
+  function howtoScreen(i) {
+    const H = D.howto;
+    const st = H.steps[i];
+    const last = i === H.steps.length - 1;
+    render({
+      scene: D.scenes.s1,
+      bg: "lobby-dim",
+      body: `
+        <div class="mission big howto">
+          <span class="mission-tag">${esc(H.tag)} ${i + 1} / ${H.steps.length}</span>
+          <div class="howto-icon" aria-hidden="true">${esc(st.icon)}</div>
+          <p class="mission-title">${esc(st.title)}</p>
+          <p class="howto-text">${esc(st.text)}</p>
+          <div class="howto-dots" aria-hidden="true">${H.steps.map((_, k) => `<span class="${k === i ? "on" : ""}"></span>`).join("")}</div>
+        </div>`,
+      footer: `<div class="howto-btns">
+          <button class="btn" data-act="howBack">${esc(H.back)}</button>
+          <button class="btn primary" data-act="howNext" data-autofocus>${esc(last ? H.start : H.next)}</button>
+        </div>`,
+    });
+    actions.howBack = () => (i === 0 ? missionScreen() : howtoScreen(i - 1));
+    actions.howNext = () => (last ? lobby() : howtoScreen(i + 1));
   }
 
   /* ---------------- ② 資料調査（ロビー探索） ---------------- */
@@ -636,8 +731,8 @@
   function navFooter(active) {
     const N = D.explore.nav;
     return `<div class="nav-row">
-        <button class="pill dark ${active === "map" ? "on" : ""}" data-act="navMap" aria-pressed="${active === "map"}">${esc(N.map)}</button>
-        <button class="pill dark ${active === "memo" ? "on" : ""}" data-act="navMemo" aria-pressed="${active === "memo"}">${esc(N.memo)}</button>
+        <button class="pill map-note ${active === "map" ? "on" : ""}" data-act="navMap" aria-pressed="${active === "map"}">${esc(N.map)}</button>
+        <button class="pill memo-note ${active === "memo" ? "on" : ""}" data-act="navMemo" aria-pressed="${active === "memo"}">${esc(N.memo)}</button>
       </div>
       <button class="pill orange" data-act="navPlan">${esc(N.plan)}</button>`;
   }
@@ -654,7 +749,7 @@
     ui.viewKey = key;
     if (!opts.overlay) ui.current = opts.self;
     render({
-      task: taskText(),
+      // 上の「やること」の帯は出さない（Ver.3.1〜。DEV・タイトルへ戻るボタンだけの帯にする）
       bg: opts.bg || "lobby-dim",
       cls: "explore " + (opts.cls || ""),
       body: opts.raw ? body : `<div class="ex-scroll" data-scroll="ex">${body}</div>${opts.bubble || ""}`,
@@ -720,7 +815,7 @@
     exploreRender(
       "lobby",
       `${lead ? `<div class="lobby-lead">${thinkBubble(lead)}${hint}</div>` : ""}
-       <button class="hot phone-hot ${step === "done" ? "" : "tut-lock"}" data-act="phone" ${step === "done" ? "" : "disabled"}><span class="hot-ring" aria-hidden="true"></span><span class="hot-label">📱 ${esc(D.lobby.phone.label)}</span></button>`,
+       <button class="hot phone-hot phone-device ${step === "done" ? "" : "tut-lock"}" data-act="phone" aria-label="${esc(D.lobby.phone.label)}" ${step === "done" ? "" : "disabled"}><span class="hot-ring" aria-hidden="true"></span><span class="pd-screen" aria-hidden="true"><span class="pd-apps"></span><span class="pd-text">${esc(D.lobby.phone.short || D.lobby.phone.label)}</span></span></button>`,
       { bg: "lobby-explore", cls: "lobby-view", self: lobby, raw: true }
     );
     actions.hot = openHotspot;
@@ -753,9 +848,10 @@
 
   function pamphletCover() {
     const P = D.pamphlet;
+    const tut = tutStep() === "pamphlet"; // チュートリアル中は閉じられない（Ver.3.1〜）
     exploreRender(
       "pam-cover",
-      `${closeBtn()}
+      `${tut ? "" : closeBtn()}
        <div class="book-cover" data-act="openBook" role="button" tabindex="0">
          <div class="cover-art" aria-hidden="true">${photo("garden", 2, "cover-photo")}<span class="photo-tag">${esc(P.coverNote)}</span></div>
          <p class="cover-sub">${esc(P.coverSub)}</p>
@@ -770,7 +866,7 @@
     };
     actions.openBook = open;
     actions.found = open;
-    actions.back = backToLobby;
+    actions.back = tut ? null : backToLobby;
   }
 
   function pamphletList() {
@@ -788,9 +884,11 @@
         </button>`;
     };
     const half = Math.ceil(ids.length / 2);
+    // チュートリアル中は「閉じる」を出さず、観光地を1つ開くまで戻れない（Ver.3.1〜）
+    const tutList = tutStep() === "pamphlet";
     exploreRender(
       "pam-list",
-      `${closeBtn()}
+      `${tutList ? "" : closeBtn()}
        ${tutStep() === "pamphlet" ? `<div class="tut-inline">${thinkBubble(D.explore.tutorial.list)}</div>` : `<p class="guide-tip">${esc(P.guide)}</p>`}
        <div class="book" data-scroll="book">
          <div class="page left">${ids.slice(0, half).map(item).join("")}<span class="page-no">2</span></div>
@@ -799,7 +897,7 @@
       { self: pamphletList, cls: "doc-view" }
     );
     actions.detail = pamphletDetail;
-    actions.back = backToLobby;
+    actions.back = tutList ? null : backToLobby;
   }
 
   function pamphletDetail(id) {
@@ -834,13 +932,13 @@
          </div>
        </div>
        <div class="doc-actions">
-         <button class="pill light" data-act="list">${esc(P.backToList)}</button>
+         <button class="pill light ${tut ? "tut-lock" : ""}" data-act="list" ${tut ? "disabled" : ""}>${esc(P.backToList)}</button>
          <button class="pill light ${tut ? "tut-focus" : ""}" data-act="back">${esc(P.close)}</button>
        </div>`,
       { self: () => pamphletDetail(id), cls: "doc-view", bubble: tut ? tutBubble("detail") : "" }
     );
     if (tut) screenEl.querySelector(".x-btn").classList.add("tut-focus");
-    actions.list = pamphletList;
+    actions.list = tut ? null : pamphletList; // チュートリアル中は一覧に戻らず、閉じて調査メモへ進む（Ver.3.1〜）
     actions.back = backToLobby;
   }
 
@@ -974,7 +1072,6 @@
         </div>`;
     }
     render({
-      task: taskText(),
       bg: "lobby",
       cls: "talk-screen",
       body: `<div class="cast">${["misaki", "yui"].map((g) => portrait(g, !w || w === g)).join("")}</div>`,
@@ -1426,7 +1523,7 @@
         const usedIn = SLOT_KEYS.find((k) => k !== active && plan[k] === sel);
         const inActive = plan[active] === sel;
         const closed = !s.hours.includes(active);
-        const full = !plan[active] && count >= J.basic.count;
+        const full = !plan[active] && count >= (J.basic.max || J.basic.count);
         let btn;
         if (inActive) btn = `<button class="pill orange small" data-act="unassign">${esc(B.remove)}</button>`;
         else if (usedIn) btn = `<span class="pop-msg">${esc(SLOTS[usedIn].label)}${esc(B.usedIn)}</span><button class="pill light small" data-act="unassignOther" data-arg="${usedIn}">${esc(B.remove)}</button>`;
@@ -1444,7 +1541,7 @@
       center = `<div class="plan-map">${mapTabs()}<div class="map-box">${mapSvg(ui.mapMode, { pins: true, plan })}</div>${pop}</div>`;
     }
     render({
-      task: B.task,
+      // 上の「やること」の帯は出さない（Ver.3.1〜）
       bg: "paper",
       cls: "plan-view",
       keepScroll: same,
@@ -1452,11 +1549,11 @@
         <div class="plan-row">
           <div class="plan-row-head"><span>${esc(B.planLabel)}</span><button class="link-mini" data-act="toLobby">${esc(B.toLobby)}</button></div>
           <div class="slots3">${SLOT_KEYS.map(slotBtn).join("")}</div>
-          <p class="plan-hint">${esc(count === J.basic.count ? B.ready : retry ? B.retryLead : B.howTo)}</p>
+          <p class="plan-hint">${esc(count >= J.basic.count ? B.ready : retry ? B.retryLead : B.howTo)}</p>
         </div>
         <div class="plan-center" data-scroll="center">${center}</div>`,
       footer: `
-        <button class="pill dark wide" data-act="toggleMemo" aria-pressed="${ui.planMemo}">${esc(ui.planMemo ? B.closeMemo : B.openMemo)}</button>
+        <button class="pill memo-note wide ${ui.planMemo ? "on" : ""}" data-act="toggleMemo" aria-pressed="${ui.planMemo}">${esc(ui.planMemo ? B.closeMemo : B.openMemo)}</button>
         <button class="pill orange" data-act="decide">${esc(retry ? B.decideFinal : B.decide)}</button>`,
     });
     actions.slot = (s) => {
@@ -1504,7 +1601,7 @@
     };
     actions.back = actions.toLobby;
     actions.decide = () => {
-      if (planCount(plan) !== J.basic.count) return toast(B.needTwo);
+      if (planCount(plan) < J.basic.count) return toast(B.needTwo); // 2か所か3か所（Ver.3.1〜）
       if (!checkBasic()) return;
       ui.viewKey = null;
       ui.mapPin = null;
@@ -1626,7 +1723,7 @@
     gameState.satisfaction = sat;
     const allOk = Object.values(sat).every((x) => x.ok);
     gameState.result = allOk ? "GOOD" : "NORMAL";
-    const opts = { scene: D.scenes.s6, bg: "lobby-morning", cast: ["misaki", "yui", "mom"] };
+    const opts = { scene: D.scenes.s6, bg: "lobby-night", cast: ["misaki", "yui", "mom"] }; // 提案は当日の夜（Ver.3.1〜）
     const planCard = `<div class="recommend"><p class="rec-title">${esc(Pr.planTitle)}</p>${planSummary(plan)}</div>`;
     let lines;
     if (allOk) {
@@ -1649,7 +1746,7 @@
   function endCard(kind, E, extra) {
     render({
       scene: D.scenes[kind],
-      bg: kind === "bad" ? "lobby-night" : "lobby-morning",
+      bg: "lobby-night", // 提案と同じ夜（Ver.3.1〜。以前は GOOD・NORMAL は朝）
       body: `
         <div class="end-card ${kind}">
           <div class="end-badge">${esc(E.badge)}</div>
@@ -1922,7 +2019,7 @@
     dialogue,
     dialogueSegments,
     transition,
-    toast,
+    toast: (text) => toast(text, true),
     confirmModal,
     thinkBubble,
     foundBubble,
