@@ -44,7 +44,7 @@
       factLog: [], // {id, source, round, at}
       firstSeen: {}, // 初回発見の演出を見たか（pamphlet / notice / reservation / phone）
       skipped: [], // スキップしたもの {what: "talk" | "tutorial", at}（Ver.3.7〜）
-      tutorial: "map", // 最初の調査のチュートリアル：map → mapOpen → pamphlet → close → memo → memoOpen → done（map・mapOpen は Ver.3.7〜）
+      tutorial: "map", // 最初の調査のチュートリアル：map → mapOpen → plan → planSlot → planPin → planAdd → planEnd → pamphlet → close → memo → memoOpen → done（map・mapOpen は Ver.3.7〜、plan〜 は Ver.3.8〜。Ver.3.8 でマップ → プラン → パンフレットの順にした）
       searchedReviews: [], // {spot, round, at}
       viewedPhotos: 0,
       viewedWeatherArticle: false,
@@ -443,7 +443,7 @@
 
   // 画面の下に心の声の枠が出ているときは、お知らせをその上に出す（重ならないように。Ver.3.7〜）
   function placeToast() {
-    const vb = toastEl.classList.contains("toast-landslide") && screenEl.querySelector(".voice-wrap:not(.voice-top) .voice-box");
+    const vb = toastEl.classList.contains("toast-landslide") && screenEl.querySelector(".voice-wrap .voice-box");
     const host = toastEl.parentElement;
     toastEl.style.bottom = vb && host ? `${host.getBoundingClientRect().bottom - vb.getBoundingClientRect().top + 10}px` : "";
   }
@@ -976,7 +976,6 @@
       if (ui.viewKey !== viewKey || !content) return;
       content.insertAdjacentHTML("beforeend", voiceBox(lines[0]));
       const box = content.querySelector(".voice-box");
-      if (viewKey === "lobby") placeLobbyVoice();
       placeToast();
       let li = 0;
       let typing = typeVoice(box, lines[0]);
@@ -1008,16 +1007,16 @@
     if (step === "done") return;
     const memoStep = step === "memo" || step === "memoOpen";
     // マップの説明（Ver.3.7〜）：ロビーではマップのボタンだけ押せる。マップを開いている間はどのボタンも押せない
-    const navUse = step === "map" ? "navMap" : memoStep ? "navMemo" : "";
+    const navUse = step === "map" ? "navMap" : memoStep ? "navMemo" : step === "plan" ? "navPlan" : "";
     screenEl.querySelectorAll(".footer [data-act]").forEach((b) => {
       const use = b.dataset.act === navUse;
-      b.classList.toggle("tut-focus", use && (step === "memo" || step === "map"));
+      b.classList.toggle("tut-focus", use && (step === "memo" || step === "map" || step === "plan"));
       b.classList.toggle("tut-lock", !use);
       if (!use) b.disabled = true;
     });
     const guard = (fn) => () => (tutStep() === "done" ? fn() : null);
     if (step !== "map") actions.navMap = guard(actions.navMap);
-    actions.navPlan = guard(actions.navPlan);
+    if (step !== "plan") actions.navPlan = guard(actions.navPlan);
     if (!memoStep) actions.navMemo = guard(actions.navMemo);
   }
   // ロビーの調べられる場所：チュートリアル中はパンフレットだけ
@@ -1040,10 +1039,16 @@
     if (tutStep() === "close") gameState.tutorial = "memo";
     if (tutStep() === "mapOpen") gameState.tutorial = "map"; // マップの説明の途中で閉じたときは、マップを開くところからやり直す
     if (tutStep() === "memoOpen") {
+      // 調査メモの説明が終わったら、チュートリアルはおしまい
       gameState.tutorial = "done";
       ui.introHint = true;
       ui.introVoiceDone = false;
       delete ui.voiceDone.intro;
+    }
+    if (/^plan./.test(tutStep())) {
+      // プランの組み方の説明の途中でロビーに戻ったときは、練習で入れた観光地を外して、プラン作成を開くところからやり直す
+      clearPracticePlan();
+      gameState.tutorial = "plan";
     }
     const step = tutStep();
     updateHotspots();
@@ -1052,7 +1057,7 @@
     // チュートリアル中のセリフと「ほかにも、…」は、会話と同じ枠で画面の下に出す（Ver.3.7〜）。
     // 「ほかにも、…」はタッチすると枠が消え、同じ文章を上に1行で出す
     const round2 = gameState.round === 2;
-    const voiceKey = round2 ? "" : step === "map" ? "map" : step === "pamphlet" ? "pamphlet" : step === "memo" ? "memo" : ui.introHint && !ui.introVoiceDone ? "intro" : "";
+    const voiceKey = round2 ? "" : step === "map" ? "map" : step === "pamphlet" ? "pamphlet" : step === "memo" ? "memo" : step === "plan" ? "plan" : ui.introHint && !ui.introVoiceDone ? "intro" : "";
     const lead = round2 ? D.explore.retryLead : step === "done" && ui.introHint && ui.introVoiceDone ? D.explore.lead : "";
     exploreRender(
       "lobby",
@@ -1075,26 +1080,21 @@
     actions.back = null;
   }
 
-  // ロビーの心の声の枠が、チュートリアルで光らせている場所（机の上のパンフレットなど）を隠してしまう小さい画面では、
-  // 枠を画面の上に出す（Ver.3.7〜。320×568 など）
-  function placeLobbyVoice() {
-    const vw = screenEl.querySelector(".lobby-view .voice-wrap");
-    if (!vw) return;
-    vw.classList.remove("voice-top");
-    const box = vw.querySelector(".voice-box").getBoundingClientRect();
-    const hidden = [...bgEl.querySelectorAll(".hot.tut-focus")].some((h) => {
-      const r = h.getBoundingClientRect();
-      return r.height > 0 && r.bottom > box.top - 8 && r.top < box.bottom;
-    });
-    vw.classList.toggle("voice-top", hidden);
+  // （Ver.3.7 にあった「小さい画面で心の声の枠を上に出す」は、ほかの場面と同じく下に出すため Ver.3.8 でやめた。枠はタッチで消える）
+
+  function lockCloseBtn() {
+    const x = screenEl.querySelector(".x-btn");
+    if (!x) return;
+    x.classList.add("tut-lock");
+    x.disabled = true;
   }
-  window.addEventListener("resize", placeLobbyVoice);
 
   // チュートリアルを飛ばして、自由に調べられる状態のロビーへ（Ver.3.7〜）
   function skipTutorial() {
     clearTimeout(ui.voiceTimer);
     clearTimeout(ui.autoTimer);
     gameState.skipped.push({ what: "tutorial", step: gameState.tutorial, at: now() });
+    if (/^plan./.test(gameState.tutorial)) clearPracticePlan();
     gameState.tutorial = "done";
     ui.introHint = true;
     ui.introVoiceDone = true; // 「ほかにも、…」は会話の枠を出さず、上に1行で出す
@@ -1254,7 +1254,8 @@
     // チュートリアル：心の声を消したら、少し遅れて自動でロビーに戻る（Ver.3.7〜）
     if (tut)
       tutVoice("detail", D.explore.tutorial.detail, () => tutAutoBack("pam-" + id, TUT_AUTO_BACK, backToLobby));
-    if (tut) screenEl.querySelector(".x-btn").classList.add("tut-focus");
+    // チュートリアル中は自動で閉じるので、閉じるボタンは「一覧に戻る」と同じく暗くして押せなくする（Ver.3.8〜）
+    if (tut) lockCloseBtn();
     actions.list = tut ? null : pamphletList; // チュートリアル中は一覧に戻らず、閉じて調査メモへ進む（Ver.3.1〜）
     actions.back = backToLobby;
   }
@@ -1673,7 +1674,8 @@
   function memoView() {
     const tut = tutStep() === "memoOpen";
     exploreRender("memo", `${closeBtn()}${memoPanel()}`, { overlay: true, active: "memo", cls: "memo-view" });
-    // 心の声を消したら、続けて自動でロビーに戻る（Ver.3.7〜）
+    // 心の声を消したら、続けて自動でロビーに戻る（Ver.3.7〜）。閉じるボタンは暗くして押せなくする（Ver.3.8〜）
+    if (tut) lockCloseBtn();
     if (tut)
       tutVoice("memoOpen", D.explore.tutorial.memoOpen, () => tutAutoBack("memo", TUT_AUTO_BACK_MEMO, () => ui.current()));
     bindMemo(memoView);
@@ -1828,7 +1830,7 @@
       [
         "mapPins", // 「観光地といえば…」と「このなかから…」は、同じ枠で続けて出す
         () => {
-          gameState.tutorial = "pamphlet";
+          gameState.tutorial = "plan"; // マップのあとは、プランの組み方の説明へ（Ver.3.8〜）
           tutAutoBack("map", TUT_AUTO_BACK, () => {
             ui.viewKey = null;
             lobby();
@@ -1849,9 +1851,23 @@
   }
 
   /* ---------------- ③ 旅行プラン作成（Figma：やること＋朝・昼・夕＋中央にマップ／調査メモ） ---------------- */
+  // プランの組み方の説明で練習として入れた観光地を外す（Ver.3.8〜）
+  function clearPracticePlan() {
+    ui.plan = emptyPlan();
+    ui.activeSlot = SLOT_KEYS[0];
+    ui.mapPin = null;
+    ui.planMemo = false;
+  }
+
   function board() {
     const retry = gameState.round === 2;
-    if (ui.viewKey !== "board") logScene(retry ? "s5_board" : "s3");
+    // プランの組み方の説明（Ver.3.8〜）：plan → planSlot（時間帯）→ planPin（観光地）→ planAdd（プランに入れる）→ planEnd
+    if (tutStep() === "plan") gameState.tutorial = "planSlot";
+    const tutPlan = /^plan./.test(tutStep()) ? tutStep() : "";
+    clearTimeout(ui.voiceTimer);
+    clearTimeout(ui.autoTimer);
+    document.body.classList.remove("voice-wait", "tut-blink");
+    if (ui.viewKey !== "board" && !tutPlan) logScene(retry ? "s5_board" : "s3");
     const same = ui.viewKey === "board";
     ui.viewKey = "board";
     const B = D.board;
@@ -1914,10 +1930,13 @@
     actions.slot = (s) => {
       if (ui.activeSlot === s && plan[s]) plan[s] = null; // 同じ枠をもう一度タップで空にする
       ui.activeSlot = s;
+      if (tutPlan === "planSlot") gameState.tutorial = "planPin";
       board();
     };
     actions.pin = (id) => {
       ui.mapPin = ui.mapPin === id ? null : id;
+      // 説明：その時間帯に入れられる観光地を選んだら次へ（営業時間外なら、ほかの観光地を選び直す）
+      if (/^plan(Pin|Add)$/.test(tutPlan)) gameState.tutorial = ui.mapPin && SPOTS[ui.mapPin].hours.includes(active) ? "planAdd" : "planPin";
       board();
     };
     actions.pinClose = () => {
@@ -1925,6 +1944,7 @@
       board();
     };
     actions.assign = () => {
+      if (tutPlan === "planAdd") gameState.tutorial = "planEnd";
       plan[active] = ui.mapPin;
       ui.mapPin = null;
       // 次の空き枠へ（2か所そろうまで）
@@ -1962,6 +1982,40 @@
       ui.mapPin = null;
       (retry ? confirmFinal : presentation)();
     };
+    if (tutPlan) planTutorial(tutPlan);
+  }
+
+  // プランの組み方の説明（Ver.3.8〜）：使う場所だけ押せるようにして光らせ、心の声を出す
+  function planTutorial(step) {
+    const T = D.explore.tutorial;
+    const scr = screenEl.querySelector(".screen");
+    // 使う場所（光らせる）と、押せるけれど光らせない場所
+    const focus = step === "planSlot" ? '[data-act="slot"][data-arg="noon"]' : step === "planPin" ? ".mp-pin, .mp-label" : step === "planAdd" ? '[data-act="assign"]' : "";
+    const allow = step === "planAdd" ? '.mp-pin, .mp-label, [data-act="pinClose"]' : step === "planPin" ? '[data-act="pinClose"]' : "";
+    scr.querySelectorAll(".plan-row [data-act], .plan-center [data-act], .footer [data-act]").forEach((b) => {
+      const isFocus = focus && b.matches(focus);
+      const ok = isFocus || (allow && b.matches(allow));
+      b.classList.toggle("tut-focus", !!isFocus);
+      b.classList.toggle("tut-lock", !ok);
+      if (!ok) b.disabled = true;
+    });
+    actions.back = null;
+    addTopButton(`<button class="icon-btn skip-btn" data-act="skipTutorial">${esc(D.ui.skipTutorial)} ≫</button>`);
+    actions.skipTutorial = () =>
+      confirmModal({ title: D.ui.skipTutorialTitle, body: `<p>${esc(D.ui.skipTutorialBody)}</p>`, yes: D.ui.skipYes, no: D.ui.skipNo, onYes: skipTutorial });
+    if (step === "planSlot") tutVoice("planSlot", [T.planIntro, T.planSlot]);
+    else if (step === "planPin") tutVoice("planPin", T.planPin);
+    else if (step === "planAdd") tutVoice("planAdd", T.planAdd.replace("{slot}", SLOTS[ui.activeSlot].label));
+    else if (step === "planEnd")
+      tutVoice("planEnd", [T.planDecide, T.planLater], () =>
+        tutAutoBack("board", TUT_AUTO_BACK, () => {
+          // 練習で入れた観光地は外して、ロビーへ戻り、パンフレットの説明へ（Ver.3.8〜）
+          clearPracticePlan();
+          gameState.tutorial = "pamphlet";
+          ui.viewKey = null;
+          lobby();
+        })
+      );
   }
 
   // 基本条件の確認（問題があれば提出せずにその場で直せる）

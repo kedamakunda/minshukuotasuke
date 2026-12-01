@@ -1022,6 +1022,7 @@ p { line-height: 1.7; margin: 0.4em 0; }
 /* ---------- 土砂災害編：最初の調査のチュートリアル（Ver.2.9〜） ---------- */
 /* 使う場所だけを光らせ、ほかは少し暗くして押せなくする */
 .pill.tut-lock,
+.x-btn.tut-lock,
 .bg-lobby-explore .hot.tut-lock,
 .phone-hot.tut-lock { opacity: .38 !important; pointer-events: none !important; filter: grayscale(.6); }
 .hot.tut-lock { pointer-events: none !important; } /* ロビー以外の画面では、ほかの場所と同じく非表示のまま */
@@ -1196,10 +1197,13 @@ p { line-height: 1.7; margin: 0.4em 0; }
    小さい画面で文字が入りきらないときは、枠の中だけスクロールする */
 .howto-screen .mission.big.howto {
   position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); margin: 0;
-  width: min(calc(100% - 28px), 440px); height: min(470px, calc(100% - 180px));
+  width: min(calc(100% - 28px), 440px); height: min(410px, calc(100% - 180px)); /* 高さは一番長いページに合わせる（Ver.3.8 で2ページにしたので 470→410px） */
   overflow-y: auto; overscroll-behavior: contain;
 }
 .howto-screen .howto-dots { margin-top: auto; padding-top: 4px; }
+/* 文字が多いときに横（2列目）へはみ出さず、枠の中でスクロールするようにする（Ver.3.8〜） */
+.howto-screen .mission.big.howto { flex-wrap: nowrap; }
+.howto-screen .mission.big.howto > * { flex-shrink: 0; }
 
 /* ---------- 土砂災害編：通知（「調査メモに追加しました」など）の位置（Ver.3.1〜） ----------
  * ここを変えると土砂災害編だけ動く（洪水編・津波編は上の .toast { top: 118px; } のまま）。
@@ -1341,11 +1345,6 @@ p { line-height: 1.7; margin: 0.4em 0; }
 /* 調査メモのチュートリアル中（下に心の声の枠が出ているとき）は、メモ帳を枠の上までの高さにし、中だけスクロールする（Ver.3.7〜） */
 .voice-wait .memo-view .notebook { max-height: calc(100% - 96px); } /* 枠が出る前（待っている間）から縮めておき、出たときにずれないようにする */
 .voice-wait .memo-view .nb-paper { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
-/* 小さい画面で、光らせている場所が心の声の枠に隠れるときは、枠を上に出す（影も上から。Ver.3.7〜） */
-.tut-bubble.voice-wrap.voice-top {
-  top: 0; bottom: auto; padding: 22px 10px 60px;
-  background: linear-gradient(to bottom, rgba(0, 0, 0, .38), rgba(0, 0, 0, .22) 55%, rgba(0, 0, 0, 0));
-}
 
 /* ---------- 心の声の出し方（Ver.3.7〜） ----------
  * 枠が出ている（出る前の待ち時間も）間は、次に押す場所の光を止める。枠を消したら点滅させる */
@@ -1389,3 +1388,8 @@ p { line-height: 1.7; margin: 0.4em 0; }
 /* ---------- スキップのボタン（上の帯。Ver.3.7〜） ---------- */
 .icon-btn.skip-btn { width: auto; padding: 0 10px; font-size: .75rem; font-weight: bold; white-space: nowrap; }
 .topbar .scene-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ---------- プランの組み方の説明（Ver.3.8〜） ---------- */
+.plan-view .content { position: relative; } /* 心の声の枠を、下のボタンの上に出す */
+.plan-view .tut-lock { opacity: .38; pointer-events: none !important; filter: grayscale(.6); }
+.plan-view .mp-pin.tut-lock, .plan-view .mp-label.tut-lock { opacity: 1; filter: none; } /* 地図のピンは暗くせず、押せないだけにする */
