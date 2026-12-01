@@ -496,11 +496,11 @@
           <div class="cast">${cast}</div>`,
         footer: btn
           ? `
+          <button class="btn primary talk-btn" data-act="next" data-autofocus>${esc(btn)}</button>
           <div class="textbox has-btn ${cls}">
             ${ch.name ? `<span class="speaker" style="--c:${ch.color}">${esc(ch.name)}</span>` : ""}
             <span class="line">${esc(raw)}</span>
-          </div>
-          <button class="btn primary talk-btn" data-act="next" data-autofocus>${esc(btn)}</button>`
+          </div>`
           : `
           <button class="textbox ${cls}" data-act="next" data-autofocus>
             ${ch.name ? `<span class="speaker" style="--c:${ch.color}">${esc(ch.name)}</span>` : ""}
@@ -1073,7 +1073,7 @@
     }
     render({
       bg: "lobby",
-      cls: "talk-screen",
+      cls: "talk-screen talk-pick", // talk-pick：立ち絵をふつうの会話と同じ位置にし、選択肢の枠を下に重ねる（Ver.3.5〜）
       body: `<div class="cast">${["misaki", "yui"].map((g) => portrait(g, !w || w === g)).join("")}</div>`,
       footer: `<div class="talk-window">${win}</div>`,
     });

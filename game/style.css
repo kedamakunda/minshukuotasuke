@@ -734,11 +734,15 @@ p { line-height: 1.7; margin: 0.4em 0; }
 .talk-screen .content { display: flex; flex-direction: column; justify-content: flex-end; padding: 8px 10px 0; overflow: hidden; }
 .talk-extra { flex: 0 1 auto; min-height: 0; overflow-y: auto; margin-bottom: auto; }
 .cast { display: flex; justify-content: center; align-items: flex-end; gap: 6px; flex: none; }
-.portrait { height: min(44vh, 340px); width: auto; transition: filter .25s ease, transform .25s ease; filter: brightness(.72) saturate(.85); transform: scale(.96); transform-origin: bottom center; }
-.portrait.speaking { opacity: 1; filter: none; transform: none; }
-/* 画像の立ち絵（左右の透明な余白を切り、3人並んでも収まる幅にする） */
-.cast img.portrait { width: min(32%, 130px); object-fit: cover; object-position: center bottom; }
-.portrait.ph { position: relative; width: min(30%, 118px); display: flex; flex-direction: column; align-items: center; justify-content: flex-end; }
+.portrait { height: min(60vh, 500px); width: auto; transition: filter .25s ease, transform .25s ease; filter: brightness(.72) saturate(.85); transform: scale(.96); transform-origin: bottom center; }
+.portrait.speaking { opacity: 1; filter: none; transform: none; position: relative; z-index: 1; } /* 重なるときは話している人を手前に */
+/* 画像の立ち絵（左右の透明な余白を切る）。Ver.3.5〜 全体に大きくし、3人並ぶときは少し重ねて横に収める */
+.cast img.portrait { width: min(46%, 200px); object-fit: cover; object-position: center bottom; }
+.cast:has(> :nth-child(3)) { gap: 0; }
+.cast:has(> :nth-child(3)) > .portrait { margin: 0 -3.5%; }
+.cast:has(> :nth-child(3)) img.portrait { width: min(38%, 170px); }
+.portrait.ph { position: relative; width: min(40%, 170px); display: flex; flex-direction: column; align-items: center; justify-content: flex-end; }
+.cast:has(> :nth-child(3)) .portrait.ph { width: min(34%, 150px); }
 .ph-head { width: 46%; aspect-ratio: 1; border-radius: 50%; background: var(--c); border: 3px solid rgba(255,255,255,.85); }
 .ph-body { width: 84%; flex: 1; max-height: 70%; margin-top: 4px; background: var(--c); border-radius: 40% 40% 6px 6px; border: 3px solid rgba(255,255,255,.85); border-bottom: 0; }
 .ph-name { position: absolute; bottom: 36%; background: #fff; color: #222; font-weight: bold; font-size: .78rem; padding: 1px 10px; border-radius: 999px; }
@@ -1073,7 +1077,8 @@ p { line-height: 1.7; margin: 0.4em 0; }
 
 /* ---------- 会話の途中のボタン（行の3つ目に { button: "…" }。Ver.3.1〜） ---------- */
 .textbox.has-btn { cursor: default; min-height: 96px; padding-bottom: 14px; }
-.talk-btn { display: block; width: 100%; margin-top: 10px; }
+/* ボタンは会話の枠の上（Ver.3.5〜）。名前の札が枠から14pxはみ出すので、下を広めに空ける */
+.talk-btn { display: block; width: 100%; margin: 0 0 24px; }
 
 /* ---------- 名前の入力（Ver.3.1〜） ---------- */
 .name-box .mission-title { display: block; }
@@ -1257,3 +1262,9 @@ p { line-height: 1.7; margin: 0.4em 0; }
 .ls-open .book.detail .activity { font-size: min(.74rem, 3.8cqw); }
 .ls-open .book.detail .hours { gap: min(3px, 1cqw); margin: min(3px, 1cqw) 0; font-size: min(.7rem, 3.6cqw); }
 .ls-open .book.detail .hours .h { font-size: min(.6rem, 3.1cqw); padding: 0 min(3px, 1cqw); }
+
+/* ---------- 2人に話を聞く画面（Ver.3.5〜）：立ち絵の足元をふつうの会話と同じ位置にそろえる ----------
+ * ふつうの会話では、会話の枠（高さ120px）＋下の余白10px の上に立ち絵が立つ。
+ * この画面は選択肢の枠のほうが高いので、枠を画面の下に重ね、立ち絵の位置は会話の枠の分だけ空けて決める */
+.talk-pick .content { padding-bottom: calc(130px + env(safe-area-inset-bottom)); }
+.talk-pick .footer { position: absolute; left: 0; right: 0; bottom: 0; z-index: 2; }
