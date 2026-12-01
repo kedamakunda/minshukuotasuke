@@ -858,7 +858,7 @@
          <h2 class="cover-title">${esc(P.coverTitle)}</h2>
          <p class="cover-tap">${esc(P.tapToOpen)}</p>
        </div>`,
-      { self: pamphletCover, cls: "doc-view", bubble: foundBubble(P.found) }
+      { self: pamphletCover, cls: "doc-view ls-open", bubble: foundBubble(P.found) }
     );
     const open = () => {
       gameState.firstSeen.pamphlet = true;
@@ -894,7 +894,7 @@
          <div class="page left">${ids.slice(0, half).map(item).join("")}<span class="page-no">2</span></div>
          <div class="page right">${ids.slice(half).map(item).join("")}<span class="page-no">3</span></div>
        </div>`,
-      { self: pamphletList, cls: "doc-view" }
+      { self: pamphletList, cls: "doc-view ls-open" }
     );
     actions.detail = pamphletDetail;
     actions.back = tutList ? null : backToLobby;
@@ -935,7 +935,7 @@
          <button class="pill light ${tut ? "tut-lock" : ""}" data-act="list" ${tut ? "disabled" : ""}>${esc(P.backToList)}</button>
          <button class="pill light ${tut ? "tut-focus" : ""}" data-act="back">${esc(P.close)}</button>
        </div>`,
-      { self: () => pamphletDetail(id), cls: "doc-view", bubble: tut ? tutBubble("detail") : "" }
+      { self: () => pamphletDetail(id), cls: "doc-view ls-open", bubble: tut ? tutBubble("detail") : "" }
     );
     if (tut) screenEl.querySelector(".x-btn").classList.add("tut-focus");
     actions.list = tut ? null : pamphletList; // チュートリアル中は一覧に戻らず、閉じて調査メモへ進む（Ver.3.1〜）
@@ -992,7 +992,7 @@
            </div>
          </div>
        </div>`,
-      { self: noticeView, cls: "doc-view", bubble: first ? foundBubble(N.found) : "" }
+      { self: noticeView, cls: "doc-view ls-open", bubble: first ? foundBubble(N.found) : "" }
     );
     actions.found = () => {
       gameState.firstSeen.notice = true;
@@ -1029,7 +1029,7 @@
            </table>
          </div>
        </div>`,
-      { self: ledgerView, cls: "doc-view", bubble: first ? foundBubble(R.found) : "" }
+      { self: ledgerView, cls: "doc-view ls-open", bubble: first ? foundBubble(R.found) : "" }
     );
     actions.found = () => {
       gameState.firstSeen.reservation = true;
@@ -1132,7 +1132,7 @@
     exploreRender(
       "phone-" + page,
       phoneShell({ home: page === "home", time: Ph.time, back: Ph.back, close: Ph.close, inner, found: first ? Ph.found : "" }),
-      { self: phoneView, cls: "phone-view", raw: true, bubble: "" }
+      { self: phoneView, cls: "phone-view ls-open", raw: true, bubble: "" }
     );
     actions.found = () => {
       gameState.firstSeen.phone = true;

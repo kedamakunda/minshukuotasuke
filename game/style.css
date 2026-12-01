@@ -604,9 +604,11 @@ p { line-height: 1.7; margin: 0.4em 0; }
 .phone-back { background: none; border: 0; color: #2363c9; font-weight: bold; font-size: .85rem; padding: 4px 0; cursor: pointer; }
 .phone-screen { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 4px 16px 18px; -webkit-overflow-scrolling: touch; }
 .phone-view .found-bubble { position: absolute; left: 12px; right: 12px; bottom: 12px; width: auto; }
-.phone-home { display: flex; gap: 18px; padding: 14px 4px; }
-.phone-app { display: flex; flex-direction: column; align-items: center; gap: 6px; background: none; border: 0; font-size: .75rem; font-weight: bold; cursor: pointer; }
-.app-icon { width: 60px; height: 60px; border-radius: 15px; background: var(--c); display: flex; align-items: center; justify-content: center; font-size: 1.8rem; box-shadow: 0 2px 6px rgba(0,0,0,.2); }
+/* ホーム画面のアイコン：横に3つ並ぶグリッド（Ver.3.2〜。アイコンはマスの幅に合わせて縮む、最大60px） */
+.phone-home { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px 12px; padding: 14px 4px; }
+.phone-app { min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 6px; background: none; border: 0; padding: 0; font-size: .75rem; font-weight: bold; cursor: pointer; }
+.phone-app > span:last-child { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.app-icon { width: min(100%, 60px); height: auto; aspect-ratio: 1; border-radius: 25%; background: var(--c); display: flex; align-items: center; justify-content: center; font-size: 1.8rem; box-shadow: 0 2px 6px rgba(0,0,0,.2); }
 .phone-app:active .app-icon { transform: scale(.94); }
 /* 天気 */
 .wx-title { font-weight: 900; margin: 4px 0 0; }
@@ -1179,3 +1181,10 @@ p { line-height: 1.7; margin: 0.4em 0; }
  * ここを変えると土砂災害編だけ動く（洪水編・津波編は上の .toast { top: 118px; } のまま）。
  * 上からの位置：top の数字を変える。下から出したいときは top: auto; bottom: 150px; のように書く。 */
 .toast.toast-landslide { top: auto; bottom: 150px }
+
+/* ---------- 土砂災害編：スマホ・パンフレット・予約台帳・地域のお知らせを開いたときの大きさ（Ver.3.2〜） ----------
+ * --open-w を変えると大きさが変わる（画面の幅に対する割合）。まわりにロビーの背景が見える。
+ * 洪水編・津波編には ls-open が付かないので変わらない。 */
+.ls-open { --open-w: 88%; }
+.ls-open .book, .ls-open .clipboard, .ls-open .ledger-book { width: var(--open-w); margin-left: auto; margin-right: auto; }
+.ls-open .phone-frame { width: var(--open-w); max-width: 340px; align-self: center; margin: 44px auto 24px; }
