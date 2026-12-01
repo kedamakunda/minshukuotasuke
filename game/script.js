@@ -876,8 +876,8 @@
     addFacts(ids.flatMap((id) => [`${id}:brief`, `${id}:hours`, `${id}:district`]), "pamphlet");
     const item = (id) => {
       const s = SPOTS[id];
+      // 一覧では写真を出さず、すべての観光地を1つの見開きに収める（Ver.3.4〜）
       return `<button class="guide-item" data-act="detail" data-arg="${id}">
-          ${photo(id, 0, "guide-photo")}
           <span class="gi-name">${esc(s.name)}</span>
           <span class="gi-text">${esc(s.brief)}</span>
           ${hoursIcons(s.hours, s.hoursLabel)}
