@@ -1076,9 +1076,16 @@ p { line-height: 1.7; margin: 0.4em 0; }
 .pos-panel .btn { width: auto; flex: 0 0 auto; min-height: 0; padding: 6px 14px; font-size: .8rem; }
 
 /* ---------- 会話の途中のボタン（行の3つ目に { button: "…" }。Ver.3.1〜） ---------- */
-.textbox.has-btn { cursor: default; min-height: 96px; padding-bottom: 14px; }
+.textbox.has-btn { cursor: default; }
+/* 文章を1文字ずつ出している間（土砂災害編。Ver.3.6〜）。まだ出ていない文字は場所だけ取っておく */
+.textbox .untyped { visibility: hidden; }
+.textbox.typing .tap { visibility: hidden; }
+.talk-btn.wait { visibility: hidden; } /* 高さはふつうの会話の枠と同じ（Ver.3.6〜） */
 /* ボタンは会話の枠の上（Ver.3.5〜）。名前の札が枠から14pxはみ出すので、下を広めに空ける */
 .talk-btn { display: block; width: 100%; margin: 0 0 24px; }
+/* ボタンが出ても立ち絵が動かないよう、ボタンは会話の枠の上に重ねて置き、下の余白（枠の高さ）を変えない（Ver.3.6〜） */
+.talk-screen .footer { position: relative; }
+.talk-screen .talk-btn { position: absolute; left: 10px; right: 10px; bottom: 100%; width: auto; z-index: 2; }
 
 /* ---------- 名前の入力（Ver.3.1〜） ---------- */
 .name-box .mission-title { display: block; }
@@ -1181,6 +1188,18 @@ p { line-height: 1.7; margin: 0.4em 0; }
 .howto-dots span.on { background: #2b3a46; }
 .howto-btns { display: grid; grid-template-columns: 1fr 1.6fr; gap: 10px; }
 .howto .mission-title { font-size: 1.05rem; text-wrap: balance; }
+/* ミッションの見出しを遊び方の上にまとめる（Ver.3.6〜） */
+.howto-mission { display: flex; flex-direction: column; align-items: flex-start; text-align: left; padding-bottom: 10px; margin-bottom: 12px; border-bottom: 1px dashed var(--line); }
+.howto .howto-mission .mission-tag { align-self: flex-start; }
+.howto .howto-mission .mission-title { font-size: 1.15rem; margin: 6px 0 0; text-wrap: wrap; }
+/* 白い枠は文字の量で大きさが変わらないよう高さを固定し、画面全体のまん中に置く（Ver.3.6〜）。
+   小さい画面で文字が入りきらないときは、枠の中だけスクロールする */
+.howto-screen .mission.big.howto {
+  position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); margin: 0;
+  width: min(calc(100% - 28px), 440px); height: min(470px, calc(100% - 180px));
+  overflow-y: auto; overscroll-behavior: contain;
+}
+.howto-screen .howto-dots { margin-top: auto; padding-top: 4px; }
 
 /* ---------- 土砂災害編：通知（「調査メモに追加しました」など）の位置（Ver.3.1〜） ----------
  * ここを変えると土砂災害編だけ動く（洪水編・津波編は上の .toast { top: 118px; } のまま）。
@@ -1240,6 +1259,22 @@ p { line-height: 1.7; margin: 0.4em 0; }
 /* 表紙も一覧・詳細と同じ大きさにする（Ver.3.4〜） */
 .ls-open .book-cover { width: var(--open-w); max-width: none; aspect-ratio: var(--book-ratio); display: flex; flex-direction: column; justify-content: center; }
 .ls-open .book { aspect-ratio: var(--book-ratio); overflow: hidden; grid-template-rows: minmax(0, 1fr); }
+/* 表紙は見開きの片側1ページ分：高さは見開きと同じ、横幅は半分（Ver.3.6〜）。
+   表紙を開くと見開きになるイメージ。中の文字・余白は表紙の幅（cqw）に合わせる */
+.ls-open .book-cover {
+  width: calc(var(--pam-w) / 2); aspect-ratio: var(--cover-ratio); container-type: inline-size;
+  justify-content: flex-start; gap: 0; padding: 7cqw 6cqw 8cqw;
+}
+.ls-open .book-cover .cover-photo { aspect-ratio: 1 / 1; }
+/* 表紙と見開きを横に広げる（Ver.3.6〜）。パンフレットだけ画面の幅の96%まで使い、縦横比も横長寄りにする。
+ * 表紙（1ページ）の縦横比 --cover-ratio を変えると、見開き（2ページ分）の縦横比も一緒に変わる */
+.ls-open { --pam-w: 96%; --cover-ratio: 1 / 1.75; }
+.ls-open .book { width: var(--pam-w); aspect-ratio: 2 / 1.75; }
+.ls-open .book-cover .photo-tag { font-size: max(8px, 6cqw); }
+.ls-open .book-cover .cover-sub { font-size: max(8px, 6.2cqw); letter-spacing: .04em; margin-top: auto; }
+.ls-open .book-cover .cover-title { font-size: max(16px, 15cqw); letter-spacing: .04em; line-height: 1.3; margin: 2cqw 0 4cqw; }
+.ls-open .book-cover .cover-title span { display: inline-block; }
+.ls-open .book-cover .cover-tap { font-size: max(10px, 8.5cqw); margin-bottom: auto; }
 .ls-open .book .page { min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
 /* 一覧：写真なしで、観光地を縦に並べる */
 /* 一覧の文字・余白は見開きの幅（cqw）に合わせて縮む。幅375pxの画面（見開き309px）と同じ配置のまま小さくなるので、狭い画面でも1見開きに収まる */
@@ -1258,7 +1293,7 @@ p { line-height: 1.7; margin: 0.4em 0; }
 .ls-open .book.detail .small { font-size: min(.78rem, 4cqw); }
 .ls-open .book.detail .d-brief { font-size: min(.8rem, 4.1cqw); line-height: 1.55; }
 .ls-open .book.detail .d-head { font-size: min(.72rem, 3.7cqw); margin: min(3px, 1cqw) 0; }
-.ls-open .book.detail .detail-list { font-size: min(.76rem, 3.9cqw); line-height: 1.55; margin: min(4px, 1.3cqw) 0; }
+.ls-open .book.detail .detail-list { font-size: min(.76rem, 3.9cqw); line-height: 1.45; margin: min(4px, 1.3cqw) 0; }
 .ls-open .book.detail .activity { font-size: min(.74rem, 3.8cqw); }
 .ls-open .book.detail .hours { gap: min(3px, 1cqw); margin: min(3px, 1cqw) 0; font-size: min(.7rem, 3.6cqw); }
 .ls-open .book.detail .hours .h { font-size: min(.6rem, 3.1cqw); padding: 0 min(3px, 1cqw); }
@@ -1268,3 +1303,19 @@ p { line-height: 1.7; margin: 0.4em 0; }
  * この画面は選択肢の枠のほうが高いので、枠を画面の下に重ね、立ち絵の位置は会話の枠の分だけ空けて決める */
 .talk-pick .content { padding-bottom: calc(130px + env(safe-area-inset-bottom)); }
 .talk-pick .footer { position: absolute; left: 0; right: 0; bottom: 0; z-index: 2; }
+
+/* ---------- パンフレットを画面全体のまん中に置く（土砂災害編。Ver.3.6〜） ----------
+ * 表紙・一覧・詳細とも同じ位置。吹き出しや案内の文があっても動かない。
+ * --pam-shift は、中身の欄のまん中と画面全体のまん中の差（script.js の centerPamphlet で測る） */
+.pam-stage {
+  position: absolute; left: 0; right: 0; top: 0; height: 100%; padding: 0 12px;
+  display: flex; align-items: center; justify-content: center;
+  transform: translateY(var(--pam-shift, 0px)); pointer-events: none;
+}
+.pam-center { position: relative; width: var(--pam-w); pointer-events: auto; }
+.pam-center .book-cover { width: 50%; margin: 0 auto; }
+.pam-center .book { width: 100%; margin: 0; }
+/* 詳細の「一覧に戻る」「閉じる」は見開きのすぐ下 */
+.pam-center .doc-actions { position: absolute; left: 0; right: 0; top: 100%; }
+/* 小さい画面で見開きの下に入りきらないときは、見開きの上に出す（script.js の centerPamphlet が判断） */
+.pam-stage.actions-top .doc-actions { top: auto; bottom: 100%; margin: 0 0 8px; }

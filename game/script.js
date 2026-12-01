@@ -479,6 +479,9 @@
   // 3つ目に { button: "話しかける" } を書いた行は、文章をタップしても進まず、そのボタンを押すと次へ進む（Ver.3.1〜）
   function dialogue(lines, done, opts) {
     opts = opts || {};
+    // 文章を1文字ずつ表示する（土砂災害編のみ。Ver.3.6〜）。ほかの編は InnKit から instant:true で呼ぶ。
+    // 動きを減らす設定の端末では、最初から全文を出す。
+    const typeOn = !opts.instant && !(window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches);
     let i = 0;
     const show = () => {
       const [who, raw, lineOpt] = lines[i];
@@ -487,6 +490,11 @@
       const speaking = who === "think" ? "me" : who;
       const cast = (opts.cast || ["mom"]).map((w) => portrait(w, w === speaking)).join("");
       const cls = who === "sys" ? "narration" : who === "think" ? "think" : "";
+      const chars = Array.from(String(raw));
+      // まだ出ていない文字は見えない状態で置いておき、文字が増えても枠の高さ（＝立ち絵の位置）が変わらないようにする
+      const lineHtml = typeOn
+        ? `<span class="line" aria-label="${esc(raw)}"><span class="typed"></span><span class="untyped" aria-hidden="true">${esc(raw)}</span></span>`
+        : `<span class="line">${esc(raw)}</span>`;
       render({
         scene: opts.scene,
         bg: opts.bg || "lobby",
@@ -496,22 +504,63 @@
           <div class="cast">${cast}</div>`,
         footer: btn
           ? `
-          <button class="btn primary talk-btn" data-act="next" data-autofocus>${esc(btn)}</button>
-          <div class="textbox has-btn ${cls}">
+          <button class="btn primary talk-btn${typeOn ? " wait" : ""}" data-act="talkGo"${typeOn ? ' tabindex="-1"' : " data-autofocus"}>${esc(btn)}</button>
+          <button class="textbox has-btn ${cls}${typeOn ? " typing" : ""}" data-act="next">
             ${ch.name ? `<span class="speaker" style="--c:${ch.color}">${esc(ch.name)}</span>` : ""}
-            <span class="line">${esc(raw)}</span>
-          </div>`
+            ${lineHtml}
+          </button>`
           : `
-          <button class="textbox ${cls}" data-act="next" data-autofocus>
+          <button class="textbox ${cls}${typeOn ? " typing" : ""}" data-act="next" data-autofocus>
             ${ch.name ? `<span class="speaker" style="--c:${ch.color}">${esc(ch.name)}</span>` : ""}
-            <span class="line">${esc(raw)}</span>
+            ${lineHtml}
             <span class="tap">${esc(D.ui.tapToNext)} ▼</span>
           </button>`,
       });
-      actions.next = () => {
+      const box = screenEl.querySelector(".footer .textbox");
+      const typedEl = box && box.querySelector(".typed");
+      const untypedEl = box && box.querySelector(".untyped");
+      let n = 0;
+      let timer = null;
+      const finish = () => {
+        clearInterval(timer);
+        timer = null;
+        if (typedEl) {
+          typedEl.textContent = raw;
+          untypedEl.textContent = "";
+        }
+        if (box) box.classList.remove("typing");
+        // 「話しかける」などのボタンは、文章が出切ってから出す
+        const tb = screenEl.querySelector(".talk-btn.wait");
+        if (tb) {
+          tb.classList.remove("wait");
+          tb.removeAttribute("tabindex");
+          tb.focus({ preventScroll: true });
+        }
+      };
+      if (typeOn && typedEl) {
+        timer = setInterval(() => {
+          if (!typedEl.isConnected) return clearInterval(timer); // 途中で別の画面に変わったとき
+          n++;
+          if (n >= chars.length) return finish();
+          typedEl.textContent = chars.slice(0, n).join("");
+          untypedEl.textContent = chars.slice(n).join("");
+        }, 45);
+      }
+      const go = () => {
+        clearInterval(timer);
         i++;
         if (i >= lines.length) done();
         else show();
+      };
+      // 文字を出している途中にタップしたら、まず全文を出す
+      actions.next = () => {
+        if (timer) return finish();
+        if (btn) return; // ボタンのある行は、ボタンを押したときだけ進む
+        go();
+      };
+      actions.talkGo = () => {
+        if (timer) return finish();
+        go();
       };
     };
     show();
@@ -663,46 +712,41 @@
     dialogueSegments(D.intro, missionScreen, { scene: D.scenes.s1, bg: "lobby" });
   }
 
+  // ミッションと遊び方を1つの枠にまとめた画面（Ver.3.6〜）。
+  // 上にミッションの見出し、その下に遊び方を数ページ。ミッションの希望の一覧（D.mission.items）は表示しない。
   function missionScreen() {
-    const M = D.mission;
-    render({
-      scene: D.scenes.s1,
-      bg: "lobby-dim",
-      body: `
-        <div class="mission big">
-          <span class="mission-tag">${esc(M.tag)}</span>
-          <p class="mission-title">${esc(M.title)}</p>
-          <ul class="mission-list">
-            ${M.items.map((it) => `<li><b>${esc(it.label)}</b>${esc(it.text)}</li>`).join("")}
-          </ul>
-        </div>`,
-      footer: `<button class="btn primary" data-act="go" data-autofocus>${esc(M.button)}</button>`,
-    });
-    actions.go = () => howtoScreen(0);
+    howtoScreen(0);
   }
 
-  // 遊び方の説明（ミッションのあと、ロビーの前に数ページ。Ver.3.1〜）
   function howtoScreen(i) {
+    const M = D.mission;
     const H = D.howto;
     const st = H.steps[i];
     const last = i === H.steps.length - 1;
     render({
       scene: D.scenes.s1,
       bg: "lobby-dim",
+      cls: "howto-screen",
       body: `
         <div class="mission big howto">
+          <div class="howto-mission">
+            <span class="mission-tag">${esc(M.tag)}</span>
+            <p class="mission-title">${esc(M.title)}</p>
+          </div>
           <span class="mission-tag">${esc(H.tag)} ${i + 1} / ${H.steps.length}</span>
           <div class="howto-icon" aria-hidden="true">${esc(st.icon)}</div>
           <p class="mission-title">${esc(st.title)}</p>
           <p class="howto-text">${esc(st.text)}</p>
           <div class="howto-dots" aria-hidden="true">${H.steps.map((_, k) => `<span class="${k === i ? "on" : ""}"></span>`).join("")}</div>
         </div>`,
-      footer: `<div class="howto-btns">
+      footer: i === 0
+        ? `<button class="btn primary" data-act="howNext" data-autofocus>${esc(H.next)}</button>`
+        : `<div class="howto-btns">
           <button class="btn" data-act="howBack">${esc(H.back)}</button>
           <button class="btn primary" data-act="howNext" data-autofocus>${esc(last ? H.start : H.next)}</button>
         </div>`,
     });
-    actions.howBack = () => (i === 0 ? missionScreen() : howtoScreen(i - 1));
+    actions.howBack = () => howtoScreen(Math.max(0, i - 1));
     actions.howNext = () => (last ? lobby() : howtoScreen(i + 1));
   }
 
@@ -758,7 +802,32 @@
     });
     bindNav();
     tutNav();
+    centerPamphlet();
   }
+
+  // パンフレット（表紙・一覧・詳細）は、開く前も後も画面全体のまん中に置く（Ver.3.6〜）。
+  // 中身の欄は上の帯と下のボタンの分だけずれているので、そのずれを測って戻す
+  function centerPamphlet() {
+    const st = screenEl.querySelector(".pam-stage");
+    if (!st) return;
+    const sr = screenEl.querySelector(".screen").getBoundingClientRect();
+    const cr = st.closest(".content").getBoundingClientRect(); // 表示のときに動く .ex-scroll ではなく、動かない外側で測る
+    const center = sr.top + sr.height / 2;
+    let shift = center - (cr.top + cr.height / 2);
+    // 詳細ページの「一覧に戻る」の分を見開きの下に空けておき、下のボタンの帯と重なるときは、重ならない分だけ上にずらす。
+    // 表紙・一覧も同じだけずらすので、開く前と後で位置は変わらない
+    const bh = st.querySelector(".pam-center").offsetHeight;
+    const below = 62; // 「一覧に戻る」ボタン（高さ約40px）＋すき間
+    const over = center + bh / 2 + below - cr.bottom;
+    let actionsTop = false;
+    if (over > 0) {
+      if (center - over - bh / 2 >= cr.top + 114) shift -= over; // 上の「× 閉じる」と一覧の案内の文（高さ約110px）にかからない範囲でずらす
+      else actionsTop = true; // それでも入らない小さい画面では、まん中のまま、ボタンを見開きの上に出す
+    }
+    st.style.setProperty("--pam-shift", `${shift}px`);
+    st.classList.toggle("actions-top", actionsTop);
+  }
+  window.addEventListener("resize", centerPamphlet);
 
   /* --- 最初の調査のチュートリアル（土砂災害編の1回目の調査だけ） --- */
   function tutStep() {
@@ -852,13 +921,15 @@
     exploreRender(
       "pam-cover",
       `${tut ? "" : closeBtn()}
+       <div class="pam-stage"><div class="pam-center">
        <div class="book-cover" data-act="openBook" role="button" tabindex="0">
          <div class="cover-art" aria-hidden="true">${photo("garden", 2, "cover-photo")}<span class="photo-tag">${esc(P.coverNote)}</span></div>
          <p class="cover-sub">${esc(P.coverSub)}</p>
-         <h2 class="cover-title">${esc(P.coverTitle)}</h2>
+         <h2 class="cover-title">${esc(P.coverTitle).split(" ").map((w) => `<span>${w}</span>`).join(" ")}</h2>
          <p class="cover-tap">${esc(P.tapToOpen)}</p>
-       </div>`,
-      { self: pamphletCover, cls: "doc-view ls-open", bubble: foundBubble(P.found) }
+       </div>
+       </div></div>`,
+      { self: pamphletCover, cls: "doc-view ls-open pam-open", bubble: foundBubble(P.found) }
     );
     const open = () => {
       gameState.firstSeen.pamphlet = true;
@@ -872,14 +943,14 @@
   function pamphletList() {
     const P = D.pamphlet;
     const ids = Object.keys(SPOTS);
-    // 一覧でわかる情報を調査メモへ
-    addFacts(ids.flatMap((id) => [`${id}:brief`, `${id}:hours`, `${id}:district`]), "pamphlet");
+    // 一覧でわかる情報を調査メモへ（短い紹介文は Ver.3.6 から詳細ページでだけ見せるので、詳細を開いたときに追加する）
+    addFacts(ids.flatMap((id) => [`${id}:hours`, `${id}:district`]), "pamphlet");
     const item = (id) => {
       const s = SPOTS[id];
-      // 一覧では写真を出さず、すべての観光地を1つの見開きに収める（Ver.3.4〜）
+      // 一覧では写真を出さず、すべての観光地を1つの見開きに収める（Ver.3.4〜）。
+      // 見開きを横長にしたので、短い紹介文（brief）は一覧に出さず詳細ページだけに出す（Ver.3.6〜）
       return `<button class="guide-item" data-act="detail" data-arg="${id}">
           <span class="gi-name">${esc(s.name)}</span>
-          <span class="gi-text">${esc(s.brief)}</span>
           ${hoursIcons(s.hours, s.hoursLabel)}
         </button>`;
     };
@@ -890,11 +961,13 @@
       "pam-list",
       `${tutList ? "" : closeBtn()}
        ${tutStep() === "pamphlet" ? `<div class="tut-inline">${thinkBubble(D.explore.tutorial.list)}</div>` : `<p class="guide-tip">${esc(P.guide)}</p>`}
+       <div class="pam-stage"><div class="pam-center">
        <div class="book" data-scroll="book">
          <div class="page left">${ids.slice(0, half).map(item).join("")}<span class="page-no">2</span></div>
          <div class="page right">${ids.slice(half).map(item).join("")}<span class="page-no">3</span></div>
-       </div>`,
-      { self: pamphletList, cls: "doc-view ls-open" }
+       </div>
+       </div></div>`,
+      { self: pamphletList, cls: "doc-view ls-open pam-open" }
     );
     actions.detail = pamphletDetail;
     actions.back = tutList ? null : backToLobby;
@@ -906,7 +979,7 @@
     if (ui.viewKey !== "pam-" + id) {
       recordOpen("spot:" + id);
       if (!gameState.viewedSpotDetails.includes(id)) gameState.viewedSpotDetails.push(id);
-      addFacts([...s.detail.map((_, i) => `${id}:detail:${i}`), ...(s.activities || []).map((_, i) => `${id}:act:${i}`)], "spot:" + id);
+      addFacts([`${id}:brief`, ...s.detail.map((_, i) => `${id}:detail:${i}`), ...(s.activities || []).map((_, i) => `${id}:act:${i}`)], "spot:" + id);
     }
     // チュートリアル：詳細を見たら、パンフレットを閉じるよう案内する
     if (tutStep() === "pamphlet") gameState.tutorial = "close";
@@ -916,6 +989,7 @@
     exploreRender(
       "pam-" + id,
       `${closeBtn()}
+       <div class="pam-stage"><div class="pam-center">
        <div class="book detail" data-scroll="book">
          <div class="page left">
            ${photo(id, 1, "detail-photo", P.photoNote)}
@@ -924,8 +998,7 @@
            <p class="d-brief">${esc(s.brief)}</p>
          </div>
          <div class="page right">
-           <p class="d-head">${esc(P.hoursTitle)}</p>
-           ${hoursIcons(s.hours, s.hoursLabel)}
+           ${/* 営業時間は一覧に出ているので、詳細では省く（見開きを横長にして入りきらなくなったため。Ver.3.6〜） */ ""}
            ${acts}
            <p class="d-head">${esc(P.detailTitle)}</p>
            <ul class="detail-list">${s.detail.map((t) => `<li>${esc(t)}</li>`).join("")}</ul>
@@ -933,9 +1006,10 @@
        </div>
        <div class="doc-actions">
          <button class="pill light ${tut ? "tut-lock" : ""}" data-act="list" ${tut ? "disabled" : ""}>${esc(P.backToList)}</button>
-         <button class="pill light ${tut ? "tut-focus" : ""}" data-act="back">${esc(P.close)}</button>
-       </div>`,
-      { self: () => pamphletDetail(id), cls: "doc-view ls-open", bubble: tut ? tutBubble("detail") : "" }
+         ${/* 「パンフレットを閉じる」ボタンは右上の「× 閉じる」と同じなので出さない（Ver.3.6〜） */ ""}
+       </div>
+       </div></div>`,
+      { self: () => pamphletDetail(id), cls: "doc-view ls-open pam-open", bubble: tut ? tutBubble("detail") : "" }
     );
     if (tut) screenEl.querySelector(".x-btn").classList.add("tut-focus");
     actions.list = tut ? null : pamphletList; // チュートリアル中は一覧に戻らず、閉じて調査メモへ進む（Ver.3.1〜）
@@ -2017,8 +2091,9 @@
     get actions() {
       return actions;
     },
-    dialogue,
-    dialogueSegments,
+    // ほかの編の会話は今までどおり全文を一度に出す（1文字ずつ出すのは土砂災害編のみ。Ver.3.6〜）
+    dialogue: (lines, done, opts) => dialogue(lines, done, Object.assign({ instant: true }, opts)),
+    dialogueSegments: (segments, done, opts) => dialogueSegments(segments, done, Object.assign({ instant: true }, opts)),
     transition,
     toast: (text) => toast(text, true),
     confirmModal,

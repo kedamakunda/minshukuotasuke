@@ -19,7 +19,7 @@ window.GAME_DATA = {
     title: "雨の日の観光プランナー",
     subtitle: "エピソード：土砂災害",
     scenarioId: "landslide", // 将来：flood（洪水）／tsunami（津波）
-    version: "3.5",
+    version: "3.6",
     town: "花守町",
     inn: "花守荘",
     disclaimer:
@@ -304,6 +304,7 @@ window.GAME_DATA = {
   mission: {
     tag: "MISSION",
     title: "2人の希望に合う、明日の観光プランを作ろう！",
+    // items と button は Ver.3.6 から画面に出していない（ミッションは遊び方の上に見出しだけ表示）。残しておく
     items: [
       { label: "美咲", text: "自然を楽しみたい" },
       { label: "結衣", text: "旅行の思い出になることがしたい" },
