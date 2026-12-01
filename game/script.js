@@ -1361,53 +1361,54 @@
   }
 
   /* ---------------- マップ（観光マップ・ハザードマップ） ---------------- */
+  // Ver.3.3〜：背景画像（mapLayout.image）の上に、ピン・ラベルを HTML で重ねる。
+  // 位置は背景画像の px を ％ にして置くので、地図を縮小してもずれない。ピンとラベルのどちらを押しても同じ観光地を選ぶ
   function mapSvg(mode, opts) {
     opts = opts || {};
     const L = D.mapLayout;
     const hz = mode === "hazard";
+    const pc = (v) => `${((v / L.size) * 100).toFixed(2)}%`;
+    const at = (p) => `left:${pc(p.x)};top:${pc(p.y)}`;
     const chosenSlot = (id) => SLOT_KEYS.find((s) => opts.plan && opts.plan[s] === id);
-    const pin = (p, cls, id) => {
-      const slot = id && chosenSlot(id);
-      const body = `<circle cx="${p.x}" cy="${p.y}" r="${opts.pins ? 8 : 6}"/>
-        <text x="${p.x}" y="${p.y + (p.ly || -10)}" text-anchor="middle">${esc(p.label)}</text>
-        ${slot ? `<g class="pin-badge"><rect x="${p.x + 5}" y="${p.y - 17}" width="16" height="13" rx="4"/><text x="${p.x + 13}" y="${p.y - 7}" text-anchor="middle">${esc(SLOTS[slot].label)}</text></g>` : ""}`;
-      return id && opts.pins
-        ? `<g class="pin ${cls} tap ${ui.mapPin === id ? "sel" : ""}" data-act="pin" data-arg="${id}" role="button" tabindex="0" aria-label="${esc(p.label)}">${body}</g>`
-        : `<g class="pin ${cls}">${body}</g>`;
-    };
-    const roads = Object.values(L.roadPaths).map((r) => `<path class="road" d="${r.d}"/>`).join("");
-    const roadLabels = Object.entries(L.roadPaths)
-      .map(([k, r]) => `<text class="road-label" x="${r.label.x}" y="${r.label.y}" text-anchor="${r.label.anchor}">${esc(D.roads[k].name)}</text>`)
+    const tag = (id) => (opts.pins ? "button" : "div");
+    const tapAttr = (id, label) => (opts.pins ? ` type="button" data-act="pin" data-arg="${id}" aria-label="${esc(label)}"` : ` aria-hidden="true"`);
+    const spots = Object.entries(SPOTS)
+      .filter(([, s]) => s.map)
+      .map(([id, s]) => {
+        const p = s.map;
+        const slot = chosenSlot(id);
+        const sel = opts.pins && ui.mapPin === id ? "sel" : "";
+        const t = tag(id);
+        return `<${t} class="mp-pin ${sel}" style="${at(p)}"${tapAttr(id, p.label)}>
+            <svg viewBox="0 0 178 234" aria-hidden="true"><path d="M172.6 88.6c0 46.2-83.6 140.6-83.6 140.6S5.4 134.8 5.4 88.6 42.8 5 89 5s83.6 37.4 83.6 83.6Z"/><circle cx="89" cy="86.9" r="40"/></svg>
+            ${slot ? `<span class="mp-badge">${esc(SLOTS[slot].label)}</span>` : ""}
+          </${t}>
+          <${t} class="mp-label ${sel}" style="left:${pc(p.lx)};top:${pc(p.ly)}"${tapAttr(id, p.label)}>${esc(p.label)}</${t}>`;
+      })
       .join("");
+    const roadLabels = Object.entries(L.roadLabels)
+      .map(([k, r]) => `<span class="mp-road" style="${at(r)}">${esc(D.roads[k].name)}</span>`)
+      .join("");
+    const zones = hz
+      ? `<svg class="mp-zones" viewBox="0 0 ${L.size} ${L.size}" aria-hidden="true">
+          ${L.zones.yellow.map((d) => `<path class="zone yellow" d="${d}"/>`).join("")}
+          ${L.zones.red.map((e) => `<ellipse class="zone red" cx="${e.cx}" cy="${e.cy}" rx="${e.rx}" ry="${e.ry}"/>`).join("")}
+        </svg>`
+      : "";
+    const shelters = hz
+      ? L.shelters.map((s) => `<span class="mp-shelter" style="${at(s)}"><i>避</i>${esc(s.label)}</span>`).join("")
+      : "";
     return `
-    <svg class="map-svg ${hz ? "hz" : ""}" viewBox="${L.viewBox}" role="img" aria-label="${hz ? "架空の土砂災害ハザードマップ" : "架空の観光マップ"}">
-      <rect x="0" y="0" width="340" height="330" fill="${hz ? "#f4f4ef" : "#eef3e6"}"/>
-      <path d="${L.mountains}" fill="${hz ? "#dfe4d8" : "#b9d6a4"}"/>
-      <ellipse cx="${L.lake.cx}" cy="${L.lake.cy}" rx="${L.lake.rx}" ry="${L.lake.ry}" fill="#a9d3f0"/>
-      <path d="${L.river}" fill="none" stroke="#7fb7e6" stroke-width="6"/>
-      ${
-        hz
-          ? L.zones.yellow.map((d) => `<path class="zone yellow" d="${d}"/>`).join("") +
-            L.zones.red.map((e) => `<ellipse class="zone red" cx="${e.cx}" cy="${e.cy}" rx="${e.rx}" ry="${e.ry}"/>`).join("")
-          : ""
-      }
-      <g class="roads">${roads}</g>
-      ${L.districts.map((d) => `<text class="district" x="${d.x}" y="${d.y}" text-anchor="middle">${esc(d.name)}</text>`).join("")}
-      <text class="pass-label" x="${L.pass.x}" y="${L.pass.y}" text-anchor="end">▲${esc(L.pass.name)}</text>
+    <div class="map-canvas ${hz ? "hz" : ""}" role="group" aria-label="${hz ? "架空の土砂災害ハザードマップ" : "架空の観光マップ"}">
+      <img class="mp-bg" src="${esc(L.image)}" alt="" decoding="async">
+      ${zones}
       ${roadLabels}
-      <g class="station"><rect x="${L.station.x - 9}" y="${L.station.y - 5}" width="18" height="10" rx="2"/><text x="${L.station.x + (L.station.lx || 0)}" y="${L.station.y + (L.station.ly || 18)}" text-anchor="${L.station.anchor || "middle"}">${esc(L.station.label)}</text></g>
-      ${pin(L.inn, "inn")}
-      ${Object.entries(SPOTS).map(([id, s]) => pin(s.map, "spot", id)).join("")}
-      ${
-        hz
-          ? L.shelters
-              .map(
-                (s) => `<g class="pin shelter"><rect x="${s.x - 7}" y="${s.y - 7}" width="14" height="14" rx="3"/><text x="${s.x}" y="${s.y + 3.5}" text-anchor="middle" class="shelter-mark">避</text><text x="${s.x}" y="${s.y + 18}" text-anchor="middle">${esc(s.label)}</text></g>`
-              )
-              .join("")
-          : ""
-      }
-    </svg>`;
+      <span class="mp-place pass" style="${at(L.pass)}">${esc(L.pass.label)}</span>
+      <span class="mp-place station" style="${at(L.station)}">${esc(L.station.label)}</span>
+      <span class="mp-place inn" style="${at(L.inn)}">${esc(L.inn.label)}</span>
+      ${shelters}
+      ${spots}
+    </div>`;
   }
 
   function mapTabs() {

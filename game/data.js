@@ -19,7 +19,7 @@ window.GAME_DATA = {
     title: "雨の日の観光プランナー",
     subtitle: "エピソード：土砂災害",
     scenarioId: "landslide", // 将来：flood（洪水）／tsunami（津波）
-    version: "3.2",
+    version: "3.3",
     town: "花守町",
     inn: "花守荘",
     disclaimer:
@@ -88,7 +88,7 @@ window.GAME_DATA = {
       features: { nature: true, photo: true, relax: true, cafe: true },
       reaction: ["misaki", "植物園なら、雨の日でも植物の写真がたくさん撮れそう！"],
       stay: null,
-      map: { x: 138, y: 168, label: "まちなか植物園", ly: -11 },
+      map: { x: 349, y: 2012, lx: 349, ly: 1682, label: "まちなか植物園" },
     },
     clockCafe: {
       name: "花時計カフェ",
@@ -105,7 +105,7 @@ window.GAME_DATA = {
       features: { relax: true, cafe: true },
       reaction: ["yui", "花時計、今はお花が咲いていない時期なんですね……。お店の雰囲気はすてき！"],
       stay: null,
-      map: { x: 70, y: 268, label: "花時計カフェ", ly: 20 },
+      map: { x: 411, y: 1408, lx: 411, ly: 1080, label: "花時計カフェ" },
     },
     glass: {
       name: "ガラス工房",
@@ -122,7 +122,7 @@ window.GAME_DATA = {
       features: { experience: true, make: true, keepsake: true, local: true },
       reaction: ["yui", "ガラス細工、作ってみたい！"],
       stay: null,
-      map: { x: 66, y: 126, label: "ガラス工房", ly: 20 },
+      map: { x: 474, y: 678, lx: 474, ly: 341, label: "ガラス工房" },
     },
     museum: {
       name: "美術館",
@@ -139,7 +139,7 @@ window.GAME_DATA = {
       risk: "landslideZone", // ハザードマップで土砂災害警戒区域内
       reaction: ["misaki", "自然に囲まれた美術館、写真を撮りたいな！"],
       stay: null,
-      map: { x: 282, y: 120, label: "美術館", ly: 20 },
+      map: { x: 1717, y: 524, lx: 1703, ly: 175, label: "美術館" },
     },
     kominka: {
       name: "古民家カフェ",
@@ -156,7 +156,7 @@ window.GAME_DATA = {
       features: { relax: true, cafe: true, local: true },
       reaction: ["yui", "古民家のカフェ、すてきですね！"],
       stay: null,
-      map: { x: 280, y: 262, label: "古民家カフェ", ly: 20 },
+      map: { x: 1787, y: 1450, lx: 1782, ly: 1130, label: "古民家カフェ" },
     },
     shrine: {
       name: "花守神社",
@@ -182,55 +182,48 @@ window.GAME_DATA = {
       reaction: ["misaki", "御神木、見てみたいです！"],
       activityReaction: ["yui", "お守り袋を自分で作れるんですか！ 旅行の思い出になる！"],
       stay: null,
-      map: { x: 236, y: 214, label: "花守神社", ly: -11 },
+      map: { x: 1258, y: 1780, lx: 1258, ly: 1426, label: "花守神社" },
     },
   },
 
-  /* ---------- 地図（観光マップ・ハザードマップ共通の配置） ----------
-   * 道路の接続：青葉地区（民宿）を中心に
-   *  青葉峠線→水鏡地区（ガラス工房）※唯一の道／中央通り→植物園／県道8号→花見町地区
-   *  県道12号→古町地区／清流線（県道12号から分岐）→清流地区（美術館）／駅前通り→花守駅・神社
+  /* ---------- 地図（観光マップ・ハザードマップ共通の配置。Ver.3.3〜 新しい背景画像） ----------
+   * 背景画像：assets/map/landslide-map.svg（2048×2048。施設名・ピンは描かれていない）
+   *  黒い四角形＝駅／濃いグレーの線＝鉄道／薄いグレーの線＝バスが通る道路／薄い茶色の線＝徒歩の道路／水色＝川／緑＝山林・緑地
+   *  ※交通手段の違いは見た目だけ。移動時間・経路の判定には使っていない
+   * 座標はすべて背景画像の px（0〜2048）。画面ではこの割合で重ねるので、地図を縮小しても位置はずれない。
+   * 観光地のピン（先の位置 x・y）とラベル（中心 lx・ly）は、spots の各観光地の map に書く。
+   * 郷土博物館（中身が決まったら spots に追加）：map: { x: 1034, y: 1103, lx: 1037, ly: 775, label: "郷土博物館" }
    */
   mapLayout: {
-    viewBox: "0 0 340 330",
-    inn: { x: 176, y: 196, label: "民宿 花守荘", ly: 20 },
-    station: { x: 212, y: 232, label: "花守駅", lx: -12, ly: 4, anchor: "end" },
-    districts: [
-      { name: "水鏡地区", x: 62, y: 66 },
-      { name: "奥森地区", x: 178, y: 28 },
-      { name: "清流地区", x: 290, y: 66 },
-      { name: "青葉地区", x: 168, y: 140 },
-      { name: "花見町地区", x: 70, y: 312 },
-      { name: "古町地区", x: 280, y: 300 },
-    ],
-    pass: { name: "青葉峠", x: 128, y: 82 },
-    roadPaths: {
-      aoba: { d: "M176 196 Q164 150 150 118 Q136 92 112 98 Q86 106 66 126", label: { x: 160, y: 112, anchor: "start" } },
-      chuo: { d: "M176 196 Q150 190 138 168", label: { x: 128, y: 194, anchor: "end" } },
-      pref8: { d: "M176 196 Q140 232 108 252 Q88 264 70 268", label: { x: 112, y: 236, anchor: "end" } },
-      pref12: { d: "M176 196 Q222 190 246 206 Q270 228 280 262", label: { x: 300, y: 238, anchor: "middle" } },
-      seiryu: { d: "M246 206 Q260 170 270 148 Q276 132 282 120", label: { x: 252, y: 168, anchor: "end" } },
-      ekimae: { d: "M176 196 L212 228 L236 214", label: { x: 214, y: 252, anchor: "middle" } },
+    image: "assets/map/landslide-map.svg",
+    size: 2048,
+    inn: { x: 896, y: 1185, label: "民宿 花守荘" }, // 背景の中央の家の絵の上に名前を出す
+    station: { x: 760, y: 1795, label: "花守駅" }, // 中央の駅（民宿から駅前通りで行ける）
+    pass: { x: 905, y: 440, label: "▲青葉峠" },
+    // 道路名の位置（どの線がどの道路かは仮の割り当て）
+    roadLabels: {
+      aoba: { x: 1033, y: 606 }, // 中央から左上の峠へ向かうバスの道路（ガラス工房へは、峠から徒歩の道だけ）
+      seiryu: { x: 1440, y: 560 }, // 右上の美術館へ向かうバスの道路
+      pref12: { x: 1380, y: 1222 }, // 右の古民家カフェへ向かうバスの道路
+      ekimae: { x: 1060, y: 1600 }, // 民宿の近くから花守駅へ向かう徒歩の道路
+      chuo: { x: 650, y: 1475 }, // 民宿の近くから左（植物園のほう）へ向かう徒歩の道路
     },
-    river: "M338 92 Q300 112 270 112 Q232 112 206 124 Q172 136 150 132 Q126 128 106 112 Q96 104 90 100",
-    lake: { cx: 60, cy: 98, rx: 46, ry: 26 },
-    mountains: "M0 0 H340 V78 Q300 90 262 84 Q228 96 214 116 Q190 108 172 106 Q150 88 128 70 Q100 54 70 62 Q30 70 0 66 Z",
-    // ハザードマップのみ
+    // ハザードマップのみ（背景画像と同じ座標）
     zones: {
       yellow: [
-        "M118 6 Q178 -4 238 10 Q246 40 222 62 Q180 78 140 62 Q116 42 118 6 Z", // 奥森地区
-        "M240 74 Q300 66 338 70 L338 150 Q300 158 262 146 Q238 120 240 74 Z", // 清流地区（美術館を含む）
-        "M118 72 Q148 70 168 96 Q176 120 160 134 Q138 124 124 104 Q112 88 118 72 Z", // 青葉峠沿いの斜面
+        "M1480 300 Q1600 220 1820 230 Q1990 240 2048 280 L2048 640 Q1900 700 1700 660 Q1540 620 1490 520 Q1460 400 1480 300 Z", // 清流地区（美術館を含む、右上の山林）
+        "M1020 150 Q1240 90 1470 160 Q1500 260 1440 380 Q1240 420 1060 380 Q1000 280 1020 150 Z", // 奥森地区（上の山林）
+        "M760 400 Q860 360 960 430 Q1040 500 1020 600 Q930 620 850 560 Q770 490 760 400 Z", // 青葉峠沿いの斜面
       ],
       red: [
-        { cx: 178, cy: 30, rx: 26, ry: 11 },
-        { cx: 306, cy: 96, rx: 22, ry: 12 },
-        { cx: 140, cy: 92, rx: 12, ry: 8 },
+        { cx: 1910, cy: 420, rx: 80, ry: 50 },
+        { cx: 1240, cy: 200, rx: 90, ry: 45 },
+        { cx: 880, cy: 470, rx: 60, ry: 38 },
       ],
     },
     shelters: [
-      { x: 140, y: 262, label: "公民館" },
-      { x: 236, y: 286, label: "体育館" },
+      { x: 640, y: 1290, label: "公民館" },
+      { x: 1690, y: 1830, label: "体育館" },
     ],
   },
 
@@ -515,11 +508,15 @@ window.GAME_DATA = {
     close: "マップを閉じる",
     note: "※ゲーム内の架空の町の地図です（仮の配置図）。",
     roadsTitle: "主な道路と行き先",
+    // 凡例（Ver.3.3〜 新しい背景画像に合わせた）
     legend: [
       { cls: "spot", label: "観光地" },
-      { cls: "inn", label: "民宿" },
-      { cls: "road", label: "道路" },
-      { cls: "river", label: "川・湖" },
+      { cls: "station", label: "駅" },
+      { cls: "rail", label: "鉄道" },
+      { cls: "bus", label: "バスが通る道路" },
+      { cls: "walk", label: "徒歩の道路" },
+      { cls: "river", label: "川" },
+      { cls: "forest", label: "山林・緑地" },
     ],
   },
 

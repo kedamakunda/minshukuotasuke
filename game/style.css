@@ -1188,3 +1188,43 @@ p { line-height: 1.7; margin: 0.4em 0; }
 .ls-open { --open-w: 88%; }
 .ls-open .book, .ls-open .clipboard, .ls-open .ledger-book { width: var(--open-w); margin-left: auto; margin-right: auto; }
 .ls-open .phone-frame { width: var(--open-w); max-width: 340px; align-self: center; margin: 44px auto 24px; }
+
+/* ---------- 土砂災害編のマップ（Ver.3.3〜）：背景画像の上にピン・ラベルを HTML で重ねる ----------
+ * 位置は背景画像（2048×2048）に対する％。文字の大きさは地図の幅に合わせる（cqw＝地図の幅の1％） */
+.map-canvas { position: relative; width: 100%; aspect-ratio: 1; overflow: hidden; container-type: inline-size; background: #ebe9d5; }
+.mp-bg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; user-select: none; -webkit-user-drag: none; }
+.map-canvas.hz .mp-bg { filter: saturate(.35) brightness(1.06); }
+.mp-zones { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.mp-zones .zone.yellow { fill: rgba(245, 205, 40, .55); stroke: #d9a600; stroke-width: 8; }
+.mp-zones .zone.red { fill: rgba(220, 60, 50, .6); stroke: #b8322a; stroke-width: 8; }
+/* ピン（オレンジ）：x・y がピンの先の位置 */
+.mp-pin { position: absolute; width: 8.7%; aspect-ratio: 178 / 234; transform: translate(-50%, -98%); padding: 0; margin: 0; border: 0; background: none; cursor: pointer; filter: drop-shadow(0 1px 1.5px rgba(0,0,0,.35)); }
+.mp-pin svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.mp-pin path { fill: #ec6319; stroke: #fff; stroke-width: 10; }
+.mp-pin circle { fill: #fff; }
+.mp-pin.sel path { stroke: #ffb300; stroke-width: 18; }
+.mp-pin:active { transform: translate(-50%, -98%) scale(.92); }
+.mp-badge { position: absolute; top: -6%; left: 72%; padding: 1px 4px; border-radius: 4px; background: #5a3a1a; color: #fff; font-size: max(9px, 2.6cqw); font-weight: bold; line-height: 1.2; white-space: nowrap; }
+/* 施設名のラベル（白背景・オレンジの枠）：lx・ly が中心の位置 */
+.mp-label { position: absolute; width: 25.9%; height: 8.5%; transform: translate(-50%, -50%); display: flex; align-items: center; justify-content: center; padding: 0 2px; margin: 0; background: #fff; border: 1.5px solid #d6740e; border-radius: 2.6cqw; color: #333; font-family: var(--font); font-size: max(8px, 3.1cqw); font-weight: bold; line-height: 1; white-space: nowrap; cursor: pointer; box-shadow: 0 1px 2px rgba(0,0,0,.15); }
+.mp-label.sel { background: #fff3dc; border-color: #ffb300; border-width: 2.5px; }
+.mp-label:active { transform: translate(-50%, -50%) scale(.96); }
+/* 道路名・民宿・駅・峠・避難所（押せない文字） */
+.mp-road, .mp-place, .mp-shelter { position: absolute; transform: translate(-50%, -50%); pointer-events: none; white-space: nowrap; font-weight: bold; line-height: 1.1;
+  text-shadow: 0 0 2px #fff, 0 0 2px #fff, 0 0 3px #fff, 0 0 3px #fff; }
+.mp-road { font-size: max(7px, 2.4cqw); color: #6b4a1f; }
+.mp-place { font-size: max(8px, 2.7cqw); color: #333; }
+.mp-place.inn { color: #1f4f9c; }
+.mp-place.pass { color: #555; font-weight: normal; }
+.mp-shelter { display: flex; flex-direction: column; align-items: center; gap: 1px; font-size: max(7px, 2.4cqw); color: #1f5a3d; }
+.mp-shelter i { font-style: normal; display: flex; align-items: center; justify-content: center; width: max(14px, 4.4cqw); aspect-ratio: 1; border-radius: 3px; background: #2f7a55; color: #fff; text-shadow: none; }
+.map-canvas.hz .mp-road { opacity: .7; }
+/* 凡例 */
+.map-legend i.lg-spot { background: #ec6319; }
+.map-legend i.lg-station { background: #474747; border-radius: 1px; width: 14px; height: 8px; vertical-align: 1px; }
+.map-legend i.lg-rail, .map-legend i.lg-bus, .map-legend i.lg-walk { border-radius: 2px; width: 16px; height: 5px; vertical-align: 3px; }
+.map-legend i.lg-rail { background: #999; }
+.map-legend i.lg-bus { background: #cbcccc; }
+.map-legend i.lg-walk { background: #e3c9a6; }
+.map-legend i.lg-river { background: #7fd7eb; }
+.map-legend i.lg-forest { background: #76a879; border-radius: 3px; }
