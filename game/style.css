@@ -1086,7 +1086,7 @@ p { line-height: 1.7; margin: 0.4em 0; }
 /* ボタンは会話の枠の上（Ver.3.5〜）。名前の札が枠から14pxはみ出すので、下を広めに空ける */
 .talk-btn { display: block; width: 100%; margin: 0 0 24px; }
 /* ボタンが出ても立ち絵が動かないよう、ボタンは会話の枠の上に重ねて置き、下の余白（枠の高さ）を変えない（Ver.3.6〜） */
-.talk-screen .footer { position: relative; }
+.talk-screen .footer { position: relative; z-index: 2; } /* 吹き出し（名前の札も）を立ち絵より手前に（Ver.4.2〜） */
 .talk-screen .talk-btn { position: absolute; left: 10px; right: 10px; bottom: 100%; width: auto; z-index: 2; }
 
 /* ---------- 名前の入力（Ver.3.1〜） ---------- */
