@@ -83,7 +83,7 @@ p { line-height: 1.7; margin: 0.4em 0; }
 }
 
 /* ---------- 仮背景 ---------- */
-.bg-title   { background: linear-gradient(#6f8fa6, #a9c2a0 60%, #e7e2cf); }
+.bg-title   { background: #a9c2a0 url("assets/bg/title.webp") center / cover no-repeat; } /* タイトル（スタート画面・依頼一覧）の背景（Ver.4.0〜） */
 .bg-inn     { background: linear-gradient(#e9d8bd, #f6ecdb 55%, #d9c3a1); }
 .bg-front   { background: linear-gradient(#d8e2d0, #f3efe3); }
 .bg-paper   { background: #f6f1e5; }
@@ -301,8 +301,9 @@ p { line-height: 1.7; margin: 0.4em 0; }
 .memo-tag { display: inline-block; font-size: .7rem; padding: 1px 8px; border-radius: 999px; background: #2b3a46; color: #fff; vertical-align: middle; margin-left: 4px; }
 
 /* ---------- Ver.2.1：心の声・MISSION ---------- */
-.textbox.think { background: #eef3fb; border-style: dashed; color: #2c3e5c; }
-.speech.think p { background: #eef3fb; border: 1px dashed #9db3d6; }
+/* 心の声（Ver.4.0〜）：名前の表記なし・枠線なし・白い背景。全シナリオ共通 */
+.textbox.think { background: #fff; border-color: transparent; color: #2c3e5c; box-shadow: 0 4px 14px rgba(0,0,0,.18); }
+.speech.think p { background: #fff; border: 1px solid transparent; box-shadow: 0 2px 8px rgba(0,0,0,.12); }
 .mission { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; background: #fff; border: 2px solid #2b3a46; border-radius: 12px; padding: 8px 10px; font-weight: bold; font-size: .9rem; }
 .mission-tag { display: inline-block; background: #2b3a46; color: #fff; font-size: .7rem; letter-spacing: .12em; padding: 2px 8px; border-radius: 6px; }
 .mission.big { flex-direction: column; align-items: stretch; margin-top: 8vh; padding: 16px; box-shadow: 0 4px 14px rgba(0,0,0,.12); }
@@ -1419,3 +1420,11 @@ p { line-height: 1.7; margin: 0.4em 0; }
 @keyframes rvDrop { from { opacity: 0; transform: translateY(-14px); } to { opacity: 1; transform: none; } }
 @keyframes rvPulse { 0%, 100% { box-shadow: 0 6px 16px rgba(0,0,0,.18); } 50% { box-shadow: 0 6px 16px rgba(0,0,0,.18), 0 0 0 4px rgba(227,154,45,.45); } }
 @media (prefers-reduced-motion: reduce) { .rv-notice, .rv-tap, .rv-open { animation: none; } }
+
+/* タイトルの背景画像の上で文字を読みやすくする（Ver.4.0〜） */
+.title-plate { background: rgba(255,255,255,.78); border-radius: 16px; padding: 14px 16px 12px; box-shadow: 0 6px 18px rgba(0,0,0,.12); -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px); }
+.title-plate .title-art { font-size: 2.4rem; }
+.title-plate h1 { margin: 4px 0 0; }
+.title-plate .subtitle { margin: 0; font-size: .92rem; }
+.start-screen .footer { background: rgba(255,255,255,.6); border-top: 0; }
+.menu-back, .title-wrap .inn-name, .title-wrap .menu-title, .case-pick, .intro-replay { text-shadow: 0 0 4px #fff, 0 0 8px #fff, 0 0 12px rgba(255,255,255,.9); }

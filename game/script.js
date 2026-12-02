@@ -532,12 +532,12 @@
           ? `
           <button class="btn primary talk-btn${typeOn ? " wait" : ""}" data-act="talkGo"${typeOn ? ' tabindex="-1"' : " data-autofocus"}>${esc(btn)}</button>
           <button class="textbox has-btn ${cls}${typeOn ? " typing" : ""}" data-act="next">
-            ${ch.name ? `<span class="speaker" style="--c:${ch.color}">${esc(ch.name)}</span>` : ""}
+            ${ch.name && who !== "think" ? `<span class="speaker" style="--c:${ch.color}">${esc(ch.name)}</span>` : ""}
             ${lineHtml}
           </button>`
           : `
           <button class="textbox ${cls}${typeOn ? " typing" : ""}" data-act="next" data-autofocus>
-            ${ch.name ? `<span class="speaker" style="--c:${ch.color}">${esc(ch.name)}</span>` : ""}
+            ${ch.name && who !== "think" ? `<span class="speaker" style="--c:${ch.color}">${esc(ch.name)}</span>` : ""}
             ${lineHtml}
             <span class="tap">${esc(D.ui.tapToNext)} ▼</span>
           </button>`,
@@ -668,10 +668,10 @@
       cls: "start-screen",
       body: `
         <div class="title-wrap start-wrap">
-          <div class="title-art" aria-hidden="true">☔🏠🌿</div>
-          <p class="inn-name">${esc(G.inn)}</p>
-          <h1>${esc(G.title)}</h1>
-          <p class="subtitle">${esc(G.lead)}</p>
+          <div class="title-plate">
+            <p class="inn-name">${esc(G.inn)}</p>
+            <h1>${esc(G.title)}</h1>
+          </div>
           <button class="btn primary big start-btn" data-act="start" data-autofocus>${esc(G.startBtn)}</button>
           <p class="disclaimer">${esc(G.disclaimer)}</p>
         </div>`,
@@ -706,7 +706,7 @@
                 (c, i) => `<button class="case-card" data-act="pick" data-arg="${esc(c.id)}" ${i === 0 ? "data-autofocus" : ""}>
                   <span class="case-no">${esc(c.no)}</span>
                   <span class="case-body"><span class="case-dis">${esc(c.disaster)}${c.tag ? `<span class="case-tag">${esc(c.tag)}</span>` : ""}</span>
-                  <b class="case-title">「${esc(c.title)}」</b><span class="case-text">${esc(c.text)}</span></span>
+                  <b class="case-title">「${esc(c.title)}」</b></span>
                 </button>`
               )
               .join("")}
@@ -974,9 +974,9 @@
   // 心の声を、会話と同じ形の枠で画面の下に出す（後ろは薄い影。枠の外のタップは下の画面に通す）。土砂災害編の調べる画面用（Ver.3.7〜）
   // 文字は会話と同じく1文字ずつ出し、出切ったら「▼」を出す。枠をタッチすると actions.voiceNext（Ver.3.7〜）
   function voiceBox(text) {
+    // 心の声は名前（わたし（心の声））を出さない（Ver.4.0〜）。読み上げ用に aria-label で名前を付ける
     const ch = CHARS.think;
-    return `<div class="tut-bubble voice-wrap"><button class="textbox think voice-box voice-tap typing" data-act="voiceNext">
-        <span class="speaker" style="--c:${ch.color}">${esc(ch.name)}</span>
+    return `<div class="tut-bubble voice-wrap"><button class="textbox think voice-box voice-tap typing" data-act="voiceNext" aria-label="${esc(ch.name)}：${esc(text)}">
         <span class="line" aria-label="${esc(text)}"><span class="typed"></span><span class="untyped" aria-hidden="true">${esc(text)}</span></span>
         <span class="tap">${esc(D.ui.tapToNext)} ▼</span></button></div>`;
   }
