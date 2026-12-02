@@ -118,8 +118,12 @@
     const fp = localStorage.getItem(FP_KEY);
     if (fp && D.player.firstPersons.includes(fp)) firstPerson = fp;
   } catch (err) {}
+  // {なまえ}・{一人称} を置きかえる（1文字ずつ表示する会話でも置きかえた文字を出すため。Ver.3.9〜）
+  function fillName(s) {
+    return String(s).replace(/\{なまえ\}/g, playerName).replace(/\{一人称\}/g, firstPerson);
+  }
   function esc(s) {
-    return String(s).replace(/\{なまえ\}/g, playerName).replace(/\{一人称\}/g, firstPerson).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+    return fillName(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   }
   function avatar(who, extra) {
     const c = CHARS[who];
@@ -505,7 +509,8 @@
     const typeOn = !opts.instant && !(window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches);
     let i = 0;
     const show = () => {
-      const [who, raw, lineOpt] = lines[i];
+      const [who, rawText, lineOpt] = lines[i];
+      const raw = fillName(rawText);
       const btn = lineOpt && lineOpt.button;
       const ch = CHARS[who];
       const speaking = who === "think" ? "me" : who;
@@ -633,22 +638,67 @@
   }
 
   /* ---------------- タイトル ---------------- */
-  // タイトル：民宿の依頼（シナリオ）を選ぶ。一覧は scenarios.js
-  function title() {
+  // スタート画面（Ver.3.9〜）：はじめて遊ぶときは、名前の入力 → はじめの物語 → 最初の依頼へ続けて進む。
+  // 2回目からは依頼一覧（scenarioMenu）へ。依頼一覧は scenarios.js
+  const INTRO_KEY = "amePlanner.introSeen";
+  function introSeen() {
+    try {
+      return localStorage.getItem(INTRO_KEY) === "1";
+    } catch (err) {
+      return false;
+    }
+  }
+  function markIntroSeen() {
+    try {
+      localStorage.setItem(INTRO_KEY, "1");
+    } catch (err) {}
+  }
+  function resetTop() {
     gameState = null;
     ext = null;
     CHARS = D.characters;
     closeViewer();
+  }
+  function title() {
+    resetTop();
+    const G = window.INN_GAME;
+    render({
+      noTop: true,
+      bg: "title",
+      cls: "start-screen",
+      body: `
+        <div class="title-wrap start-wrap">
+          <div class="title-art" aria-hidden="true">☔🏠🌿</div>
+          <p class="inn-name">${esc(G.inn)}</p>
+          <h1>${esc(G.title)}</h1>
+          <p class="subtitle">${esc(G.lead)}</p>
+          <button class="btn primary big start-btn" data-act="start" data-autofocus>${esc(G.startBtn)}</button>
+          <p class="disclaimer">${esc(G.disclaimer)}</p>
+        </div>`,
+      footer: `<p class="ver">ver ${esc(D.meta.version)}</p>`,
+    });
+    actions.start = () => (introSeen() ? scenarioMenu() : beginFirstPlay());
+  }
+  // はじめて遊ぶとき：最初の依頼を、はじめの物語つきで始める
+  function beginFirstPlay() {
+    const G = window.INN_GAME;
+    if (G.firstScenario === D.meta.scenarioId) return startGame({ intro: true });
+    const sc = (window.InnScenarios || {})[G.firstScenario];
+    if (sc) sc.start();
+  }
+
+  // 依頼一覧（シナリオを選ぶ）
+  function scenarioMenu() {
+    resetTop();
     const G = window.INN_GAME;
     render({
       noTop: true,
       bg: "title",
       body: `
         <div class="title-wrap">
-          <div class="title-art" aria-hidden="true">☔🏠🌿</div>
+          <button class="menu-back" data-act="back">${esc(G.menuBack)}</button>
           <p class="inn-name">${esc(G.inn)}</p>
-          <h1>${esc(G.title)}</h1>
-          <p class="subtitle">${esc(G.lead)}</p>
+          <h1 class="menu-title">${esc(G.title)}</h1>
           <p class="case-pick">${esc(G.pick)}</p>
           <div class="case-list">
             ${G.scenarios
@@ -661,6 +711,7 @@
               )
               .join("")}
           </div>
+          <button class="intro-replay" data-act="replay">${esc(G.replayIntro)}</button>
           <p class="disclaimer">${esc(G.disclaimer)}</p>
         </div>`,
       footer: `<p class="ver">ver ${esc(D.meta.version)}</p>`,
@@ -670,10 +721,13 @@
       const sc = (window.InnScenarios || {})[id];
       if (sc) sc.start();
     };
-    actions.start = startGame;
+    actions.back = title;
+    actions.replay = beginFirstPlay;
   }
 
-  function startGame() {
+  let withIntro = false; // 名前の入力のあと、はじめの物語を流すか
+  function startGame(opts) {
+    withIntro = !!(opts && opts.intro);
     gameState = newGameState();
     ui = newUi();
     ext = null;
@@ -683,6 +737,17 @@
     trapHistory();
     updateHotspots();
     nameScreen();
+  }
+
+  // はじめの物語（ゲーム全体のイントロ。Ver.3.9〜）→ そのまま土砂災害編の最初の会話へ
+  function gameIntro() {
+    logScene("prologue");
+    const G = window.INN_GAME;
+    const fin = () => {
+      markIntroSeen();
+      scene1();
+    };
+    dialogueSegments(G.intro, fin, { scene: G.introScene, bg: "lobby", skip: fin });
   }
 
   // 名前の入力（最初の会話の前）
@@ -723,7 +788,8 @@
         localStorage.setItem(NAME_KEY, v);
         localStorage.setItem(FP_KEY, firstPerson);
       } catch (err) {}
-      scene1();
+      if (withIntro) gameIntro();
+      else scene1();
     };
     screenEl.querySelector("[data-name-form]").addEventListener("submit", (e) => {
       e.preventDefault();
@@ -2165,7 +2231,55 @@
         </div>`,
       footer: `<button class="btn primary big" data-act="go" data-autofocus>${esc(D.toReflection)}</button>`,
     });
-    actions.go = reflection;
+    actions.go = () => {
+      logScene("review");
+      innReview(D.innReview[kind], reflection, { scene: D.scenes[kind] });
+    };
+  }
+
+  /* ---------------- お客さんからの口コミ（振り返りの直前。全シナリオ共通。Ver.3.9〜） ----------------
+   * R：{ name, stars, text }（各シナリオのデータの innReview）。文言は data.js の innReviewUi。
+   * スマホに通知が届く → タップすると口コミが開く → 「振り返りへ」で done。 */
+  function innReview(R, done, opts) {
+    opts = opts || {};
+    const U = D.innReviewUi;
+    const app = D.phone.apps.find((a) => a.id === "reviews");
+    const icon = `<span class="app-icon rv-icon" style="--c:${app.color}" aria-hidden="true">${app.icon}</span>`;
+    const frame = (inner) => `
+      <div class="phone-frame">
+        <div class="phone-island" aria-hidden="true"></div>
+        <div class="phone-bar"></div>
+        <div class="phone-screen" data-scroll="phone">${inner}</div>
+      </div>`;
+    const base = { scene: opts.scene, bg: opts.bg || "lobby-night", cls: "phone-view review-view" };
+    render(Object.assign({}, base, {
+      body: frame(`
+        <div class="rv-lock">
+          <p class="rv-lead">${esc(U.lead)}</p>
+          <button class="rv-notice" data-act="openReview" data-autofocus>
+            ${icon}
+            <span class="rv-notice-text"><b>${esc(U.app)}</b><span>${esc(U.notice)}</span></span>
+          </button>
+          <p class="rv-tap">${esc(U.tap)}</p>
+        </div>`),
+    }));
+    actions.openReview = () => {
+      const n = Math.max(1, Math.min(5, R.stars || 5));
+      render(Object.assign({}, base, {
+        body: frame(`
+          <div class="tl rv-open">
+            <p class="tl-brand">${esc(U.app)}</p>
+            <h3 class="tl-heading">${esc(U.heading)}</h3>
+            <article class="tl-post rv-post">
+              <div class="tl-person"><span class="tl-avatar" aria-hidden="true">${esc(R.name.slice(0, 1))}</span><div><p class="tl-name">${esc(R.name)}</p><p class="tl-date">${esc(U.date)}</p></div></div>
+              <p class="rv-stars" aria-label="${esc(U.starsLabel.replace("{n}", n))}">${"★".repeat(n)}<span>${"★".repeat(5 - n)}</span></p>
+              <p class="tl-text">${esc(R.text)}</p>
+            </article>
+          </div>`),
+        footer: `<button class="btn primary big" data-act="go" data-autofocus>${esc(opts.next || D.toReflection)}</button>`,
+      }));
+      actions.go = done;
+    };
   }
 
   /* ---------------- BAD END ---------------- */
@@ -2296,6 +2410,7 @@
           <button class="btn" data-d="all">全ログJSON</button>
           <button class="btn" data-d="csv">全ログCSV</button>
           <button class="btn" data-d="pos">位置合わせモード</button>
+          <button class="btn" data-d="intro">はじめの物語を未視聴に戻す</button>
           <button class="btn danger" data-d="clear">保存ログ削除</button>
           <button class="btn primary" data-d="close" data-m="no">閉じる</button>
         </div>
@@ -2315,6 +2430,12 @@
         ov.remove();
       }
       if (k === "close") ov.remove();
+      if (k === "intro") {
+        try {
+          localStorage.removeItem(INTRO_KEY);
+        } catch (err) {}
+        ov.remove();
+      }
       if (k === "pos") {
         ov.remove();
         posAdjust();
@@ -2431,6 +2552,7 @@
     transition,
     toast: (text) => toast(text, true),
     confirmModal,
+    innReview,
     thinkBubble,
     foundBubble,
     closeBtn,
@@ -2464,6 +2586,7 @@
       return ui;
     },
     title,
+    scenarioMenu,
     startGame,
     safetyCheck,
     satisfaction,

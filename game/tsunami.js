@@ -703,7 +703,11 @@
       body: `<div class="end-card good"><div class="end-badge">${esc(E.badge)}</div><h1>『${esc(E.title)}』</h1><p>${esc(E.text)}</p></div>`,
       footer: `<button class="btn primary big" data-act="go" data-autofocus>${esc(E.toReflection)}</button>`,
     });
-    K.actions.go = reflection;
+    // お客さんからの口コミ → 振り返り（Ver.3.9〜）
+    K.actions.go = () => {
+      logScene("review");
+      K.innReview(T.innReview, reflection, { scene: T.scenes.ending, bg: "town" });
+    };
   }
   function reflection() {
     logScene("reflection");

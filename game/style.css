@@ -1393,3 +1393,29 @@ p { line-height: 1.7; margin: 0.4em 0; }
 .plan-view .content { position: relative; } /* 心の声の枠を、下のボタンの上に出す */
 .plan-view .tut-lock { opacity: .38; pointer-events: none !important; filter: grayscale(.6); }
 .plan-view .mp-pin.tut-lock, .plan-view .mp-label.tut-lock { opacity: 1; filter: none; } /* 地図のピンは暗くせず、押せないだけにする */
+
+/* ---------- スタート画面・依頼一覧（Ver.3.9〜） ---------- */
+.start-wrap { min-height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; padding-top: 0; }
+.start-wrap .subtitle { max-width: 22em; }
+.start-btn { width: min(100%, 260px); margin-top: 28px; font-size: 1.15rem; letter-spacing: .3em; }
+.menu-back { display: block; background: none; border: 0; color: #2f4f3a; font-weight: bold; font-size: .9rem; padding: 6px 0; cursor: pointer; text-align: left; }
+.title-wrap .menu-title { font-size: 1.35rem; margin: 2px 0 0; }
+.intro-replay { display: block; margin: 14px auto 0; background: none; border: 0; color: #2f4f3a; text-decoration: underline; font-size: .82rem; padding: 8px; cursor: pointer; }
+
+/* ---------- お客さんからの口コミ（振り返りの直前。Ver.3.9〜） ---------- */
+.review-view .phone-screen { display: flex; flex-direction: column; }
+.rv-lock { flex: 1; display: flex; flex-direction: column; align-items: stretch; padding-top: 18px; }
+.rv-lead { text-align: center; font-size: .85rem; font-weight: bold; color: #555; margin: 0 0 14px; }
+.rv-notice { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; background: #f3f3f5; border: 0; border-radius: 16px; padding: 10px 12px; box-shadow: 0 6px 16px rgba(0,0,0,.18); cursor: pointer; animation: rvDrop .5s ease .5s both, rvPulse 1.6s ease 1.2s infinite; }
+.rv-notice:active { transform: scale(.98); }
+.rv-icon { width: 40px; font-size: 1.3rem; flex: none; }
+.rv-notice-text { display: flex; flex-direction: column; gap: 2px; font-size: .78rem; line-height: 1.5; min-width: 0; }
+.rv-notice-text b { font-size: .72rem; color: #555; }
+.rv-tap { text-align: center; font-size: .72rem; color: #888; margin: 10px 0 0; animation: rvDrop .5s ease .9s both; }
+.rv-open { animation: fadeUp .35s ease; }
+.rv-post { background: #fff8ec; }
+.rv-stars { margin: 8px 0 0; color: #e7a516; font-size: 1.05rem; letter-spacing: 2px; }
+.rv-stars span { color: #d9d9d9; }
+@keyframes rvDrop { from { opacity: 0; transform: translateY(-14px); } to { opacity: 1; transform: none; } }
+@keyframes rvPulse { 0%, 100% { box-shadow: 0 6px 16px rgba(0,0,0,.18); } 50% { box-shadow: 0 6px 16px rgba(0,0,0,.18), 0 0 0 4px rgba(227,154,45,.45); } }
+@media (prefers-reduced-motion: reduce) { .rv-notice, .rv-tap, .rv-open { animation: none; } }

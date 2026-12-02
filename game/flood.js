@@ -725,7 +725,11 @@
         </div>`,
       footer: `<button class="btn primary big" data-act="go" data-autofocus>${esc(E.toReflection)}</button>`,
     });
-    K.actions.go = reflection;
+    // お客さんからの口コミ → 振り返り（Ver.3.9〜）
+    K.actions.go = () => {
+      logScene("review");
+      K.innReview(F.innReview, reflection, { scene: F.scenes.ending, bg: talkBg() });
+    };
   }
   function reflection() {
     logScene("reflection");
