@@ -14,6 +14,13 @@ window.INN_GAME = {
   // はじめて遊ぶときだけ、スタート → 名前の入力 → はじめの物語 → 最初の依頼（firstScenario）と続けて進む。
   // 2回目からは、スタート → 依頼一覧。
   startBtn: "スタート",
+  // 2回目から（はじめの物語を見たあと）のスタート画面（Ver.4.1〜）
+  continueBtn: "つづきから",
+  restartBtn: "はじめから",
+  restartTitle: "はじめから遊びますか？",
+  restartBody: "これまでの記録（名前・遊んだ記録）はすべて消えます。消した記録は元に戻せません。",
+  restartYes: "はじめから",
+  restartNo: "もどる",
   menuBack: "‹ もどる",
   replayIntro: "はじめの物語をもう一度見る",
   firstScenario: "landslide",

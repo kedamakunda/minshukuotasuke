@@ -1428,3 +1428,8 @@ p { line-height: 1.7; margin: 0.4em 0; }
 .title-plate .subtitle { margin: 0; font-size: .92rem; }
 .start-screen .footer { background: rgba(255,255,255,.6); border-top: 0; }
 .menu-back, .title-wrap .inn-name, .title-wrap .menu-title, .case-pick, .intro-replay { text-shadow: 0 0 4px #fff, 0 0 8px #fff, 0 0 12px rgba(255,255,255,.9); }
+
+/* つづきから／はじめから（Ver.4.1〜） */
+.start-btns { width: min(100%, 260px); display: flex; flex-direction: column; gap: 12px; margin-top: 28px; }
+.start-btns .start-btn { width: 100%; margin-top: 0; }
+.start-btn.sub { background: rgba(255,255,255,.92); color: #2f4f3a; border: 2px solid #2f4f3a; }

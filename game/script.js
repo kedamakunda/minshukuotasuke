@@ -672,12 +672,45 @@
             <p class="inn-name">${esc(G.inn)}</p>
             <h1>${esc(G.title)}</h1>
           </div>
-          <button class="btn primary big start-btn" data-act="start" data-autofocus>${esc(G.startBtn)}</button>
+          ${
+            introSeen()
+              ? `<div class="start-btns">
+            <button class="btn primary big start-btn" data-act="continue" data-autofocus>${esc(G.continueBtn)}</button>
+            <button class="btn big start-btn sub" data-act="restart">${esc(G.restartBtn)}</button>
+          </div>`
+              : `<button class="btn primary big start-btn" data-act="start" data-autofocus>${esc(G.startBtn)}</button>`
+          }
           <p class="disclaimer">${esc(G.disclaimer)}</p>
         </div>`,
       footer: `<p class="ver">ver ${esc(D.meta.version)}</p>`,
     });
     actions.start = () => (introSeen() ? scenarioMenu() : beginFirstPlay());
+    actions.continue = scenarioMenu;
+    // はじめから（Ver.4.1〜）：警告のあと、このブラウザの記録をすべて消して、はじめの物語から始める
+    actions.restart = () =>
+      confirmModal({
+        title: G.restartTitle,
+        body: `<p>${esc(G.restartBody)}</p>`,
+        yes: G.restartYes,
+        no: G.restartNo,
+        yesClass: "danger",
+        onYes: () => {
+          resetAllRecords();
+          beginFirstPlay();
+        },
+      });
+  }
+  // 名前・一人称・はじめの物語を見た記録・3シナリオの行動ログを消す
+  function resetAllRecords() {
+    const keys = [NAME_KEY, FP_KEY, INTRO_KEY, LOG_KEY];
+    [window.FLOOD_DATA, window.TSUNAMI_DATA].forEach((d) => d && d.meta && d.meta.logKey && keys.push(d.meta.logKey));
+    keys.forEach((k) => {
+      try {
+        localStorage.removeItem(k);
+      } catch (err) {}
+    });
+    playerName = "";
+    firstPerson = D.player.firstPersons[0];
   }
   // はじめて遊ぶとき：最初の依頼を、はじめの物語つきで始める
   function beginFirstPlay() {
