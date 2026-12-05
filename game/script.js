@@ -59,7 +59,6 @@
       finalSafety: null,
       openedAfterFail: [], // 安全チェック不合格のあとに確認した資料
       playerName: "", // 名前の入力画面で決めた主人公の名前
-      firstPerson: "", // 名前の入力画面で選んだ一人称
       satisfaction: null, // {misaki, yui}
       result: null, // GOOD / NORMAL / BAD
       sceneLog: [],
@@ -110,17 +109,16 @@
   /* ---------------- ユーティリティ ---------------- */
   // 主人公の名前（名前の入力画面で決める。文章中の {なまえ} を置きかえる）
   const NAME_KEY = "amePlanner.playerName";
-  const FP_KEY = "amePlanner.firstPerson"; // 一人称（文章中の {一人称} を置きかえる）
+  // 一人称を選ぶ仕組みは Ver.4.3 でなくした。前に保存した一人称は「はじめから」で消すためにキーだけ残す
+  const FP_KEY = "amePlanner.firstPerson";
   let playerName = "";
-  let firstPerson = D.player.firstPersons[0];
+
   try {
     playerName = localStorage.getItem(NAME_KEY) || "";
-    const fp = localStorage.getItem(FP_KEY);
-    if (fp && D.player.firstPersons.includes(fp)) firstPerson = fp;
   } catch (err) {}
-  // {なまえ}・{一人称} を置きかえる（1文字ずつ表示する会話でも置きかえた文字を出すため。Ver.3.9〜）
+  // {なまえ} を置きかえる（1文字ずつ表示する会話でも置きかえた文字を出すため。Ver.3.9〜）
   function fillName(s) {
-    return String(s).replace(/\{なまえ\}/g, playerName).replace(/\{一人称\}/g, firstPerson);
+    return String(s).replace(/\{なまえ\}/g, playerName);
   }
   function esc(s) {
     return fillName(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -130,12 +128,33 @@
     if (!c || !c.icon) return "";
     return `<span class="avatar ${extra || ""}" style="--c:${c.color}" aria-hidden="true">${esc(c.icon)}</span>`;
   }
+  /* --- 本番の素材があるか確かめる（Ver.4.3〜） ---
+   * 起動時に画像を読み込んでみて、読めたものだけ本番の画像を使う。読めないもの（まだ置いていない素材）は仮の絵を出す。
+   * まだ置いていない画像は、開発者ツールに「見つからない」と1回ずつ出るが、動作には影響しない。 */
+  const imgOk = new Map(); // パス → true（読めた）／false（ない・確認中）
+  function probeImage(path) {
+    if (!path || imgOk.has(path)) return;
+    imgOk.set(path, false);
+    const im = new Image();
+    im.onload = () => imgOk.set(path, true);
+    im.src = path;
+  }
+  function hasImage(path) {
+    return !!path && imgOk.get(path) === true;
+  }
+  function spotPhotoPath(spot, index) {
+    return D.assets.spotPhoto.replace("{id}", spot).replace("{n}", index);
+  }
+  Object.values(D.characters).forEach((c) => probeImage(c.portrait));
+  Object.keys(D.spots).forEach((id) => [0, 1, 2].forEach((n) => probeImage(spotPhotoPath(id, n))));
+  [D.assets.cover, D.assets.slope, D.assets.slopeZoom].forEach(probeImage);
+
   // 立ち絵（画像がなければ仮の立ち絵）
   function portrait(who, speaking) {
     const c = CHARS[who];
     if (!c) return "";
     const cls = `portrait ${speaking ? "speaking" : ""}`;
-    if (c.portrait) return `<img class="${cls}" src="${esc(c.portrait)}" alt="${esc(c.name)}" decoding="async">`;
+    if (c.portrait && imgOk.get(c.portrait) !== false) return `<img class="${cls}" src="${esc(c.portrait)}" alt="${esc(c.name)}" decoding="async">`;
     return `<div class="${cls} ph" style="--c:${c.color}" aria-label="${esc(c.name)}（仮の立ち絵）">
         <span class="ph-head"></span><span class="ph-body"></span>
         <span class="ph-name">${esc(c.name)}</span><span class="ph-tag">立ち絵（仮）</span>
@@ -235,8 +254,14 @@
     artCache.set(key, url);
     return url;
   }
+  // 観光地の写真：本番の写真（D.assets.spotPhoto）があればそれを、なければ仮の絵を出す。label は仮の絵のときだけ出す
+  function photoSrc(spot, index) {
+    const p = spotPhotoPath(spot, index);
+    return hasImage(p) ? p : art(spot, index);
+  }
   function photo(spot, index, cls, label) {
-    return `<span class="photo ${cls || ""}"><img src="${art(spot, index)}" alt="${esc(SPOTS[spot].name)}の写真（仮）" loading="lazy" decoding="async">${label ? `<span class="photo-tag">${esc(label)}</span>` : ""}</span>`;
+    const real = hasImage(spotPhotoPath(spot, index));
+    return `<span class="photo ${cls || ""}"><img src="${photoSrc(spot, index)}" alt="${esc(SPOTS[spot].name)}の写真${real ? "" : "（仮）"}" loading="lazy" decoding="async">${label && !real ? `<span class="photo-tag">${esc(label)}</span>` : ""}</span>`;
   }
 
   /* ---------------- 判定（Ver.2.2 から変更なし） ---------------- */
@@ -456,7 +481,7 @@
   function openViewer(spot, index) {
     gameState.viewedPhotos++;
     viewerEl.innerHTML = `<div class="viewer-box" role="dialog" aria-modal="true" aria-label="写真の拡大">
-        <img src="${art(spot, index)}" alt="${esc(SPOTS[spot].name)}の写真（仮）">
+        <img src="${photoSrc(spot, index)}" alt="${esc(SPOTS[spot].name)}の写真${hasImage(spotPhotoPath(spot, index)) ? "" : "（仮）"}">
         <button class="pill light" data-v="close">${esc(D.reviews.viewerClose)}</button>
       </div>`;
     viewerEl.hidden = false;
@@ -710,7 +735,6 @@
       } catch (err) {}
     });
     playerName = "";
-    firstPerson = D.player.firstPersons[0];
   }
   // はじめて遊ぶとき：最初の依頼を、はじめの物語つきで始める
   function beginFirstPlay() {
@@ -783,46 +807,54 @@
     dialogueSegments(G.intro, fin, { scene: G.introScene, bg: "lobby", skip: fin });
   }
 
-  // 名前の入力（最初の会話の前）
+  // 名前の入力（最初の会話の前）。Ver.4.3 から、お手伝い用の名札に名前を書く形
   function nameScreen() {
     const P = D.player;
     render({
       scene: D.scenes.s1,
       bg: "lobby-dim",
+      cls: "name-screen",
       body: `
-        <form class="mission big name-box" data-name-form>
-          <span class="mission-tag">${esc(P.tag)}</span>
-          <label class="mission-title" for="playerName">${esc(P.title)}</label>
-          <input id="playerName" class="name-input" type="text" maxlength="${P.maxLength}" placeholder="${esc(P.placeholder)}" value="${esc(playerName)}" autocomplete="off" data-autofocus>
-          <p class="small">${esc(P.note)}</p>
-          <p class="fp-title" id="fpTitle">${esc(P.firstPersonTitle)}</p>
-          <div class="fp-list" role="radiogroup" aria-labelledby="fpTitle">
-            ${P.firstPersons
-              .map((fp) => `<label class="fp-item"><input type="radio" name="firstPerson" value="${esc(fp)}"${fp === firstPerson ? " checked" : ""}><span>${esc(fp)}</span></label>`)
-              .join("")}
+        <form class="name-tag-wrap" data-name-form>
+          <p class="name-lead">${esc(P.lead)}</p>
+          <div class="name-tag">
+            <span class="name-tag-clip" aria-hidden="true"></span>
+            <p class="name-tag-inn">${esc(P.tagInn)}</p>
+            <p class="name-tag-role">${esc(P.tagRole)}</p>
+            <label class="sr-only" for="playerName">${esc(P.title)}</label>
+            <input id="playerName" class="name-tag-input" type="text" maxlength="${P.maxLength}" placeholder="${esc(P.placeholder)}" value="${esc(playerName)}" autocomplete="off" data-autofocus>
+            <p class="name-tag-foot">${esc(P.tagFoot)}</p>
           </div>
+          <p class="name-note">${esc(P.note)}</p>
         </form>`,
       footer: `<button class="btn primary" data-act="go">${esc(P.button)}</button>`,
     });
     const input = screenEl.querySelector("#playerName");
     const btn = screenEl.querySelector('[data-act="go"]');
-    const sync = () => (btn.disabled = !input.value.trim());
+    const tag = screenEl.querySelector(".name-tag");
+    const sync = () => {
+      btn.disabled = !input.value.trim();
+      tag.classList.toggle("filled", !!input.value.trim());
+    };
     input.addEventListener("input", sync);
     sync();
+    let done = false;
     const go = () => {
       const v = input.value.trim().slice(0, P.maxLength);
-      if (!v) return;
-      const fp = screenEl.querySelector('input[name="firstPerson"]:checked');
+      if (!v || done) return;
+      done = true;
       playerName = v;
-      firstPerson = fp ? fp.value : P.firstPersons[0];
       gameState.playerName = v;
-      gameState.firstPerson = firstPerson;
       try {
         localStorage.setItem(NAME_KEY, v);
-        localStorage.setItem(FP_KEY, firstPerson);
       } catch (err) {}
-      if (withIntro) gameIntro();
-      else scene1();
+      // 名札を胸につけるように、まっすぐにして少し縮める（約0.7秒）。そのあと次へ
+      input.blur();
+      input.readOnly = true;
+      btn.disabled = true;
+      tag.classList.add("pinned");
+      const reduce = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
+      setTimeout(() => (withIntro ? gameIntro() : scene1()), reduce ? 0 : 750);
     };
     screenEl.querySelector("[data-name-form]").addEventListener("submit", (e) => {
       e.preventDefault();
@@ -1235,7 +1267,11 @@
   // 表紙の中身（表紙の画面と、一覧で表紙をめくる動きの両方で使う）
   function coverInner() {
     const P = D.pamphlet;
-    return `<div class="cover-art" aria-hidden="true">${photo("garden", 2, "cover-photo")}<span class="photo-tag">${esc(P.coverNote)}</span></div>
+    // 表紙の絵（D.assets.cover）があればそれを、なければ植物園の仮の写真と「表紙イラスト（仮）」を出す
+    const cover = hasImage(D.assets.cover)
+      ? `<span class="photo cover-photo"><img src="${esc(D.assets.cover)}" alt="" decoding="async"></span>`
+      : `${photo("garden", 2, "cover-photo")}<span class="photo-tag">${esc(P.coverNote)}</span>`;
+    return `<div class="cover-art" aria-hidden="true">${cover}</div>
          <p class="cover-sub">${esc(P.coverSub)}</p>
          <h2 class="cover-title">${esc(P.coverTitle).split(" ").map((w) => `<span>${w}</span>`).join(" ")}</h2>
          <p class="cover-tap">${esc(P.tapToOpen)}</p>`;
@@ -1367,6 +1403,12 @@
   }
 
   function slopeSvg(zoom) {
+    // 本番の写真（D.assets.slope／slopeZoom）があればそれを出す（Ver.4.3〜）
+    const real = zoom ? D.assets.slopeZoom : D.assets.slope;
+    if (hasImage(real)) {
+      const label = zoom ? "拡大した斜面の写真：土の間から水が湧き出している" : "湧水が確認された斜面の写真";
+      return `<img class="photo-svg photo-real" src="${esc(real)}" alt="${label}" decoding="async">`;
+    }
     if (zoom) {
       return `<svg class="photo-svg" viewBox="0 0 300 170" role="img" aria-label="拡大した斜面の写真：土の間から水が湧き出している">
         <rect width="300" height="170" fill="#8a7352"/>

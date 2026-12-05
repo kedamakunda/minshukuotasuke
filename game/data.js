@@ -19,7 +19,7 @@ window.GAME_DATA = {
     title: "雨の日の観光プランナー",
     subtitle: "エピソード：土砂災害",
     scenarioId: "landslide", // 将来：flood（洪水）／tsunami（津波）
-    version: "4.2",
+    version: "4.3",
     town: "花守町",
     inn: "花守荘",
     disclaimer:
@@ -30,10 +30,23 @@ window.GAME_DATA = {
     // portrait：立ち絵の画像パス（未完成のあいだは null → 仮の立ち絵を表示）
     me: { name: "わたし", color: "#4a7bd0", icon: "私", portrait: null },
     think: { name: "わたし（心の声）", color: "#4a7bd0", icon: "" },
-    mom: { name: "母", color: "#d07a4a", icon: "母", portrait: null },
+    // 母の立ち絵は assets/chara/mom.png を置くと表示される（ないあいだは仮の立ち絵。Ver.4.3〜）
+    mom: { name: "母", color: "#d07a4a", icon: "母", portrait: "assets/chara/mom.png" },
     misaki: { name: "美咲", color: "#3f9a6b", icon: "美", portrait: "assets/chara/misaki.png" },
     yui: { name: "結衣", color: "#c25a8a", icon: "結", portrait: "assets/chara/yui.png" },
     sys: { name: "", color: "#777", icon: "" },
+  },
+
+  /* ---------- 本番の素材の置き場所（Ver.4.3〜） ----------
+   * ここに書いた場所に画像を置くと、自動でその画像が表示される。置いていないあいだは仮の絵を出す。
+   * 観光地の写真：{id} は観光地（garden・clockCafe・glass・museum・kominka・shrine）、{n} は 0〜2。
+   *   0：代表の写真（プラン作成の地図・プランの一覧・たびログ）／1：ガイドブックの詳細（たびログにも）／2：たびログ
+   *   1200×900（4:3）。たびログの一覧では真ん中を正方形に切り抜く。 */
+  assets: {
+    spotPhoto: "assets/spot/{id}-{n}.jpg",
+    cover: "assets/pamphlet/cover.jpg", // ガイドブックの表紙（1200×900）
+    slope: "assets/notice/slope.jpg", // 地域のお知らせ：湧水が確認された斜面（1200×680）
+    slopeZoom: "assets/notice/slope-zoom.jpg", // 同じ斜面の拡大（1200×680）
   },
 
   scenes: {
@@ -242,18 +255,19 @@ window.GAME_DATA = {
     breakfast: { who: "both", text: "明日の朝は、民宿の朝食を予約している" },
   },
 
-  /* ---------- 名前の入力（最初の会話の前。Ver.3.1〜） ----------
-   * 会話などの文章に {なまえ} と書くと、入力した名前に置きかわる。例：["mom", "{なまえ}、ちょっと来て"]
-   * {一人称} と書くと、選んだ一人称に置きかわる。例：["me", "{一人称}にできるかな……"] */
+  /* ---------- 名前の入力（最初の会話の前。Ver.3.1〜。Ver.4.3 から名札の形） ----------
+   * お手伝い用の名札に名前を書く画面。一人称は選ばない（主人公のセリフは一人称を使わずに書く）。
+   * 会話などの文章に {なまえ} と書くと、入力した名前に置きかわる。例：["mom", "{なまえ}、ちょっと来て"] */
   player: {
-    tag: "はじめに",
-    title: "あなたの名前を教えてください",
+    lead: "お手伝い用の名札に、名前を書こう",
+    title: "名札に書く名前", // 入力欄の名前（画面の読み上げ用）
+    tagInn: "民宿 花守荘",
+    tagRole: "おてつだい",
+    tagFoot: "よろしくお願いします",
     note: "会話の中で、この名前で呼ばれます。",
-    placeholder: "例：はな",
+    placeholder: "なまえ",
     maxLength: 8,
-    button: "この名前ではじめる",
-    firstPersonTitle: "自分のことを何と呼びますか？",
-    firstPersons: ["わたし", "ぼく", "おれ", "うち"], // 最初のものが、はじめに選ばれている
+    button: "名札をつける",
   },
 
   /* ---------- ① 宿泊客からの相談 ---------- */
@@ -288,7 +302,7 @@ window.GAME_DATA = {
         ["yui", "晴れのつもりで予定を立ててしまったから"],
         ["misaki", "考えるにもここまでの移動でへとへとで、2人とも頭が回らなくて……"],
         ["mom", "{なまえ}、代わりにプランを考えてみたら"],
-        ["me", "えっ、{一人称}が！？"],
+        ["me", "えっ、プランを！？"],
         ["me", "おすすめの場所は知ってるけど、人の旅行プランを考えるなんて初めてだし……"],
         ["mom", "大丈夫。観光ガイドブックも地図もあるし、調べながら考えてみればいいよ"],
         ["misaki", "ありがとうございます！地元の人のおすすめなら安心ですね"],
