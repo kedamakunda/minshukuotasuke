@@ -50,7 +50,8 @@
       viewedWeatherArticle: false,
       viewedBosaiSite: false,
       hazardDiscovered: null, // {at, round, openedCountBefore}
-      viewedNoticePhoto: false,
+      visitorHeard: false, // 近所のおじいさんの話を聞いたか（Ver.4.4〜。お知らせの写真の拡大 viewedNoticePhoto は廃止）
+      visitorChoice: null, // おじいさんへの返事："warn"（前兆かもしれないと呼びかけた）／"ignore"（風の音だと思った）
       basicIssues: [], // 提出前の基本条件チェックで見つかった問題
       safetyChecks: [], // {round, plan, pass, issues, at}
       firstPlan: null,
@@ -87,7 +88,6 @@
       mapMode: "tourist",
       mapPin: null,
       legendKey: null,
-      photoZoom: false,
       planMemo: false, // プラン作成画面で調査メモを表示中か
       introHint: true,
       introVoiceDone: false, // 「ほかにも、…」を会話の枠で読んだか（読んだあとは上に1行で出す。Ver.3.7〜）
@@ -147,7 +147,7 @@
   }
   Object.values(D.characters).forEach((c) => probeImage(c.portrait));
   Object.keys(D.spots).forEach((id) => [0, 1, 2].forEach((n) => probeImage(spotPhotoPath(id, n))));
-  [D.assets.cover, D.assets.slope, D.assets.slopeZoom].forEach(probeImage);
+  [D.assets.cover, D.assets.signs].forEach(probeImage);
 
   // 立ち絵（画像がなければ仮の立ち絵）
   function portrait(who, speaking) {
@@ -277,7 +277,7 @@
     planEntries(plan).forEach(([slot, id]) => {
       const s = SPOTS[id];
       if (s.risk === "landslideZone" && cond.longRain) issues.push({ slot, spot: id, type: "hazard" });
-      if (cond.closedRoads.includes(s.road)) issues.push({ slot, spot: id, type: "road" });
+      if (cond.riskyRoads.includes(s.road)) issues.push({ slot, spot: id, type: "road" });
     });
     return { pass: issues.length === 0, issues };
   }
@@ -1182,6 +1182,11 @@
       gameState.tutorial = "plan";
     }
     const step = tutStep();
+    // 地域のお知らせを読んでロビーに戻ったとき、近所のおじいさんが訪ねてくる（チュートリアルのあと・1回だけ。Ver.4.4〜）
+    if (step === "done" && !gameState.visitorHeard && gameState.openedMaterials.some((m) => m.key === "notice")) {
+      gameState.visitorHeard = true;
+      return visitorScene();
+    }
     updateHotspots();
     tutHotspots();
     const T = D.explore.tutorial;
@@ -1209,6 +1214,42 @@
     actions.hot = openHotspot;
     actions.phone = () => (tutStep() === "done" ? openPhone() : null);
     actions.back = null;
+  }
+
+  // 近所のおじいさんの訪問：話を聞く → 主人公の返事を2つから選ぶ → 返事に応じた会話 →
+  // 調査メモに「青葉峠のあたりの物音」が加わり、ロビーに戻る（Ver.4.4〜）
+  function visitorScene() {
+    logScene("visitor");
+    recordOpen("visitor");
+    const V = D.visitor;
+    const opts = { scene: sceneName(), bg: "lobby", cast: ["neighbor", "mom"] };
+    dialogue(V.lines, () =>
+      choiceScreen(V.prompt, V.choices, (c) => {
+        gameState.visitorChoice = c.id;
+        logScene("visitor:" + c.id);
+        dialogue(c.lines, () => {
+          addFacts(["aoba_sound"], "visitor");
+          lobby();
+        }, opts);
+      }, opts)
+    );
+  }
+
+  // 会話の中で主人公の返事を選ぶ画面（下に心の声の問いかけ、その上に選択肢のボタン）
+  function choiceScreen(prompt, choices, onPick, opts) {
+    const cast = (opts.cast || ["mom"]).map((w) => portrait(w, false)).join("");
+    render({
+      scene: opts.scene,
+      bg: opts.bg || "lobby",
+      cls: "talk-screen choice-screen",
+      body: `<div class="cast">${cast}</div>`,
+      footer: `
+        <div class="choice-list" role="group" aria-label="${esc(prompt)}">
+          ${choices.map((c, i) => `<button class="btn choice-btn" data-act="pick" data-arg="${i}"${i === 0 ? " data-autofocus" : ""}>${esc(c.label)}</button>`).join("")}
+        </div>
+        <div class="textbox think choice-prompt"><span class="line">${esc(prompt)}</span></div>`,
+    });
+    actions.pick = (i) => onPick(choices[Number(i)]);
   }
 
   // （Ver.3.7 にあった「小さい画面で心の声の枠を上に出す」は、ほかの場面と同じく下に出すため Ver.3.8 でやめた。枠はタッチで消える）
@@ -1398,35 +1439,20 @@
   /* --- 地域のお知らせ（回覧板） --- */
   function openNotice() {
     recordOpen("notice");
-    addFacts(["notice_aoba"], "notice");
+    addFacts(["notice_signs"], "notice");
     noticeView();
   }
 
-  function slopeSvg(zoom) {
-    // 本番の写真（D.assets.slope／slopeZoom）があればそれを出す（Ver.4.3〜）
-    const real = zoom ? D.assets.slopeZoom : D.assets.slope;
-    if (hasImage(real)) {
-      const label = zoom ? "拡大した斜面の写真：土の間から水が湧き出している" : "湧水が確認された斜面の写真";
-      return `<img class="photo-svg photo-real" src="${esc(real)}" alt="${label}" decoding="async">`;
+  // 土砂災害の前兆の例（Ver.4.4〜）。本番の絵（D.assets.signs）があればそれを、なければ仮の絵（絵文字と文字の一覧）を出す
+  function signsArt() {
+    const N = D.notice;
+    if (hasImage(D.assets.signs)) {
+      return `<img class="signs-img" src="${esc(D.assets.signs)}" alt="${esc(N.signsTitle)}：${esc(N.signs.map((x) => x.text).join("、"))}" decoding="async">`;
     }
-    if (zoom) {
-      return `<svg class="photo-svg" viewBox="0 0 300 170" role="img" aria-label="拡大した斜面の写真：土の間から水が湧き出している">
-        <rect width="300" height="170" fill="#8a7352"/>
-        <path d="M0 40 Q80 20 150 45 T300 35 V0 H0 Z" fill="#5f7d3e"/>
-        <path d="M40 60 L70 90 L60 120 M200 55 L185 85 L205 110" stroke="#4d3d27" stroke-width="3" fill="none"/>
-        <ellipse cx="150" cy="78" rx="26" ry="12" fill="#5d4a30"/>
-        <path d="M140 80 Q135 115 120 170 M150 82 Q152 120 148 170 M160 80 Q170 115 182 170" stroke="#7fc4ef" stroke-width="7" fill="none" stroke-linecap="round" opacity=".9"/>
-        <circle cx="150" cy="95" r="52" fill="none" stroke="#e0503a" stroke-width="3" stroke-dasharray="6 4"/>
-      </svg>`;
-    }
-    return `<svg class="photo-svg" viewBox="0 0 300 170" role="img" aria-label="湧水が確認された斜面の写真">
-      <rect width="300" height="170" fill="#cfd8dc"/>
-      <path d="M0 170 L0 50 Q60 30 120 60 Q180 90 300 80 V170 Z" fill="#6d8f4e"/>
-      <path d="M60 170 L90 95 Q120 80 160 110 L190 170 Z" fill="#8a7352"/>
-      <path d="M124 108 Q122 135 118 170" stroke="#7fc4ef" stroke-width="3" fill="none"/>
-      <circle cx="124" cy="112" r="16" fill="none" stroke="#e0503a" stroke-width="2" stroke-dasharray="4 3"/>
-      <path d="M0 150 Q150 135 300 150" stroke="#9a9a9a" stroke-width="10" fill="none"/>
-    </svg>`;
+    return `<div class="signs-art">
+        <ul class="signs-list">${N.signs.map((x) => `<li><span class="signs-icon" aria-hidden="true">${x.icon}</span><span>${esc(x.text)}</span></li>`).join("")}</ul>
+        <span class="photo-tag">${esc(N.signsNote)}</span>
+      </div>`;
   }
 
   function noticeView() {
@@ -1445,9 +1471,8 @@
              <p class="article-title">⚠ ${esc(N.articleTitle)}</p>
              <ul class="notice-body">${N.body.map((p) => `<li>${esc(p)}</li>`).join("")}</ul>
              <p class="small align-r">${esc(N.from)}</p>
-             <button class="photo-btn" data-act="photo" aria-pressed="${ui.photoZoom}">${slopeSvg(ui.photoZoom)}</button>
-             <p class="small">${esc(ui.photoZoom ? N.photoZoomCaption : N.photoCaption)}</p>
-             ${ui.photoZoom ? `<div class="note">${esc(N.explain)}</div>` : ""}
+             <p class="signs-title">${esc(N.signsTitle)}</p>
+             ${signsArt()}
            </div>
          </div>
        </div>`,
@@ -1455,11 +1480,6 @@
     );
     actions.found = () => {
       gameState.firstSeen.notice = true;
-      noticeView();
-    };
-    actions.photo = () => {
-      ui.photoZoom = !ui.photoZoom;
-      if (ui.photoZoom) gameState.viewedNoticePhoto = true;
       noticeView();
     };
     actions.back = backToLobby;
@@ -2459,6 +2479,8 @@
     ["basicIssues", (l) => l.basicIssues.map((b) => b.id + (b.known ? "(known)" : "(unknown)")).join(" ")],
     ["knownWishes", (l) => l.knownWishes.join(" ")],
     ["knownFacts", (l) => (l.knownFacts || []).length],
+    ["visitorChoice", (l) => l.visitorChoice || ""], // Ver.4.4〜
+
   ];
   function toCsv(logs) {
     const cell = (v) => {

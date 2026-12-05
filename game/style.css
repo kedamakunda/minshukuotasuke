@@ -1464,3 +1464,19 @@ p { line-height: 1.7; margin: 0.4em 0; }
 .name-tag.pinned { transform: rotate(0) scale(.94); box-shadow: 0 4px 12px rgba(0,0,0,.3), inset 0 0 0 4px #fffaf0, inset 0 0 0 5px #d9c3a1, 0 0 0 6px rgba(240,180,41,.55); }
 @keyframes nameTagIn { from { opacity: 0; transform: translateY(-30px) rotate(-8deg); } to { opacity: 1; transform: rotate(-2.5deg); } }
 @media (prefers-reduced-motion: reduce) { .name-tag { animation: none; transition: none; } }
+
+/* ---------- 地域のお知らせ：土砂災害の前兆の例（Ver.4.4〜） ---------- */
+.signs-title { margin: 12px 0 6px; font-weight: bold; font-size: .9rem; }
+.signs-art { position: relative; border: 2px solid var(--line); border-radius: 10px; background: #fffaf0; padding: 10px 10px 26px; }
+.signs-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.signs-list li { display: flex; align-items: center; gap: 10px; font-size: .86rem; line-height: 1.5; }
+.signs-icon { flex: none; width: 36px; height: 36px; border-radius: 50%; background: #f3e3c3; display: flex; align-items: center; justify-content: center; font-size: 1.2rem; }
+.signs-img { display: block; width: 100%; height: auto; border: 2px solid var(--line); border-radius: 10px; }
+
+/* ---------- 会話の中の選択肢（Ver.4.4〜） ---------- */
+.choice-list { position: absolute; left: 10px; right: 10px; bottom: 100%; display: flex; flex-direction: column; gap: 10px; margin-bottom: 14px; z-index: 2; }
+.choice-btn { width: 100%; background: #fff; color: #2b3a46; border: 2px solid #2b3a46; box-shadow: 0 4px 12px rgba(0,0,0,.25); text-align: left; line-height: 1.5; animation: fadeUp .3s ease both; }
+.choice-btn + .choice-btn { animation-delay: .08s; }
+.choice-btn:active { transform: scale(.98); }
+.choice-prompt { cursor: default; }
+@media (prefers-reduced-motion: reduce) { .choice-btn { animation: none; } }

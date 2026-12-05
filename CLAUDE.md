@@ -41,7 +41,8 @@
 - チュートリアルの心の声（Ver.3.7〜）：`script.js` の `tutVoice`。画面を描いて約1秒後に会話の枠を出し、1文字ずつ表示、タッチで消す。消すと次に押す場所が点滅（`tut-blink`）。一度消したものは `ui.voiceDone` に記録。
 - 流れ：相談 → 資料調査（自由順・必須なし）→ 朝・昼・夕から2か所 → 母の安全チェック（安全性のみ。不合格時のみ1回修正、再不合格で BAD）→ 2人の満足度チェック → GOOD／NORMAL → 共通の振り返り。
 - ハザードマップは最初は隠し、天気予報の関連記事 → 防災情報サイトから発見するとマップのタブに追加される。観光マップには警戒区域を出さない。
-- 本番の素材（Ver.4.3〜）：`data.js` の `assets`（観光地の写真 `assets/spot/{id}-{n}.jpg`・表紙 `assets/pamphlet/cover.jpg`・斜面 `assets/notice/slope.jpg`／`slope-zoom.jpg`）と母の立ち絵 `assets/chara/mom.png`。起動時に読み込みを確かめ（`probeImage`）、置いてあれば本番の画像、なければ仮の絵（「（仮）」の札つき）を出す。
+- 本番の素材（Ver.4.3〜）：`data.js` の `assets`（観光地の写真 `assets/spot/{id}-{n}.jpg`・表紙 `assets/pamphlet/cover.jpg`・前兆の例の絵 `assets/notice/signs.png`）と立ち絵（母 `assets/chara/mom.png`・近所のおじいさん `assets/chara/neighbor.png`）。起動時に読み込みを確かめ（`probeImage`）、置いてあれば本番の画像、なければ仮の絵（「（仮）」の札つき）を出す。
+- 地域のお知らせ（Ver.4.4〜）：特定の場所の話は書かず、土砂災害の前兆（地鳴り・湧水など）に注意する呼びかけと前兆の例だけ。お知らせを読んでロビーに戻ると（チュートリアルのあと・1回だけ）近所のおじいさんが訪ねてきて「青葉峠のあたりで聞いたことのない音がした」と伝える（`visitor`・`visitorScene`。調査メモに `aoba_sound`）。そのあと主人公の返事を2つから選ぶ（`choiceScreen`）：「前兆かもしれない」と呼びかける（warn。おじいさんは早めに町の娘の家へ）／「風の音では」と気づかない（ignore）。選んだ返事は行動ログ `visitorChoice`（CSV にも列あり）。判定には影響しない。青葉峠線の通行止めはなくし、判定は `judge.safety.conditions.riskyRoads`（異変が伝えられている道路）。
 - 移動時間・滞在時間は未実装（`spots.stay`・`roads.travel` が予約枠）。
 - 動作確認の方法：リポジトリ直下で `python3 -m http.server` を起動し、ブラウザで `game/index.html?dev=1` を開いて `window.AmePlanner`（`startGame`・`state`・`safetyCheck`・`satisfaction`・`toCsv`・`loadLogs`）を使って自動プレイする。幅375px・320pxで横はみ出しがないことも確認する。
 - 自動プレイでは、要素に直接クリックを送らず、`document.elementFromPoint` でその位置の一番上にある要素を押す（実際のタップと同じ条件）。`#bg` と `#screen` の2層構成なので、重なりでタップが届かない不具合を見落とさないため（Ver.2.3 で発生）。
