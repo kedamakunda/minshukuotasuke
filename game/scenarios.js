@@ -23,7 +23,7 @@ window.INN_GAME = {
   restartNo: "もどる",
   menuBack: "‹ もどる",
   replayIntro: "はじめの物語をもう一度見る",
-  firstScenario: "landslide",
+  firstScenario: "tsunami",
   introScene: "はじめの物語",
   // 会話の書き方は data.js の intro と同じ（[話す人, 文章]。{なまえ} は主人公の名前に置きかわる）
   intro: [
@@ -51,29 +51,34 @@ window.INN_GAME = {
       ],
     },
   ],
+  // 遊ぶ順番（Ver.4.5〜）：津波 → 土砂災害 → 洪水。
+  // after に書いた依頼を最後まで遊ぶ（口コミまで進む）と、その依頼が解放される。?dev=1 のときは全部遊べる。
+  lockedNote: "「{title}」を終えると遊べます",
   scenarios: [
     {
       id: "tsunami",
-      no: "③",
+      no: "1",
       disaster: "津波",
       title: "港町の待ち合わせ",
       text: "お客さんの友人が、居場所を言う前に電話が切れてしまいました。SNSの写真を手がかりに探します。",
       tag: "第1話・試作",
     },
     {
+      id: "landslide",
+      no: "2",
+      disaster: "土砂災害",
+      title: "雨の日の観光プランナー",
+      text: "雨が続く町で、2人のお客さんに合う明日の観光プランを考えます。",
+      after: "tsunami",
+    },
+    {
       id: "flood",
-      no: "①",
+      no: "3",
       disaster: "洪水・内水氾濫",
       title: "あの日、行けなかったお店",
       text: "60代のお客さんが、子どもの頃に大雨で行けなかった和菓子屋を探しています。",
       tag: "試作",
-    },
-    {
-      id: "landslide",
-      no: "②",
-      disaster: "土砂災害",
-      title: "雨の日の観光プランナー",
-      text: "雨が続く町で、2人のお客さんに合う明日の観光プランを考えます。",
+      after: "landslide",
     },
   ],
   disclaimer: "登場する町・お店・地図・災害の記録は、すべてゲーム内の架空の情報です。",

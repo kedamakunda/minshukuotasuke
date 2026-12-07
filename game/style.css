@@ -797,6 +797,13 @@ p { line-height: 1.7; margin: 0.4em 0; }
 .case-dis { font-size: .72rem; font-weight: bold; color: #2363c9; display: flex; gap: 6px; align-items: center; }
 .case-tag { font-size: .62rem; background: var(--orange); color: #fff; border-radius: 6px; padding: 0 6px; }
 .case-title { font-size: 1rem; }
+/* まだ遊べない依頼（Ver.4.5〜。前の依頼を終えると解放） */
+.case-card.locked { background: rgba(235,235,235,.92); border-color: #9aa3aa; color: #777; cursor: not-allowed; box-shadow: none; }
+.case-card.locked:active { transform: none; }
+.case-card.locked .case-no { background: #9aa3aa; font-size: .9rem; }
+.case-card.locked .case-dis { color: #888; }
+.case-card.locked .case-tag { background: #b8bec3; }
+.case-lock { font-size: .72rem; color: #666; line-height: 1.4; margin-top: 2px; }
 .case-text { font-size: .76rem; color: #555; line-height: 1.5; }
 
 /* --- 町の背景（仮のイラスト）。ロビーと同じしくみで、背景に対する％で調べる場所を置く --- */
@@ -1480,3 +1487,87 @@ p { line-height: 1.7; margin: 0.4em 0; }
 .choice-btn:active { transform: scale(.98); }
 .choice-prompt { cursor: default; }
 @media (prefers-reduced-motion: reduce) { .choice-btn { animation: none; } }
+
+/* ===== 津波編（Ver.4.5 で作り直し）：SNSの写真・施設マップ・分かれ道・探索時間 ===== */
+.ts-time { display: inline-flex; align-items: center; gap: 3px; background: rgba(43,58,70,.9); color: #fff; border-radius: 999px; padding: 2px 10px; font-size: .74rem; white-space: nowrap; }
+.ts-time b { font-size: .9rem; }
+.ts-post-preview { width: min(58%, 210px); margin: 4px auto 0; background: #fff; border-radius: 12px; padding: 6px; box-shadow: 0 6px 18px rgba(0,0,0,.3); }
+.ts-post-photo { border-radius: 8px; overflow: hidden; line-height: 0; margin-top: 4px; }
+.ts-post-photo .snap { display: block; width: 100%; height: auto; }
+/* ストーリー形式の写真 */
+.story-view .content { padding: 6px 10px; display: flex; flex-direction: column; gap: 6px; overflow-y: auto; }
+.story-bars { display: flex; gap: 4px; }
+.story-bars .sb { flex: 1; height: 4px; border-radius: 2px; background: rgba(255,255,255,.3); }
+.story-bars .sb.done { background: rgba(255,255,255,.75); }
+.story-bars .sb.on { background: #fff; }
+.story-top { display: flex; align-items: center; gap: 8px; color: #fff; }
+.story-top .x-btn { float: none; margin: 0 0 0 auto; }
+.story-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.story-head small { display: block; font-size: .66rem; opacity: .8; font-weight: normal; }
+.story-view .story-head { color: #fff; }
+.ts-post-preview .story-head { color: #333; font-size: .78rem; }
+.story-count { font-size: .78rem; background: rgba(0,0,0,.45); color: #fff; border-radius: 999px; padding: 2px 8px; white-space: nowrap; }
+.story-stage { position: relative; flex: 1 1 auto; min-height: 0; display: flex; justify-content: center; align-items: flex-start; }
+.story-photo { position: relative; width: min(100%, calc((100dvh - 250px) * 9 / 16)); min-width: 200px; border-radius: 10px; overflow: hidden; line-height: 0; background: #222; }
+.story-photo .snap { display: block; width: 100%; height: auto; }
+.story-stage.zoomed { overflow: auto; display: block; max-height: calc(100dvh - 230px); border-radius: 10px; }
+.story-stage.zoomed .story-photo { width: 200%; max-width: none; }
+.clue-spot { position: absolute; padding: 0; border: 0; background: none; cursor: pointer; min-width: 44px; min-height: 44px; }
+.clue-spot .cs-ring { position: absolute; inset: 0; border: 3px solid #ffd54a; border-radius: 12px; box-shadow: 0 0 0 2px rgba(0,0,0,.35), 0 0 12px rgba(255,213,74,.8); animation: csPulse 1.6s ease-in-out infinite; }
+.clue-spot.got .cs-ring { border-color: #7fd6a2; box-shadow: 0 0 0 2px rgba(0,0,0,.3); animation: none; }
+.clue-spot .cs-check { position: absolute; right: -4px; top: -4px; width: 22px; height: 22px; border-radius: 50%; background: #2f7a55; color: #fff; font-size: .8rem; line-height: 22px; text-align: center; }
+.clue-spot:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+@keyframes csPulse { 50% { opacity: .45; } }
+.story-text { color: #fff; margin: 0; font-size: .92rem; }
+.story-hint { color: #ffe08a; margin: 0; font-size: .76rem; }
+.story-nav { display: flex; gap: 6px; }
+.story-nav .btn { flex: 1; min-width: 0; padding-left: 4px; padding-right: 4px; }
+.clue-sheet { clear: both; background: #fff; border-radius: 12px; padding: 12px; }
+.clue-sheet h2 { margin: 2px 0 8px; }
+.clue-crop { border-radius: 8px; overflow: hidden; line-height: 0; border: 2px solid #ddd; }
+.clue-crop .snap { display: block; width: 100%; height: auto; }
+.clue-text { font-size: .9rem; line-height: 1.6; }
+.clue-memo { font-size: .8rem; font-weight: bold; color: #2f7a55; margin: 6px 0 0; }
+.clue-memo.new { animation: fadeUp .3s ease; }
+.ts-plate-big { width: min(36%, 130px); margin: 10px auto 0; }
+.ts-plate-big.small { width: 90px; }
+.ts-guide-big { width: min(90%, 300px); margin: 10px auto 0; }
+.ts-guide-big.small { width: min(80%, 240px); }
+.ts-plate-big svg, .ts-guide-big svg { display: block; width: 100%; height: auto; }
+/* 施設マップ */
+.ts-map-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap; }
+.ts-map-head .map-title { margin: 0; }
+.ts-map-sheet .speech { margin: 6px 0; }
+.ts-filter { background: #fff8e1; border: 1px solid #f0c24a; border-radius: 8px; padding: 6px 8px; margin: 6px 0; font-size: .8rem; }
+.ts-filter.none { background: #f3f7fb; border-color: #d5e0ea; }
+.tf-title { margin: 0 0 4px; font-weight: bold; }
+.tf-chip { display: inline-block; background: #2b3a46; color: #fff; border-radius: 999px; padding: 1px 10px; margin: 2px 4px 2px 0; font-size: .74rem; }
+.ts-fac-list { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 6px 0; }
+.ts-fac { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; background: #fff; border: 2px solid #c9d3da; border-radius: 10px; padding: 6px 8px; min-height: 52px; cursor: pointer; font: inherit; transition: opacity .3s, filter .3s; }
+.ts-fac.sel { border-color: var(--orange); box-shadow: 0 0 0 2px rgba(240,160,40,.35); }
+.ts-fac .tsf-name { font-weight: bold; font-size: .82rem; line-height: 1.3; }
+.ts-fac .tsf-sub { font-size: .68rem; color: #666; display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.ts-fac.dim, .ts-pin.dim { opacity: .38; filter: grayscale(1); }
+.ts-fac.dim.sel { opacity: .75; }
+.ts-fac.dim-new, .ts-pin.dim-new { animation: tsDim 1.1s ease .25s both; }
+@keyframes tsDim { from { opacity: 1; filter: none; } to { opacity: .38; filter: grayscale(1); } }
+.ts-map .pin.ab.visited circle { fill: #2f7a55; }
+.ts-fac-card .miss-tags { margin: 2px 0 6px; }
+.ts-fac-card .miss { display: inline-block; background: #f1e3e3; color: #a33; border-radius: 6px; padding: 0 6px; margin-right: 4px; font-size: .72rem; font-weight: bold; }
+.ts-fac-card .hz-list { display: inline-flex; flex-wrap: wrap; gap: 3px; align-items: center; font-size: .74rem; }
+.ts-go small { font-size: .72rem; font-weight: normal; margin-left: 2px; }
+/* 現地：写真と見比べる */
+
+.ts-compare { margin-top: 4px; }
+.ts-compare.cols-3 { grid-template-columns: 1fr 1fr 1fr; }
+.talk-extra .ts-top { position: static; margin-bottom: 6px; }
+.ts-photo-btns { position: absolute; left: 14px; bottom: 14px; display: flex; gap: 8px; pointer-events: none; }
+.ts-photo-btns .phone-hot { position: static; pointer-events: auto !important; }
+.ts-memo-open { display: block; margin: 0 0 8px; }
+.end-time { font-size: .85rem; color: #555; margin: 6px 0 0; }
+.reflect .ts-signs.pair { display: flex; }
+.ts-talk .talk-extra { flex: 0 1 auto; max-height: 52%; }
+.ts-talk .cast { flex: 0 1 auto; min-height: 0; }
+.ts-talk .portrait { height: min(36vh, 320px); }
+.ts-talk .talk-extra .compare-grid { margin-top: 0; }
+.ts-look { margin: 6px 0 0; background: rgba(255,255,255,.92); border-radius: 10px; padding: 6px 10px; font-size: .8rem; line-height: 1.5; }

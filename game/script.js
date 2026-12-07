@@ -678,6 +678,40 @@
       localStorage.setItem(INTRO_KEY, "1");
     } catch (err) {}
   }
+  // 最後まで遊んだ依頼の記録（Ver.4.5〜）。依頼一覧で、次の依頼を解放するのに使う。
+  // 記録がなくても、その依頼の行動ログに最後まで遊んだものがあれば終えたことにする（前のバージョンで遊んだ人のため）。
+  const CLEAR_KEY = "amePlanner.cleared";
+  function clearedList() {
+    try {
+      const v = JSON.parse(localStorage.getItem(CLEAR_KEY) || "[]");
+      return Array.isArray(v) ? v : [];
+    } catch (err) {
+      return [];
+    }
+  }
+  function scenarioLogKey(id) {
+    if (id === D.meta.scenarioId) return LOG_KEY;
+    const d = [window.FLOOD_DATA, window.TSUNAMI_DATA].find((x) => x && x.meta && x.meta.scenarioId === id);
+    return d ? d.meta.logKey : null;
+  }
+  function isCleared(id) {
+    if (clearedList().includes(id)) return true;
+    const key = scenarioLogKey(id);
+    if (!key) return false;
+    try {
+      return (JSON.parse(localStorage.getItem(key) || "[]") || []).some((l) => l && l.finishedAt);
+    } catch (err) {
+      return false;
+    }
+  }
+  function markCleared(id) {
+    const list = clearedList();
+    if (!id || list.includes(id)) return;
+    list.push(id);
+    try {
+      localStorage.setItem(CLEAR_KEY, JSON.stringify(list));
+    } catch (err) {}
+  }
   function resetTop() {
     gameState = null;
     ext = null;
@@ -725,9 +759,9 @@
         },
       });
   }
-  // 名前・一人称・はじめの物語を見た記録・3シナリオの行動ログを消す
+  // 名前・一人称・はじめの物語を見た記録・終えた依頼の記録・3シナリオの行動ログを消す
   function resetAllRecords() {
-    const keys = [NAME_KEY, FP_KEY, INTRO_KEY, LOG_KEY];
+    const keys = [NAME_KEY, FP_KEY, INTRO_KEY, CLEAR_KEY, LOG_KEY];
     [window.FLOOD_DATA, window.TSUNAMI_DATA].forEach((d) => d && d.meta && d.meta.logKey && keys.push(d.meta.logKey));
     keys.forEach((k) => {
       try {
@@ -738,13 +772,16 @@
   }
   // はじめて遊ぶとき：最初の依頼を、はじめの物語つきで始める
   function beginFirstPlay() {
-    const G = window.INN_GAME;
-    if (G.firstScenario === D.meta.scenarioId) return startGame({ intro: true });
-    const sc = (window.InnScenarios || {})[G.firstScenario];
-    if (sc) sc.start();
+    // 名前の入力 → はじめの物語は、最初の依頼がどれでも同じ。物語のあと firstScenario を始める（gameIntro）
+    startGame({ intro: true });
   }
 
   // 依頼一覧（シナリオを選ぶ）
+  // 依頼の解放（Ver.4.5〜）：after の依頼を終えるまで遊べない。?dev=1 のときは全部遊べる。
+  // その依頼自体をもう終えている（前のバージョンで遊んだ）ときも遊べる
+  function locked(c) {
+    return !!(c.after && !DEV && !isCleared(c.after) && !isCleared(c.id));
+  }
   function scenarioMenu() {
     resetTop();
     const G = window.INN_GAME;
@@ -759,13 +796,17 @@
           <p class="case-pick">${esc(G.pick)}</p>
           <div class="case-list">
             ${G.scenarios
-              .map(
-                (c, i) => `<button class="case-card" data-act="pick" data-arg="${esc(c.id)}" ${i === 0 ? "data-autofocus" : ""}>
-                  <span class="case-no">${esc(c.no)}</span>
+              .map((c, i) => {
+                const lock = locked(c);
+                const prev = lock ? G.scenarios.find((x) => x.id === c.after) : null;
+                return `<button class="case-card${lock ? " locked" : ""}" ${lock ? "disabled" : `data-act="pick" data-arg="${esc(c.id)}"`} ${i === 0 ? "data-autofocus" : ""}>
+                  <span class="case-no">${lock ? "🔒" : esc(c.no)}</span>
                   <span class="case-body"><span class="case-dis">${esc(c.disaster)}${c.tag ? `<span class="case-tag">${esc(c.tag)}</span>` : ""}</span>
-                  <b class="case-title">「${esc(c.title)}」</b></span>
-                </button>`
-              )
+                  <b class="case-title">「${esc(c.title)}」</b>${
+                    lock ? `<span class="case-lock">${esc(G.lockedNote.replace("{title}", prev ? prev.title : ""))}</span>` : ""
+                  }</span>
+                </button>`;
+              })
               .join("")}
           </div>
           <button class="intro-replay" data-act="replay">${esc(G.replayIntro)}</button>
@@ -796,13 +837,18 @@
     nameScreen();
   }
 
-  // はじめの物語（ゲーム全体のイントロ。Ver.3.9〜）→ そのまま土砂災害編の最初の会話へ
+  // はじめの物語（ゲーム全体のイントロ。Ver.3.9〜）→ そのまま最初の依頼（firstScenario）へ
   function gameIntro() {
     logScene("prologue");
     const G = window.INN_GAME;
     const fin = () => {
       markIntroSeen();
-      scene1();
+      // 最初の依頼（scenarios.js の firstScenario。Ver.4.5〜は津波編）へ
+      const first = G.firstScenario;
+      if (first === D.meta.scenarioId) return scene1();
+      const sc = (window.InnScenarios || {})[first];
+      if (sc) sc.start();
+      else scene1();
     };
     dialogueSegments(G.intro, fin, { scene: G.introScene, bg: "lobby", skip: fin });
   }
@@ -2337,6 +2383,8 @@
    * スマホに通知が届く → タップすると口コミが開く → 「振り返りへ」で done。 */
   function innReview(R, done, opts) {
     opts = opts || {};
+    // 口コミまで進んだら、その依頼を終えたことにする（次の依頼が解放される。Ver.4.5〜）
+    markCleared(ext && ext.id ? ext.id : D.meta.scenarioId);
     const U = D.innReviewUi;
     const app = D.phone.apps.find((a) => a.id === "reviews");
     const icon = `<span class="app-icon rv-icon" style="--c:${app.color}" aria-hidden="true">${app.icon}</span>`;
@@ -2635,6 +2683,8 @@
   window.InnKit = {
     D,
     DEV,
+    probeImage, // 本番の画像があるか確かめる（Ver.4.5〜。津波編の背景で使用）
+    hasImage,
     esc,
     avatar,
     portrait,
