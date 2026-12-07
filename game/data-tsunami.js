@@ -137,6 +137,8 @@ window.TSUNAMI_DATA = {
     zoom: "🔍 拡大",
     zoomOff: "🔍 元に戻す",
     close: "閉じる",
+    toMap: "マップへ", // マップから開いたときの戻るボタン
+    reflect: "マップで、施設と照らし合わせてみよう", // 照らし合わせに使う手がかりの説明を読んだあと（タッチでマップへ）
     added: "調査メモに書きました",
     again: "調査メモに書いてあります",
     caution: "※写真は、コウキさんが少し前に通った場所の手がかり。いまいる場所とは限らない。",
@@ -146,10 +148,11 @@ window.TSUNAMI_DATA = {
         time: "52分前",
         text: "猫発見！ 🐈",
         image: "assets/tsunami/sns-1.jpg",
-        overlay: { sign: { kind: "tsunamiBldg", x: 16, y: 56, w: 17 } },
+        overlay: { sign: { kind: "area", x: 16, y: 54, w: 17 } }, // 仮の絵のとき
+        imgOverlay: { sign: { kind: "area", x: 50.1, y: 47, w: 41.5 } }, // 写真の標識の上に、ゲームの「避難場所」の標識を重ねる
         clues: [
-          { id: "p1_sign", label: "塀の標識", x: 12, y: 53, w: 26, h: 18 },
-          { id: "p1_cat", label: "塀の上の猫", x: 52, y: 37, w: 26, h: 16 },
+          { id: "p1_sign", label: "塀の標識", x: 47, y: 45, w: 46, h: 37 },
+          { id: "p1_cat", label: "塀の上の猫", x: 10, y: 16, w: 60, h: 28 },
         ],
       },
       {
@@ -158,7 +161,8 @@ window.TSUNAMI_DATA = {
         text: "まだ追いかけてる 🐾",
         image: "assets/tsunami/sns-2.jpg",
         overlay: { plate: { value: "3.2", x: 33, y: 44, w: 20 } },
-        clues: [{ id: "p2_elev", label: "電柱の海抜表示", x: 29, y: 41, w: 28, h: 21 }],
+        imgOverlay: {},
+        clues: [{ id: "p2_elev", label: "電柱の海抜表示", x: 21, y: 32, w: 45, h: 34 }],
       },
       {
         id: 3,
@@ -166,9 +170,10 @@ window.TSUNAMI_DATA = {
         text: "どこ行くの〜",
         image: "assets/tsunami/sns-3.jpg",
         overlay: { guide: { x: 56, y: 26, w: 38 } },
+        imgOverlay: {},
         clues: [
-          { id: "p3_sign", label: "誘導標識", x: 54, y: 23, w: 42, h: 15 },
-          { id: "p3_cat", label: "道を歩く猫", x: 38, y: 55, w: 22, h: 13 },
+          { id: "p3_sign", label: "誘導標識", x: 52, y: 28, w: 47, h: 17 },
+          { id: "p3_cat", label: "道を歩く猫", x: 1, y: 52, w: 21, h: 24 },
         ],
       },
       {
@@ -178,8 +183,8 @@ window.TSUNAMI_DATA = {
         image: "assets/tsunami/sns-4.jpg",
         overlay: {},
         clues: [
-          { id: "p4_mark", label: "ポストと家", x: 6, y: 30, w: 60, h: 46 },
-          { id: "p4_cat", label: "走る猫", x: 64, y: 66, w: 26, h: 13 },
+          { id: "p4_mark", label: "ポストとフェンス", x: 0, y: 18, w: 50, h: 56 },
+          { id: "p4_cat", label: "歩く猫", x: 73, y: 40, w: 20, h: 30 },
         ],
       },
       {
@@ -188,7 +193,7 @@ window.TSUNAMI_DATA = {
         text: "やっと休憩してくれた ☺",
         image: "assets/tsunami/sns-5.jpg",
         overlay: {},
-        clues: [{ id: "p5_bench", label: "ベンチ", x: 14, y: 48, w: 70, h: 28 }],
+        clues: [{ id: "p5_bench", label: "ベンチ", x: 4, y: 34, w: 92, h: 48 }],
       },
     ],
   },
@@ -198,16 +203,16 @@ window.TSUNAMI_DATA = {
     p1_sign: {
       photo: 1,
       title: "塀の標識",
-      sign: "tsunamiBldg",
-      text: "「津波避難ビル」の標識。津波から避難するために使える建物を示す図記号です。",
-      memo: "写真①：塀に「津波避難ビル」の標識がある",
-      know: ["def_bldg"],
+      sign: "area",
+      text: "「避難場所」の標識。下の表で、この避難場所が使える災害がわかる。土石流・がけ崩れ・地すべり・洪水・大規模な火事は○、高潮・津波は×。",
+      memo: "写真①：塀に「避難場所」の標識（高潮・津波は×、ほかは○）",
+      know: ["def_evac"],
     },
     p1_cat: {
       photo: 1,
       title: "塀の上の猫",
-      text: "茶色いしまもようの猫。コウキさんは、この猫を追いかけていたみたい。",
-      memo: "写真①：塀の上に、茶色いしまもようの猫",
+      text: "茶色と白の猫。コウキさんは、この猫を追いかけていたみたい。",
+      memo: "写真①：塀の上に、茶色と白の猫",
     },
     p2_elev: {
       photo: 2,
@@ -233,21 +238,21 @@ window.TSUNAMI_DATA = {
     },
     p4_mark: {
       photo: 4,
-      title: "ポストと家",
-      text: "赤い郵便ポストと、青い屋根の家が写っている。",
-      memo: "写真④：赤い郵便ポストと、青い屋根の家",
+      title: "ポストとフェンス",
+      text: "緑色のフェンスの前に、赤い郵便ポストが立っている。",
+      memo: "写真④：緑色のフェンスと、赤い郵便ポスト",
     },
     p4_cat: {
       photo: 4,
-      title: "走る猫",
-      text: "写真③の猫と同じ、茶色いしまもようの猫が走っている。",
-      memo: "写真④：同じ猫が走っている",
+      title: "歩く猫",
+      text: "写真③の猫と同じ、茶色と白の猫が歩いている。",
+      memo: "写真④：同じ猫が歩いている",
     },
     p5_bench: {
       photo: 5,
       title: "ベンチ",
-      text: "大きな松の木の下にある、緑色のベンチ。そばで猫が休んでいる。",
-      memo: "写真⑤：大きな松の木の下の、緑色のベンチ",
+      text: "大きな木の下にある、木のベンチ。横にあじさいの鉢植えがあり、猫が休んでいる。",
+      memo: "写真⑤：大きな木の下の、木のベンチ（あじさいの鉢植え）",
     },
   },
 
@@ -257,13 +262,14 @@ window.TSUNAMI_DATA = {
     def_emergency: "指定緊急避難場所：災害の危険から命を守るため、緊急的に避難する場所。津波・洪水・地震など、災害の種類ごとに指定される",
     def_bldg: "津波避難ビル：津波から避難するために使える建物。この図記号の標識で示される",
     def_area: "津波避難場所：津波から避難するための高台などの場所。この図記号の標識で示される",
+    def_evac: "避難場所の標識：緑の図記号の下に、災害の種類ごとの○×があり、その避難場所が使える災害を示す。×の災害では使えない",
     def_elev: "海抜表示：その地点の地面の高さ（海面からの高さ）。津波の高さや、浸水の深さではない",
     def_guide: "誘導標識：避難先の名前と、そこへ向かう方向（矢印）や距離を示す標識",
   },
 
   /* ---------- 施設マップ（駅の南、歩いて約30分の範囲）。すべて仮のデータ ----------
-   * signs：その施設に付いている標識（図記号を描くもの）。shelter（避難所）・tsunami（津波避難場所）・tsunamiBldg（津波避難ビル）
-   * emergency：指定緊急避難場所として対応する災害の種類（空なら指定なし）。elevation：周辺の海抜。plate：現地の電柱の海抜表示
+   * signs：その施設に付いている標識（図記号を描くもの）。area（避難場所。emergency の○×の表つき）・shelter（避難所）・tsunamiBldg（津波避難ビル）
+   * emergency：指定緊急避難場所として対応する災害の種類（hazards の id。空なら指定なし）。elevation：周辺の海抜。plate：現地の電柱の海抜表示
    * x・y：マップ上の位置（340×380 の図に対する座標） */
   mapUi: {
     title: "花守町 避難施設マップ（駅の南側）",
@@ -273,11 +279,13 @@ window.TSUNAMI_DATA = {
     go: "ここへ行く",
     visited: "調べた",
     cost: "移動と探索に {n} 分",
+    introLead: "駅の南の方だと、この範囲かな", // ミッション開始直後だけ（会話と同じ画面の下の枠）。タッチでSNSの写真へ
+    snsLead: "手掛かりになりそうなものをタッチして調べよう", // そのあとSNSの写真を開いたときのひとこと
     lead: "コウキさんは、駅から南のほうへ歩いていたみたい。写真の手がかりと、施設の情報を見比べてみよう。",
     filterTitle: "写真の手がかりで照らし合わせ",
     filterNone: "写真の中の手がかりを見つけると、ここで施設と照らし合わせられます。",
     filters: {
-      sign: { clue: "p1_sign", label: "写真①の標識：津波避難ビル", miss: "標識が違う" },
+      sign: { clue: "p1_sign", label: "写真①の標識：高潮・津波だけ×の避難場所", miss: "対応する災害が違う" },
       elev: { clue: "p2_elev", label: "写真②の海抜：3.2m（約3m）", miss: "海抜が違う" },
     },
     labels: {
@@ -308,10 +316,10 @@ window.TSUNAMI_DATA = {
       area: "中町地区",
       type: "学校",
       shelter: true,
-      emergency: ["地震", "洪水"],
+      emergency: ["debris", "slope", "flood", "fire"],
       elevation: 12,
       plate: "12.4",
-      signs: ["shelter"],
+      signs: ["area", "shelter"],
       x: 150,
       y: 96,
     },
@@ -320,10 +328,10 @@ window.TSUNAMI_DATA = {
       area: "花守丘",
       type: "公共施設",
       shelter: true,
-      emergency: ["津波", "地震"],
+      emergency: ["flood", "fire", "tsunami"],
       elevation: 20,
       plate: "19.8",
-      signs: ["tsunami", "shelter"],
+      signs: ["area", "shelter"],
       x: 66,
       y: 172,
     },
@@ -332,22 +340,22 @@ window.TSUNAMI_DATA = {
       area: "潮見丘",
       type: "公園",
       shelter: false,
-      emergency: ["津波", "地震"],
+      emergency: ["debris", "flood", "fire", "tsunami"],
       elevation: 22,
       plate: "22.3",
-      signs: ["tsunami"],
+      signs: ["area"],
       x: 276,
       y: 128,
     },
     school: {
       name: "海辺小学校",
       area: "浜通り地区",
-      type: "学校（校舎が津波避難ビル）",
+      type: "学校",
       shelter: true,
-      emergency: ["津波", "地震"],
+      emergency: ["debris", "slope", "flood", "fire"],
       elevation: 3,
       plate: "3.2",
-      signs: ["tsunamiBldg", "shelter"],
+      signs: ["area", "shelter"],
       x: 76,
       y: 270,
     },
@@ -356,10 +364,10 @@ window.TSUNAMI_DATA = {
       area: "浜通り地区",
       type: "公共施設",
       shelter: true,
-      emergency: [],
+      emergency: ["debris", "slope", "fire"],
       elevation: 3,
       plate: "3.4",
-      signs: ["shelter"],
+      signs: ["area", "shelter"],
       x: 128,
       y: 306,
     },
@@ -368,10 +376,10 @@ window.TSUNAMI_DATA = {
       area: "汐入地区",
       type: "広場",
       shelter: false,
-      emergency: ["地震"],
+      emergency: ["fire"],
       elevation: 3,
       plate: "2.9",
-      signs: [],
+      signs: ["area"],
       x: 196,
       y: 240,
     },
@@ -380,17 +388,18 @@ window.TSUNAMI_DATA = {
       area: "港町地区",
       type: "民間のビル（津波避難ビル）",
       shelter: false,
-      emergency: ["津波"],
+      emergency: ["flood", "tsunami"],
       elevation: 5,
       plate: "5.1",
-      signs: ["tsunamiBldg"],
+      signs: ["area", "tsunamiBldg"],
       x: 262,
       y: 276,
     },
   },
   answer: "school",
-  // 照らし合わせの条件（写真①：津波避難ビルの標識、写真②：周辺の海抜 約3m）
-  match: { sign: "tsunamiBldg", elevation: 3 },
+  // 照らし合わせの条件（写真①：避難場所の標識の○×〈高潮・津波だけ×〉、写真②：周辺の海抜 約3m）
+  // 標識だけだと花守中学校と海辺小学校、海抜だけだと海辺小学校・浜通り公民館・汐入ふれあい広場が残る
+  match: { hazards: ["debris", "slope", "flood", "fire"], elevation: 3 },
 
   /* ---------- 施設に着いたとき ---------- */
   arrive: {
@@ -446,13 +455,13 @@ window.TSUNAMI_DATA = {
     lead: "写真⑤のベンチは、どれだろう？",
     hotspots: [
       { id: "blue", label: "青いベンチ", x: 8, y: 63, ax: 0 },
-      { id: "green", label: "松の木の下のベンチ", x: 50, y: 54 },
+      { id: "green", label: "大きな木の下のベンチ", x: 50, y: 54 },
       { id: "stone", label: "石のベンチ", x: 92, y: 70, ax: 1 },
     ],
     answer: "green",
     wrong: {
       blue: "自動販売機の横の、青いベンチ。写真⑤のベンチとは色が違う。",
-      stone: "花だんの前の、石のベンチ。写真⑤には、こんな花だんは写っていなかった。",
+      stone: "花だんの前の、石のベンチ。写真⑤のベンチは木でできていた。",
     },
   },
 
@@ -504,7 +513,7 @@ window.TSUNAMI_DATA = {
       ["koki", "えっと……猫と一緒にベンチで休んでるんだけど……。"],
       ["koki", "あっ、近くに場所の名前が書いてある！"],
       // 場所の名前（仮の文案）
-      ["koki", "「浜通り緑道」だって。大きな松の木の下の、緑色のベンチにいるよ"],
+      ["koki", "「浜通り緑道」だって。大きな木の下の、木のベンチにいるよ"],
       ["wataru", "あっ、そこならわかる！"],
       ["me", "ここからなら、すぐに向かえそうですね。"],
       ["wataru", "はい！ 行きましょう！"],
@@ -536,7 +545,16 @@ window.TSUNAMI_DATA = {
   },
 
   /* ---------- 標識（JIS Z 8210 を参考にした簡略化したイメージ） ---------- */
+  // 避難場所の標識の「対応する災害」の表に並べる災害の種類
+  hazards: [
+    { id: "debris", name: "土石流", en: "Debris flow" },
+    { id: "slope", name: "がけ崩れ・地すべり", en: "Steep slope failure, landslide" },
+    { id: "flood", name: "洪水", en: "Flood from rivers" },
+    { id: "fire", name: "大規模な火事", en: "Fire disasters" },
+    { id: "tsunami", name: "高潮・津波", en: "Storm surge / Tsunami" },
+  ],
   signs: {
+    area: { name: "避難場所", en: "Evacuation Area", desc: "広い場所へ駆けこむ人の図記号と、災害の種類ごとの○×の表" },
     shelter: { name: "避難所", en: "Evacuation Shelter", desc: "建物へ入る人の図記号" },
     tsunami: { name: "津波避難場所", en: "Tsunami Evacuation Area", desc: "津波と、高台へ向かう人の図記号" },
     tsunamiBldg: { name: "津波避難ビル", en: "Tsunami Evacuation Building", desc: "津波と、建物の階段を上る人の図記号" },
@@ -577,7 +595,7 @@ window.TSUNAMI_DATA = {
     sections: [
       {
         head: "避難所と指定緊急避難場所",
-        visual: ["shelter", "tsunami"],
+        visual: ["shelter", "area"],
         body: [
           "指定避難所は、災害で家に住めなくなった人などが、しばらく過ごす施設。",
           "指定緊急避難場所は、災害の危険から命を守るため、すぐに逃げる場所。同じ施設が両方に指定されることもあります。",
@@ -590,10 +608,11 @@ window.TSUNAMI_DATA = {
       },
       {
         head: "災害の種類で指定が違う",
-        visual: null,
+        visual: ["area"],
+        hz: true,
         body: [
-          "指定緊急避難場所は、津波・洪水・地震など、災害の種類ごとに指定されます。",
-          "ほかの災害の避難場所でも、津波には対応していないことがあります。対応する災害の種類を確かめましょう。",
+          "指定緊急避難場所は、洪水・土石流・高潮・津波・大規模な火事など、災害の種類ごとに指定されます。避難場所の標識の表で、○の災害にだけ使えます。",
+          "今回の写真の避難場所は、ほかの災害は○でも、高潮・津波は×でした。津波のときは、津波に○の場所や津波避難ビルへ逃げましょう。",
         ],
       },
       {

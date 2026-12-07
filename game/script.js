@@ -797,13 +797,14 @@
           <div class="case-list">
             ${G.scenarios
               .map((c, i) => {
-                const lock = locked(c);
-                const prev = lock ? G.scenarios.find((x) => x.id === c.after) : null;
+                const soon = !!c.soon; // 準備中（Ver.4.6〜）
+                const lock = soon || locked(c);
+                const prev = lock && !soon ? G.scenarios.find((x) => x.id === c.after) : null;
                 return `<button class="case-card${lock ? " locked" : ""}" ${lock ? "disabled" : `data-act="pick" data-arg="${esc(c.id)}"`} ${i === 0 ? "data-autofocus" : ""}>
                   <span class="case-no">${lock ? "🔒" : esc(c.no)}</span>
                   <span class="case-body"><span class="case-dis">${esc(c.disaster)}${c.tag ? `<span class="case-tag">${esc(c.tag)}</span>` : ""}</span>
                   <b class="case-title">「${esc(c.title)}」</b>${
-                    lock ? `<span class="case-lock">${esc(G.lockedNote.replace("{title}", prev ? prev.title : ""))}</span>` : ""
+                    lock && !soon ? `<span class="case-lock">${esc(G.lockedNote.replace("{title}", prev ? prev.title : ""))}</span>` : ""
                   }</span>
                 </button>`;
               })

@@ -99,7 +99,23 @@
     U = newUi();
     K.begin({ id: T.meta.scenarioId, finished: () => !!(S && S.finishedAt), dev: openDev }, T.characters);
     logScene("intro");
-    K.dialogue(T.intro, callRing, { scene: T.scenes.intro, bg: "lobby", cast: CAST });
+    K.dialogue(T.intro, callRing, sk({ scene: T.scenes.intro, bg: "lobby", cast: CAST }));
+  }
+  // 最初の会話（依頼〜電話〜SNSの投稿を見せてもらう）は「会話をスキップ」でミッションへ飛ばせる（Ver.4.6〜。土砂災害編と同じボタン）
+  function skipTalk() {
+    S.skipped = (S.skipped || []).concat({ what: "talk", at: now() });
+    logScene("skip");
+    mission();
+  }
+  const sk = (o) => Object.assign(o, { skip: skipTalk });
+  // 会話以外の画面（着信）にも、同じスキップのボタンを出す
+  function addSkipButton() {
+    const tr = document.querySelector("#screen .top-right");
+    if (!tr) return;
+    const U2 = K.D.ui;
+    tr.insertAdjacentHTML("afterbegin", `<button class="icon-btn skip-btn" data-act="skipTalk">${esc(U2.skipTalk)} ≫</button>`);
+    K.actions.skipTalk = () =>
+      K.confirmModal({ title: U2.skipTalkTitle, body: `<p>${esc(U2.skipTalkBody)}</p>`, yes: U2.skipYes, no: U2.skipNo, onYes: skipTalk });
   }
   function callCard(C, cls) {
     return `<div class="call-card ringing" role="img" aria-label="${esc(C.caller)}から${esc(C.ringing)}">
@@ -122,12 +138,13 @@
       body: `<div class="fb-label">${esc(C.label)}</div>${callCard(C)}`,
       footer: `<button class="btn primary big" data-act="go" data-autofocus>${esc(C.answer)}</button>`,
     });
-    const o = (text, ended) => ({ scene: T.scenes.flashback, bg: "lobby-dim", cls: "flashback", cast: CAST, extra: callBadge(C.caller, text, ended, C.label) });
+    addSkipButton();
+    const o = (text, ended) => sk({ scene: T.scenes.flashback, bg: "lobby-dim", cls: "flashback", cast: CAST, extra: callBadge(C.caller, text, ended, C.label) });
     K.actions.go = () => K.dialogue(C.lines, () => K.dialogue(C.after, afterCall, o(C.ended, true)), o(C.talking));
   }
   function afterCall() {
     logScene("lobby");
-    const o = { scene: T.scenes.intro, bg: "lobby", cast: CAST };
+    const o = sk({ scene: T.scenes.intro, bg: "lobby", cast: CAST });
     K.dialogue(T.afterCall, () => K.dialogue(T.showPost, mission, Object.assign({}, o, { extra: postPreview() })), o);
   }
   // ワタルさんが見せてくれた画面（写真①の小さな表示）
@@ -151,8 +168,39 @@
       S.stage = "choose";
       logScene("map");
       U.viewKey = null;
+      // はじめてのマップ：範囲を見せるひとこと → すぐSNSの写真へ → 調べ方のひとこと（Ver.4.6〜。会話と同じ画面の下の枠に出す）
+      U.mapIntro = true;
       mapView();
+      sayOver(T.mapUi.introLead, () => {
+        U.mapIntro = false;
+        openStory(mapView, 0);
+        sayOver(T.mapUi.snsLead);
+      });
     };
+  }
+
+  // 今の画面の上に、会話と同じ形の枠（心の声）を出す。画面のどこをタッチしても次へ。出ている間はほかの操作はできない
+  function sayOver(text, done) {
+    const scr = document.getElementById("screen");
+    if (!scr) return done && done();
+    const old = scr.querySelector(".ts-voice");
+    if (old) old.remove();
+    scr.insertAdjacentHTML(
+      "beforeend",
+      `<div class="ts-voice" role="dialog" aria-label="${esc(text)}"><button class="textbox think ts-voice-box" data-autofocus>
+        <span class="line">${esc(text)}</span><span class="tap">タップで次へ ▼</span></button></div>`
+    );
+    const el = scr.querySelector(".ts-voice");
+    const btn = el.querySelector("button");
+    btn.focus({ preventScroll: true });
+    let closed = false;
+    el.addEventListener("click", (e) => {
+      e.stopPropagation();
+      if (closed) return;
+      closed = true;
+      el.remove();
+      if (done) done();
+    });
   }
 
   /* ---------------- 探索画面の共通（やること＋下部ボタン） ---------------- */
@@ -222,7 +270,10 @@
       bg: "dark",
       cls: "story-view",
       body: `<div class="story-bars" aria-hidden="true">${bars}</div>
-        <div class="story-top">${storyHead(p)}<span class="story-count">${i + 1} / ${PHOTOS.length}</span>${K.closeBtn(P.close)}</div>
+        <div class="story-top">${storyHead(p)}<span class="story-count">${i + 1} / ${PHOTOS.length}</span>${
+          // マップから開いたときは、はっきりした「マップへ」ボタンで戻る（Ver.4.6〜）
+          (U.storyRet || mapView) === mapView ? `<button class="ts-to-map" data-act="back">🗺 ${esc(P.toMap)}</button>` : K.closeBtn(P.close)
+        }</div>
         <div class="story-stage ${U.zoom ? "zoomed" : ""}" data-scroll="story">
           <div class="story-photo" id="storyPhoto">${photoSvg(p)}${spots}</div>
         </div>
@@ -280,8 +331,9 @@
     const spot = p.clues.find((x) => x.id === id);
     const added = addClue(id);
     recordOpen("clue:" + id);
+    const toMap = added && S.stage === "choose" && Object.values(T.mapUi.filters).some((f) => f.clue === id);
     let detail = "";
-    if (c.sign) detail = signPlates([c.sign], "big");
+    if (c.sign) detail = signPlates([c.sign], "big", answerHz());
     else if (c.plate) detail = `<div class="ts-plate-big">${plateFigure(c.plate)}</div>`;
     else if (c.guide) detail = `<div class="ts-guide-big">${guideFigure("right")}</div>`;
     U.viewKey = "clue";
@@ -299,17 +351,25 @@
           ${c.sign || c.guide ? `<p class="small">${esc(T.signNote)}</p>` : ""}
           <p class="clue-memo ${added ? "new" : ""}">📒 ${esc(added ? T.sns.added : T.sns.again)}</p>
         </div>`,
-      footer: `<button class="btn primary" data-act="back" data-autofocus>写真にもどる</button>`,
+      // マップに使う手がかり：ボタンは出さず、説明を読み終えて下の会話の枠をタッチすると、そのままマップへ戻って反映する
+      footer: toMap
+        ? `<button class="textbox ts-read-next" data-act="toMap" data-autofocus><span class="line">${esc(T.sns.reflect)}</span><span class="tap">タップで次へ ▼</span></button>`
+        : `<button class="btn primary" data-act="back" data-autofocus>写真にもどる</button>`,
     });
     if (added) K.toast(T.sns.added);
     K.actions.back = storyView;
+    // マップの照らし合わせに使う手がかりを新しく見つけたら、すぐマップに戻って反映する（Ver.4.6〜）
+    K.actions.toMap = () => {
+      U.viewKey = null;
+      mapView();
+    };
   }
   // 手がかりのまわりを切り出す範囲（写真は 360×640）
   function cropBox(c) {
     const cx = ((c.x + c.w / 2) / 100) * 360;
     const cy = ((c.y + c.h / 2) / 100) * 640;
     const w = Math.max((c.w / 100) * 360 * 1.5, 150);
-    const h = w * 0.75;
+    const h = Math.max(w * 0.75, (c.h / 100) * 640 * 1.15); // 縦長の手がかり（標識など）は全体が入る高さに
     return `${(cx - w / 2).toFixed(1)} ${(cy - h / 2).toFixed(1)} ${w.toFixed(1)} ${h.toFixed(1)}`;
   }
 
@@ -353,13 +413,18 @@
     const f = T.facilities[k];
     const F = T.mapUi.filters;
     const out = [];
-    if (hasClue(F.sign.clue) && !f.signs.includes(T.match.sign)) out.push(F.sign.miss);
+    const sameHz = f.emergency.length === T.match.hazards.length && T.match.hazards.every((h) => f.emergency.includes(h));
+    if (hasClue(F.sign.clue) && !(f.signs.includes("area") && sameHz)) out.push(F.sign.miss);
     if (hasClue(F.elev.clue) && f.elevation !== T.match.elevation) out.push(F.elev.miss);
     return out;
   }
   function visitOf(k) {
     return S.visits.find((v) => v.fac === k);
   }
+  // 施設の防災標識（と「施設の種類」の（津波避難ビル）などの注記）は、写真の標識（p1_sign）を調べてから見られる（Ver.4.6〜）
+  const signsKnown = () => hasClue(T.mapUi.filters.sign.clue);
+  // 施設の一覧と照らし合わせは、写真の手がかりを1つ見つけてから出す（Ver.4.6〜）
+  const listShown = () => Object.values(T.mapUi.filters).some((f) => hasClue(f.clue));
   function facCard(k) {
     const M = T.mapUi;
     const L = M.labels;
@@ -371,11 +436,11 @@
         ${ms.length ? `<p class="miss-tags">${ms.map((m) => `<span class="miss">${esc(m)}</span>`).join("")}</p>` : ""}
         <dl>
           <dt>${esc(L.area)}</dt><dd>${esc(f.area)}</dd>
-          <dt>${esc(L.type)}</dt><dd>${esc(f.type)}</dd>
+          <dt>${esc(L.type)}</dt><dd>${esc(signsKnown() ? f.type : f.type.replace(/（[^）]*）/g, ""))}</dd>
           <dt>${esc(L.shelter)}</dt><dd>${esc(f.shelter ? L.yes : L.no)}</dd>
-          <dt>${esc(L.emergency)}</dt><dd>${esc(f.emergency.length ? L.yes : L.no)}${f.emergency.length ? `<br><span class="hz-list">${esc(L.hazards)}：${f.emergency.map((h) => `<span class="hz-tag">${esc(h)}</span>`).join(" ")}</span>` : ""}</dd>
+          <dt>${esc(L.emergency)}</dt><dd>${esc(f.emergency.length ? L.yes : L.no)}${f.emergency.length ? `<br><span class="hz-list">${esc(L.hazards)}：</span>${hzTable(f.emergency)}` : ""}</dd>
           <dt>${esc(L.elevation)}</dt><dd>約${f.elevation}m</dd>
-          <dt>${esc(L.signs)}</dt><dd>${f.signs.length ? signPlates(f.signs, "mini") + " " + f.signs.map((s) => esc(T.signs[s].name)).join("・") : "－"}</dd>
+          ${signsKnown() ? `<dt>${esc(L.signs)}</dt><dd>${f.signs.length ? signPlates(f.signs, "mini") + " " + f.signs.map((s) => esc(signLabel(s, f.emergency))).join("・") : "－"}</dd>` : ""}
         </dl>
         ${v ? `<p class="small">${esc(v.right ? T.memo.visitRight : T.memo.visitWrong)}</p>` : ""}
         <button class="btn primary ts-go" data-act="go">${esc(M.go)}<small>（${esc(fill(M.cost, { n: T.timeCost.facility }))}）</small></button>
@@ -400,7 +465,7 @@
       const v = visitOf(k);
       return `<button class="ts-fac ${ms.length ? "dim" : "match"} ${animate && ms.length ? "dim-new" : ""} ${U.mapSel === k ? "sel" : ""}" data-act="sel" data-arg="${k}" aria-pressed="${U.mapSel === k}">
           <span class="tsf-name">${esc(f.name)}</span>
-          <span class="tsf-sub">${esc(f.area)}${f.signs.length ? " " + signPlates(f.signs, "mini") : ""}</span>
+           <span class="tsf-sub">${esc(f.area)}${signsKnown() && f.signs.length ? " " + signPlates(f.signs, "mini") : ""}</span>
           ${v ? `<span class="visit-tag on">${esc(M.visited)}</span>` : ""}
         </button>`;
     }).join("");
@@ -408,15 +473,15 @@
       "map",
       `<div class="map-sheet ts-map-sheet">
          <div class="ts-map-head"><p class="map-title">${esc(M.title)}</p>${timeChip()}</div>
-         ${K.thinkBubble(M.lead)}
+         ${U.mapIntro ? "" : K.thinkBubble(M.lead)}
          <div class="map-box">${townMap(animate)}</div>
          <p class="small">${esc(M.range)}${esc(M.rangeNote)}</p>
-         ${filterBox()}
-         <div class="ts-fac-list" role="group" aria-label="施設">${list}</div>
+         ${listShown() ? `${filterBox()}
+         <div class="ts-fac-list" role="group" aria-label="施設">${list}</div>` : ""}
          ${U.mapSel ? facCard(U.mapSel) : `<p class="pt-info">${esc(M.hint)}</p>`}
          <p class="small">${esc(M.note)}</p>
        </div>`,
-      { self: mapView, cls: "map-view" }
+      { self: mapView, cls: "map-view" + (U.mapIntro ? " ts-map-intro" : "") }
     );
     const a = K.actions;
     a.sel = (k) => {
@@ -424,8 +489,8 @@
       recordOpen("map:" + k);
       const f = T.facilities[k];
       addKnow(["def_shelter", "def_emergency"]);
-      if (f.signs.includes("tsunami")) addKnow(["def_area"]);
-      if (f.signs.includes("tsunamiBldg")) addKnow(["def_bldg"]);
+      if (signsKnown() && f.signs.includes("area")) addKnow(["def_evac"]);
+      if (signsKnown() && f.signs.includes("tsunamiBldg")) addKnow(["def_bldg"]);
       mapView();
     };
     a.go = () => U.mapSel && goFacility(U.mapSel);
@@ -443,7 +508,7 @@
     U.viewKey = null;
     setScene("ts-fac-" + k, sceneArt("fac", k), []);
     const A = T.arrive;
-    const look = fill(A.look, { signs: f.signs.length ? f.signs.map((s) => T.signs[s].name).join("・") : A.noSign, plate: f.plate });
+    const look = fill(A.look, { signs: f.signs.length ? f.signs.map((s) => signLabel(s, f.emergency)).join("・") : A.noSign, plate: f.plate });
     const extra = `${placeTop(f.name, "")}${compareGrid([1, 2], "fac", k)}<p class="ts-look">${esc(fill(A.lead, { name: f.name }))}${esc(look)}</p>`;
     if (right) {
       return K.dialogue(A.right, () => K.transition(A.toFork, forkStart), talkOpts(extra));
@@ -622,7 +687,7 @@
         ${R.sections
           .map((s) => {
             let fig = "";
-            if (s.visual) fig = signPlates(s.visual, "pair");
+            if (s.visual) fig = signPlates(s.visual, s.hz ? "big" : "pair", s.hz ? answerHz() : null);
             else if (s.plate) fig = `<div class="ts-plate-big small">${plateFigure(s.plate)}</div>`;
             else if (s.guide) fig = `<div class="ts-guide-big small">${guideFigure("right")}</div>`;
             return `<section class="reflect"><h3>${esc(s.head)}</h3>${fig}${s.body.map((p) => `<p>${esc(p)}</p>`).join("")}</section>`;
@@ -712,21 +777,72 @@
       return `${bg}${WAVE}<path d="M50 92 V14 H92 V92" stroke="#fff" stroke-width="6" fill="none"/>
         <path d="M56 86 H64 V74 H72 V62 H80 V50 H88" stroke="#fff" stroke-width="5" fill="none"/>${runner(72, 44, 0.5)}`;
     }
+    if (kind === "area") {
+      // 避難場所：広い場所（だ円）へ駆けこむ人
+      return `${bg}<ellipse cx="50" cy="80" rx="38" ry="11" fill="#fff"/>${runner(50, 60, 0.8)}`;
+    }
     // 津波（左下の波）と、高台（右の斜面）へ駆け上がる人
     return `${bg}<path d="M34 92 L93 32 V92 Z" fill="#fff"/>${WAVE}${runner(58, 52, 0.56)}`;
   }
-  function signFigure(kind, small) {
+  // 災害の種類の図記号（黒地に白。JIS Z 9098 を参考にした簡略化したイメージ。100×100）
+  function hzIcon(id) {
+    const bg = `<rect width="100" height="100" rx="3" fill="#1d1d1d"/>`;
+    const W = `fill="#fff"`;
+    const L = `stroke="#fff" fill="none" stroke-linecap="round"`;
+    if (id === "debris")
+      return `${bg}<path d="M8 14 L92 90 H8 Z" ${W}/><circle cx="26" cy="62" r="8" fill="#1d1d1d"/><circle cx="44" cy="76" r="7" fill="#1d1d1d"/><circle cx="20" cy="82" r="5" fill="#1d1d1d"/>`;
+    if (id === "slope")
+      return `${bg}<path d="M14 10 H40 V90 H14 Z" ${W}/><path d="M40 90 H92" ${L} stroke-width="6"/><circle cx="56" cy="40" r="7" ${W}/><circle cx="66" cy="60" r="6" ${W}/><circle cx="58" cy="78" r="8" ${W}/>`;
+    if (id === "flood")
+      return `${bg}${[30, 52, 74].map((y) => `<path d="M10 ${y} q10 -10 20 0 t20 0 t20 0 t20 0" ${L} stroke-width="7"/>`).join("")}`;
+    if (id === "fire")
+      return `${bg}<path d="M14 90 V56 L34 42 L54 56 V90 Z" ${W}/><path d="M60 90 C48 74 60 62 62 46 C70 56 72 40 70 26 C86 40 94 60 88 78 C84 88 74 92 60 90 Z" ${W}/>`;
+    // 高潮・津波：大きな波
+    return `${bg}<path d="M6 90 C2 56 30 26 62 30 C80 32 92 44 88 58 C80 46 62 46 56 60 C52 72 58 82 70 86 L72 90 Z" ${W}/>`;
+  }
+  // 避難場所の標識の「対応する災害」の表（○：使える、×：使えない）
+  function hzTable(hz) {
+    return `<span class="hz-table">${T.hazards
+      .map((h) => `<span class="hz-cell"><svg viewBox="0 0 100 100" aria-hidden="true">${hzIcon(h.id)}</svg><small>${esc(h.name)}</small><b class="${hz.includes(h.id) ? "ok" : "ng"}">${hz.includes(h.id) ? "○" : "×"}</b></span>`)
+      .join("")}</span>`;
+  }
+  const hzLabel = (hz) => T.hazards.map((h) => `${h.name}${hz.includes(h.id) ? "○" : "×"}`).join("・");
+  // 標識の名前（避難場所は、×の災害も添える）
+  function signLabel(kind, hz) {
     const s = T.signs[kind];
-    return `<figure class="ts-sign ${small ? "small" : ""}" role="img" aria-label="${esc(s.name)}の標識（${esc(s.desc)}）">
-        <svg viewBox="0 0 100 100" aria-hidden="true">${pictoInner(kind)}</svg>
-        <figcaption><b>${esc(s.name)}</b><small>${esc(s.en)}</small></figcaption>
+    if (kind !== "area") return s.name;
+    const ng = T.hazards.filter((h) => !hz.includes(h.id)).map((h) => h.name);
+    return `${s.name}（${ng.length ? ng.join("・") + "は×" : "すべて○"}）`;
+  }
+  function signFigure(kind, small, hz) {
+    const s = T.signs[kind];
+    const table = kind === "area" && hz ? hzTable(hz) : "";
+    return `<figure class="ts-sign ${small ? "small" : ""} ${table ? "with-hz" : ""}" role="img" aria-label="${esc(s.name)}の標識（${esc(s.desc)}${hz && kind === "area" ? "。" + esc(hzLabel(hz)) : ""}）">
+        <span class="ts-sign-main"><svg viewBox="0 0 100 100" aria-hidden="true">${pictoInner(kind)}</svg>
+        <figcaption><b>${esc(s.name)}</b><small>${esc(s.en)}</small></figcaption></span>${table}
       </figure>`;
   }
-  function signPlates(kinds, size) {
-    return `<span class="ts-signs ${size || ""}">${kinds.map((s) => signFigure(s)).join("")}</span>`;
+  // hz：避難場所の標識に付ける「対応する災害」（省くと表なし）
+  function signPlates(kinds, size, hz) {
+    return `<span class="ts-signs ${size || ""}">${kinds.map((s) => signFigure(s, false, size === "mini" ? null : hz)).join("")}</span>`;
   }
+  const answerHz = () => T.facilities[T.answer].emergency;
   // 景色の中の小さな標識（図記号＋名称の帯。小さいので文字は読めない）
-  function signInScene(kind, x, y, w) {
+  // 避難場所（area）は、図記号の下に災害の種類の図記号と○×を並べる（hz）
+  function signInScene(kind, x, y, w, hz) {
+    if (kind === "area" && hz) {
+      const cells = T.hazards
+        .map((h, i) => {
+          const cx = i * 20;
+          const ok = hz.includes(h.id);
+          return `<g transform="translate(${cx + 1} 104) scale(.18)">${hzIcon(h.id)}</g>
+            <text x="${cx + 10}" y="137" text-anchor="middle" font-size="15" font-weight="bold" fill="${ok ? "#1d1d1d" : "#c0392b"}">${ok ? "○" : "×"}</text>`;
+        })
+        .join("");
+      return `<g transform="translate(${x} ${y}) scale(${w / 100})">
+        <rect x="-5" y="-5" width="110" height="150" rx="5" fill="#fff" stroke="#bbb" stroke-width="2"/>
+        ${pictoInner(kind)}${cells}</g>`;
+    }
     return `<g transform="translate(${x} ${y}) scale(${w / 100})">
       <rect x="-5" y="-5" width="110" height="140" rx="5" fill="#fff" stroke="#bbb" stroke-width="2"/>
       ${pictoInner(kind)}<rect y="102" width="100" height="26" fill="${GREEN}"/><rect x="18" y="112" width="64" height="6" rx="3" fill="#fff" opacity=".85"/></g>`;
@@ -765,7 +881,7 @@
   function guideInScene(dir, x, y, w) {
     return `<g transform="translate(${x} ${y}) scale(${w / 260})">${guideInner(dir)}</g>`;
   }
-  // 猫（茶色いしまもよう）。pose：sit / walk（うしろ姿）/ run / lie
+  // 猫（茶色と白）。pose：sit / walk（うしろ姿）/ run / lie
   function cat(x, y, s, pose) {
     const c = "#c8873f";
     const d = "#8a5426";
@@ -802,11 +918,11 @@
 
   /* ---------- SNSの写真（縦長 360×640）。画像があれば画像＋重ねる絵 ---------- */
   function photoOverlay(p) {
-    const o = p.overlay || {};
+    const o = (K.hasImage(p.image) ? p.imgOverlay : p.overlay) || {};
     const X = (v) => (v / 100) * 360;
     const Y = (v) => (v / 100) * 640;
     let s = "";
-    if (o.sign) s += signInScene(o.sign.kind, X(o.sign.x), Y(o.sign.y), X(o.sign.w));
+    if (o.sign) s += signInScene(o.sign.kind, X(o.sign.x), Y(o.sign.y), X(o.sign.w), answerHz());
     if (o.plate) s += plateInScene(o.plate.value, X(o.plate.x), Y(o.plate.y), X(o.plate.w));
     if (o.guide) s += guideInScene("right", X(o.guide.x), Y(o.guide.y), X(o.guide.w));
     return s;
@@ -831,14 +947,14 @@
         ${pole(300, 150, 420)}${cat(178, 420, 0.8, "walk")}`;
     }
     if (n === 4) {
-      return `${SKY(360, 640)}<rect x="100" y="250" width="220" height="210" fill="#f3ead3"/><path d="M88 250 L210 170 L332 250 Z" fill="#3f6fb5"/>
-        <rect x="140" y="300" width="50" height="40" fill="#b9d2de"/><rect x="230" y="300" width="50" height="40" fill="#b9d2de"/><rect x="195" y="370" width="40" height="90" fill="#8a6a50"/>
-        ${ground}<rect x="40" y="360" width="46" height="100" rx="8" fill="#d23c32"/><rect x="48" y="376" width="30" height="6" fill="#222"/><rect x="58" y="460" width="10" height="30" fill="#555"/>
+      return `${SKY(360, 640)}${house(170, 230, 150, 130, "#efe3cc", "#9b6b4e")}
+        ${ground}<rect x="0" y="300" width="200" height="170" fill="none" stroke="#3aa08a" stroke-width="6"/>${[40, 80, 120, 160].map((x) => `<path d="M${x} 300 V470" stroke="#3aa08a" stroke-width="6"/>`).join("")}<path d="M0 300 L200 470 M0 470 L200 300" stroke="#7cc4b4" stroke-width="2" opacity=".6"/>
+        <rect x="40" y="360" width="46" height="100" rx="8" fill="#d23c32"/><rect x="48" y="376" width="30" height="6" fill="#222"/><rect x="58" y="460" width="10" height="30" fill="#555"/>
         ${cat(286, 500, 1, "run")}`;
     }
     return `<rect width="360" height="640" fill="#cfe6f2"/><rect y="300" width="360" height="340" fill="#a3c98e"/><path d="M0 520 Q180 480 360 520 V640 H0 Z" fill="#d9ccb4"/>
       <rect x="86" y="150" width="20" height="240" fill="#7a5a3a"/><ellipse cx="96" cy="150" rx="90" ry="34" fill="#4f7a45"/><ellipse cx="130" cy="110" rx="70" ry="26" fill="#5c8a50"/><ellipse cx="70" cy="196" rx="60" ry="22" fill="#4f7a45"/>
-      <rect x="90" y="360" width="200" height="16" rx="4" fill="#3e8f5a"/><rect x="90" y="330" width="200" height="12" rx="4" fill="#3e8f5a"/><path d="M104 376 v40 M276 376 v40" stroke="#555" stroke-width="7"/>
+      <rect x="90" y="360" width="200" height="16" rx="4" fill="#a47a52"/><rect x="90" y="330" width="200" height="12" rx="4" fill="#a47a52"/><rect x="300" y="380" width="44" height="40" rx="4" fill="#c27a4a"/><circle cx="310" cy="370" r="14" fill="#9b8fd6"/><circle cx="332" cy="366" r="14" fill="#8aa0e0"/><path d="M104 376 v40 M276 376 v40" stroke="#555" stroke-width="7"/>
       ${cat(268, 452, 1, "lie")}`;
   }
   // 写真の絵（box を渡すと、その範囲を切り出す）
@@ -879,7 +995,7 @@
       const o = BGD.facility;
       if (!img) art = `<rect y="-50" width="360" height="740" fill="#cfe6f2"/>${facBuilding(k)}<rect y="230" width="360" height="460" fill="#bdb6a8"/>${blockWall(0, 280, 230, 130)}${pole(AX(o.plate.x) + 13, 0, 520)}`;
       const W = AX(o.signs.w);
-      over = f.signs.map((s, i) => signInScene(s, AX(o.signs.x) + i * W * 1.25, AY(o.signs.y), W)).join("") + plateInScene(f.plate, AX(o.plate.x), AY(o.plate.y), AX(o.plate.w));
+      over = f.signs.map((s, i) => signInScene(s, AX(o.signs.x) + i * W * 1.25, AY(o.signs.y), W, f.emergency)).join("") + plateInScene(f.plate, AX(o.plate.x), AY(o.plate.y), AX(o.plate.w));
     } else if (key === "fork") {
       if (!img) art = photoArt(3).replace(cat(178, 420, 0.8, "walk"), "");
       const g = BGD.fork.guide;
@@ -897,7 +1013,7 @@
         art = `<rect y="-50" width="360" height="740" fill="#cfe6f2"/><rect y="200" width="360" height="490" fill="#a3c98e"/><path d="M120 690 Q170 400 200 200 H230 Q240 400 300 690 Z" fill="#d9ccb4"/>
           <rect x="0" y="340" width="26" height="70" fill="#c33"/><rect x="28" y="400" width="66" height="10" rx="3" fill="#3f6fb5"/><rect x="28" y="384" width="66" height="8" rx="3" fill="#3f6fb5"/><path d="M34 410 v20 M88 410 v20" stroke="#555" stroke-width="5"/>
           <rect x="140" y="130" width="14" height="200" fill="#7a5a3a"/><ellipse cx="148" cy="130" rx="74" ry="26" fill="#4f7a45"/><ellipse cx="170" cy="96" rx="56" ry="20" fill="#5c8a50"/>
-          <rect x="150" y="340" width="70" height="10" rx="3" fill="#3e8f5a"/><rect x="150" y="322" width="70" height="8" rx="3" fill="#3e8f5a"/><path d="M156 350 v22 M214 350 v22" stroke="#555" stroke-width="5"/>
+          <rect x="150" y="340" width="70" height="10" rx="3" fill="#a47a52"/><rect x="150" y="322" width="70" height="8" rx="3" fill="#a47a52"/><rect x="224" y="336" width="18" height="18" rx="3" fill="#c27a4a"/><circle cx="228" cy="330" r="7" fill="#9b8fd6"/><circle cx="238" cy="328" r="7" fill="#8aa0e0"/><path d="M156 350 v22 M214 350 v22" stroke="#555" stroke-width="5"/>
           <rect x="268" y="470" width="78" height="16" rx="3" fill="#b8b2a4"/><path d="M276 486 v14 M338 486 v14" stroke="#9a958c" stroke-width="8"/><ellipse cx="306" cy="530" rx="60" ry="16" fill="#e7a0b8"/>`;
       if (koki) {
         const q = BGD.bench.koki;
