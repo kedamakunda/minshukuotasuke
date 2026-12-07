@@ -1606,3 +1606,51 @@ p { line-height: 1.7; margin: 0.4em 0; }
 .ts-to-map { flex: none; margin-left: auto; white-space: nowrap; border: 0; border-radius: 999px; padding: 7px 12px; background: #fff; color: #23313a; font: inherit; font-size: .82rem; font-weight: bold; box-shadow: 0 2px 8px rgba(0,0,0,.35); cursor: pointer; }
 .ts-read-next { width: 100%; text-align: left; font: inherit; color: inherit; cursor: pointer; }
 .ts-read-next .line { font-weight: normal; }
+
+/* --- 津波編：写真①の標識の会話・2段の絞り込み（Ver.4.7〜） --- */
+.ts-sign-talk .talk-extra .clue-sheet { padding: 8px 10px; max-width: 340px; margin: 0 auto; }
+.ts-sign-talk .talk-extra .clue-sheet h2 { margin: 0 0 4px; font-size: 1rem; }
+.ts-sign-talk .talk-extra { display: flex; flex-direction: column; overflow: hidden; }
+.ts-sign-talk .talk-extra .clue-sheet { display: flex; flex-direction: column; min-height: 0; width: 100%; box-sizing: border-box; }
+.ts-sign-talk .talk-extra .clue-crop { flex: 1 1 auto; min-height: 0; display: flex; justify-content: center; }
+.ts-sign-talk .talk-extra .clue-crop svg { height: 100%; width: auto; max-width: 100%; max-height: 300px; display: block; }
+.ts-sign-talk.choice-screen .choice-btn { text-align: center; }
+.ts-sign-explain .clue-sheet .ts-signs { display: flex; justify-content: center; margin: 4px 0 8px; }
+.tf-steps { display: flex; flex-direction: column; gap: 4px; }
+.tf-step { margin: 0; background: #fff; border-radius: 6px; padding: 4px 6px; }
+.tf-step p { margin: 0; }
+.tf-step .tf-check { display: inline-block; width: 1.2em; color: #2f7a55; font-weight: bold; }
+.tf-step .tf-l { font-weight: bold; }
+.tf-n { float: right; background: #2b3a46; color: #fff; border-radius: 999px; padding: 0 8px; font-size: .72rem; }
+.tf-step .hz-table { max-width: 260px; margin: 4px auto 0; }
+.tf-step .hz-cell svg { max-width: 26px; }
+.ts-filter .tf-chip { margin-top: 4px; }
+.ts-demo .tf-step { animation: fadeUp .45s ease both; }
+.ts-demo .tf-step.s1 { animation-delay: .5s; }
+.ts-demo .tf-step.s2 { animation-delay: 1.5s; }
+.ts-demo .tf-check { animation: tsPop .35s ease both; }
+.ts-demo .s1 .tf-check { animation-delay: .9s; }
+.ts-demo .s2 .tf-check { animation-delay: 1.9s; }
+@keyframes tsPop { from { opacity: 0; transform: scale(2); } to { opacity: 1; transform: none; } }
+.ts-demo-sheet .ts-fac.dim-new, .ts-demo-sheet .ts-pin.dim-new { animation-delay: 2.4s; }
+.ts-block { position: absolute; inset: 0; z-index: 29; }
+@media (prefers-reduced-motion: reduce) {
+  .ts-demo .tf-step, .ts-demo .tf-check, .ts-demo-sheet .ts-fac.dim-new, .ts-demo-sheet .ts-pin.dim-new { animation: none; }
+}
+
+/* --- 津波編：分かれ道の地図（Ver.4.7〜） --- */
+.ts-fork-map .rd { stroke: #fff; stroke-width: 22; fill: none; stroke-linecap: butt; }
+.ts-fork-map .rd.side { stroke: #fff; }
+.ts-fork-map .ts-road .hit { stroke: transparent; stroke-width: 44; fill: none; pointer-events: stroke; }
+.ts-fork-map .ts-road { cursor: pointer; }
+.ts-fork-map .ts-road .rd { stroke: #fff3c4; }
+.ts-fork-map .ts-road:hover .rd, .ts-fork-map .ts-road:focus .rd { stroke: #ffe08a; }
+.ts-fork-map .rd-label rect { fill: #2b3a46; }
+.ts-fork-map .rd-label text { fill: #fff; font-size: 13px; font-weight: bold; stroke: none; }
+.ts-fork-map .ts-tower-pin circle { fill: #3f9461; }
+.ts-fork-map .ts-tower-pin text, .ts-fork-map .ts-here text { font-size: 13px; font-weight: bold; fill: #2b3a46; paint-order: stroke; stroke: #eef3e6; stroke-width: 4px; }
+.ts-fork-map .ts-here circle:first-child { fill: #e0533d; }
+.ts-road-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 8px 0; }
+.ts-road-btn { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.ts-road-btn.tried { opacity: .7; }
+.ts-fork-photos .ts-photo-btns { position: static; display: flex; gap: 8px; }
