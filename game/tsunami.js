@@ -84,11 +84,11 @@
   const fill = (s, map) => String(s).replace(/\{(\w+)\}/g, (m, k) => (map[k] !== undefined ? map[k] : m));
   const talkOpts = (extra, cast) => ({ scene: T.scenes.search, bg: "town", cls: "ts-talk", cast: cast || CAST, extra: extra || "" });
   const timeChip = () => `<span class="ts-time" aria-label="${esc(T.ui.time)} ${S.time}${esc(T.ui.minutes)}">⏱ ${esc(T.ui.time)} <b>${S.time}</b>${esc(T.ui.minutes)}</span>`;
-  // 誤探索を数える（同じ場所は1回だけ）。2回目で電話のイベント（1回のプレイで1度だけ）
+  // 誤探索を数える（同じ場所は1回だけ）。T.rescueAfter 回目で電話のイベント（1回のプレイで1度だけ。Ver.4.8〜は道Bの1回）
   function addWrong(key) {
     if (!S.wrong.includes(key)) S.wrong.push(key);
   }
-  const needRescue = () => !S.called && S.wrong.length >= 2;
+  const needRescue = () => !S.called && S.wrong.length >= T.rescueAfter;
 
   /* ---------------- シーン1〜3：ロビーで相談 → 電話の回想 → SNSの写真 → 依頼開始 ---------------- */
   function start() {
@@ -498,6 +498,8 @@
   const signsKnown = () => hasClue(T.mapUi.filters.sign.clue);
   // 施設の一覧と照らし合わせは、写真の手がかりを1つ見つけてから出す（Ver.4.6〜）
   const listShown = () => Object.values(T.mapUi.filters).some((f) => hasClue(f.clue));
+  // 行けるのは、写真の手がかりで1つに絞りこめた施設（正解の海辺小学校）だけ（Ver.4.8〜）
+  const canGo = (k) => matchCount() === 1 && !misses(k).length;
   function facCard(k) {
     const M = T.mapUi;
     const L = M.labels;
@@ -516,7 +518,7 @@
           ${signsKnown() ? `<dt>${esc(L.signs)}</dt><dd>${f.signs.length ? signPlates(f.signs, "mini") + " " + f.signs.map((s) => esc(signLabel(s, f.emergency))).join("・") : "－"}</dd>` : ""}
         </dl>
         ${v ? `<p class="small">${esc(v.right ? T.memo.visitRight : T.memo.visitWrong)}</p>` : ""}
-        <button class="btn primary ts-go" data-act="go">${esc(M.go)}<small>（${esc(fill(M.cost, { n: T.timeCost.facility }))}）</small></button>
+        ${canGo(k) ? `<button class="btn primary ts-go" data-act="go">${esc(M.go)}<small>（${esc(fill(M.cost, { n: T.timeCost.facility }))}）</small></button>` : `<p class="small ts-go-locked">${esc(M.goLocked)}</p>`}
       </div>`;
   }
   const signMatch = (f) => f.signs.includes("area") && f.emergency.length === T.match.hazards.length && T.match.hazards.every((h) => f.emergency.includes(h));
@@ -610,28 +612,20 @@
       if (signsKnown() && f.signs.includes("tsunamiBldg")) addKnow(["def_bldg"]);
       mapView();
     };
-    a.go = () => U.mapSel && goFacility(U.mapSel);
+    a.go = () => U.mapSel && canGo(U.mapSel) && goFacility(U.mapSel);
     a.back = null;
   }
 
-  /* ---------------- 施設の近くへ移動 ---------------- */
+  /* ---------------- 施設の近くへ移動（Ver.4.8〜：行けるのは絞りこめた正解の施設だけ。施設の背景や見比べは出さない） ---------------- */
   function goFacility(k) {
     const f = T.facilities[k];
-    const right = k === T.answer;
     S.time += T.timeCost.facility;
     S.place = k;
-    S.visits.push({ fac: k, right, at: now() });
+    S.visits.push({ fac: k, right: k === T.answer, at: now() });
     logScene("fac:" + k);
     U.viewKey = null;
-    setScene("ts-fac-" + k, sceneArt("fac", k), []);
-    const A = T.arrive;
-    const look = fill(A.look, { signs: f.signs.length ? f.signs.map((s) => signLabel(s, f.emergency)).join("・") : A.noSign, plate: f.plate });
-    const extra = `${placeTop(f.name, "")}${compareGrid([1, 2], "fac", k)}<p class="ts-look">${esc(fill(A.lead, { name: f.name }))}${esc(look)}</p>`;
-    if (right) {
-      return K.dialogue(A.right, () => K.transition(A.toFork, forkStart), talkOpts(extra));
-    }
-    addWrong("fac:" + k);
-    K.dialogue(A.wrong, () => (needRescue() ? rescue() : mapView()), talkOpts(extra));
+    setScene("ts-fac", "", []);
+    K.dialogue(T.arrive.right, () => K.transition(T.arrive.toFork, forkStart), talkOpts(placeTop(f.name, "")));
   }
   // 写真と現地を並べて見比べる（which：写真の番号の配列）
   function compareGrid(which, key, k) {
@@ -715,11 +709,14 @@
     S.place = id;
     logScene("road:" + id);
     U.viewKey = null;
-    setScene("ts-" + id, sceneArt(id), []);
-    const extra = `${placeTop(right ? T.straight.name : T.tower.name, "")}${compareGrid([4], id)}`;
     if (right) {
+      setScene("ts-" + id, sceneArt(id), []);
+      const extra = `${placeTop(T.straight.name, "")}${compareGrid([4], id)}`;
       return K.dialogue(T.straight.right, () => K.transition(T.straight.toBench, toGreenway), talkOpts(extra));
     }
+    // 道B（まちがい）：景色の背景と写真④との見比べは出さない（Ver.4.8〜）
+    setScene("ts-road-b", "", []);
+    const extra = placeTop(T.tower.name, "");
     addWrong("road:tower");
     K.dialogue(T.tower.wrong, () => (needRescue() ? rescue() : K.transition(T.tower.back, forkView)), talkOpts(extra));
   }
@@ -885,8 +882,7 @@
   const BGD = T.backgrounds;
   // 画像があるか確かめる（起動時。置いていない画像は仮の絵のまま）
   PHOTOS.forEach((p) => K.probeImage(p.image));
-  ["fork", "straight", "tower", "bench"].forEach((k) => K.probeImage(BGD.dir + BGD[k].file));
-  FAC.forEach((k) => K.probeImage(BGD.dir + "fac-" + k + ".jpg"));
+  ["fork", "straight", "bench"].forEach((k) => K.probeImage(BGD.dir + BGD[k].file));
 
   /* ---------- 標識の図記号（JIS Z 8210 を参考にした簡略化したイメージ） ---------- */
   function runner(x, y, s) {
@@ -1110,41 +1106,18 @@
     return BGD.dir + (key === "fac" ? "fac-" + k + ".jpg" : BGD[key].file);
   }
   // 施設の近くの建物（施設の種類ごとの仮の絵）
-  function facBuilding(k) {
-    const b = {
-      chugaku: `<rect x="60" y="60" width="240" height="170" fill="#f3ead3" stroke="#c9b892"/><rect x="160" y="30" width="40" height="34" fill="#f3ead3" stroke="#c9b892"/>`,
-      school: `<rect x="40" y="70" width="280" height="160" fill="#f3ead3" stroke="#c9b892"/><rect x="160" y="36" width="40" height="38" fill="#f3ead3" stroke="#c9b892"/><circle cx="180" cy="54" r="12" fill="#fff" stroke="#555"/><path d="M180 54 V46 M180 54 H186" stroke="#333" stroke-width="2"/>`,
-      center: `<path d="M-20 230 Q120 40 380 200 V230 Z" fill="#94bb84"/><rect x="90" y="90" width="180" height="120" fill="#efe3cc" stroke="#c9b892"/><rect x="84" y="80" width="192" height="12" fill="#9b6b4e"/>`,
-      park: `<path d="M-20 230 Q180 20 380 230 Z" fill="#94bb84"/>${[[90, 120], [160, 90], [230, 110], [280, 150]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="26" fill="#7ea86f"/>`).join("")}`,
-      kominkan: `<rect x="70" y="120" width="220" height="110" fill="#efe3cc" stroke="#c9b892"/><path d="M60 120 L180 80 L300 120 Z" fill="#8f6f5a"/>`,
-      shioiri: `${[[60, 150], [140, 130], [220, 140], [300, 160]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="30" fill="#7ea86f"/>`).join("")}<rect y="190" width="360" height="40" fill="#a3c98e"/>`,
-      marine: `<rect x="120" y="-40" width="150" height="270" fill="#dfe6ea" stroke="#9aa"/>${[0, 1, 2, 3, 4, 5].map((r) => `<rect x="134" y="${-26 + r * 40}" width="122" height="20" fill="#b9d2de"/>`).join("")}`,
-    };
-    return b[k] || "";
-  }
+
   function sceneInner(key, k, koki) {
     const file = sceneFile(key, k);
     const img = K.hasImage(file) ? `<image href="${esc(file)}" x="0" y="-50" width="360" height="740" preserveAspectRatio="xMidYMid slice"/>` : "";
     let art = "";
     let over = "";
-    if (key === "fac") {
-      const f = T.facilities[k];
-      const o = BGD.facility;
-      if (!img) art = `<rect y="-50" width="360" height="740" fill="#cfe6f2"/>${facBuilding(k)}<rect y="230" width="360" height="460" fill="#bdb6a8"/>${blockWall(0, 280, 230, 130)}${pole(AX(o.plate.x) + 13, 0, 520)}`;
-      const W = AX(o.signs.w);
-      over = f.signs.map((s, i) => signInScene(s, AX(o.signs.x) + i * W * 1.25, AY(o.signs.y), W, f.emergency)).join("") + plateInScene(f.plate, AX(o.plate.x), AY(o.plate.y), AX(o.plate.w));
-    } else if (key === "fork") {
+    if (key === "fork") {
       if (!img) art = photoArt(3).replace(cat(178, 420, 0.8, "walk"), "");
       const g = BGD.fork.guide;
       over = guideInScene("right", AX(g.x), AY(g.y), AX(g.w));
     } else if (key === "straight") {
       if (!img) art = photoArt(4).replace(cat(286, 500, 1, "run"), "");
-    } else if (key === "tower") {
-      if (!img)
-        art = `${SKY(360, 690)}<rect y="300" width="360" height="390" fill="#c4bdb0"/><path d="M60 690 L150 300 H210 L300 690 Z" fill="#aaa498"/>
-          ${house(-10, 230, 120, 90, "#f7f7f2", "#9aa3aa")}${house(250, 220, 120, 100, "#f7f7f2", "#9aa3aa")}${house(130, 250, 90, 60, "#f7f7f2", "#9aa3aa")}${pole(AX(BGD.tower.guide.x) + 50, 160, 430)}`;
-      const g = BGD.tower.guide;
-      over = guideInScene("up", AX(g.x), AY(g.y), AX(g.w));
     } else if (key === "bench") {
       if (!img)
         art = `<rect y="-50" width="360" height="740" fill="#cfe6f2"/><rect y="200" width="360" height="490" fill="#a3c98e"/><path d="M120 690 Q170 400 200 200 H230 Q240 400 300 690 Z" fill="#d9ccb4"/>
@@ -1166,10 +1139,7 @@
   // 見比べ用に、現地の景色の一部を切り出す
   function sceneCrop(key, k) {
     let box = "0 150 360 270";
-    if (key === "fac") {
-      const o = BGD.facility;
-      box = `${AX(o.signs.x) - 30} ${AY(o.signs.y) - 70} 300 225`;
-    } else if (key === "straight" || key === "tower") box = "0 160 360 270";
+    if (key === "straight") box = "0 160 360 270";
     return `<svg class="snap" viewBox="${box}" role="img" aria-label="この場所の景色">${sceneInner(key, k, false).replace(ART_TAG, "")}</svg>`;
   }
   // 画像を使っているかで場面の名前を変え、画像が後から読み込まれても描き直されるようにする

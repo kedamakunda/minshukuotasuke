@@ -146,7 +146,7 @@
     return D.assets.spotPhoto.replace("{id}", spot).replace("{n}", index);
   }
   Object.values(D.characters).forEach((c) => probeImage(c.portrait));
-  Object.keys(D.spots).forEach((id) => [0, 1, 2].forEach((n) => probeImage(spotPhotoPath(id, n))));
+  Object.keys(D.spots).forEach((id) => [0, 1].forEach((n) => probeImage(spotPhotoPath(id, n)))); // 0：パンフレット用／1：口コミ用（Ver.4.8〜 2枚）
   [D.assets.cover, D.assets.signs].forEach(probeImage);
 
   // 立ち絵（画像がなければ仮の立ち絵）
@@ -1358,7 +1358,7 @@
     // 表紙の絵（D.assets.cover）があればそれを、なければ植物園の仮の写真と「表紙イラスト（仮）」を出す
     const cover = hasImage(D.assets.cover)
       ? `<span class="photo cover-photo"><img src="${esc(D.assets.cover)}" alt="" decoding="async"></span>`
-      : `${photo("garden", 2, "cover-photo")}<span class="photo-tag">${esc(P.coverNote)}</span>`;
+      : `${photo("garden", 0, "cover-photo")}<span class="photo-tag">${esc(P.coverNote)}</span>`;
     return `<div class="cover-art" aria-hidden="true">${cover}</div>
          <p class="cover-sub">${esc(P.coverSub)}</p>
          <h2 class="cover-title">${esc(P.coverTitle).split(" ").map((w) => `<span>${w}</span>`).join(" ")}</h2>
@@ -1455,7 +1455,7 @@
        <div class="pam-stage"><div class="pam-center">
        <div class="book detail" data-scroll="book">
          <div class="page left">
-           ${photo(id, 1, "detail-photo", P.photoNote)}
+           ${photo(id, 0, "detail-photo", P.photoNote)}
            <h2 class="d-name">${esc(s.name)}</h2>
            <p class="small">${esc(s.district)}／${esc(D.roads[s.road].name)}沿い</p>
            <p class="d-brief">${esc(s.brief)}</p>
@@ -1782,7 +1782,7 @@
       result = `
         <h3 class="tl-heading">${esc(R.heading.replace("{name}", SPOTS[place].name))}</h3>
         <p class="tl-sec">${esc(R.galleryTitle)}</p>
-        <div class="tl-gallery">${Array.from({ length: R.gallery }, (_, i) => `<button class="tl-thumb" data-act="zoom" data-arg="${place}:${i}" aria-label="投稿写真${i + 1}を拡大">${photo(place, i)}</button>`).join("")}</div>
+        <div class="tl-gallery">${R.gallery.map((i, n) => `<button class="tl-thumb" data-act="zoom" data-arg="${place}:${i}" aria-label="投稿写真${n + 1}を拡大">${photo(place, i)}</button>`).join("")}</div>
         <p class="tl-sec">${esc(R.postsTitle)}</p>
         <div class="tl-posts">
           ${posts

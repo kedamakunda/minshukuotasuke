@@ -19,7 +19,7 @@ window.GAME_DATA = {
     title: "雨の日の観光プランナー",
     subtitle: "エピソード：土砂災害",
     scenarioId: "landslide", // 将来：flood（洪水）／tsunami（津波）
-    version: "4.7",
+    version: "4.8",
     town: "花守町",
     inn: "花守荘",
     disclaimer:
@@ -41,8 +41,8 @@ window.GAME_DATA = {
 
   /* ---------- 本番の素材の置き場所（Ver.4.3〜） ----------
    * ここに書いた場所に画像を置くと、自動でその画像が表示される。置いていないあいだは仮の絵を出す。
-   * 観光地の写真：{id} は観光地（garden・clockCafe・glass・museum・kominka・shrine）、{n} は 0〜2。
-   *   0：代表の写真（プラン作成の地図・プランの一覧・たびログ）／1：ガイドブックの詳細（たびログにも）／2：たびログ
+   * 観光地の写真：{id} は観光地（garden・clockCafe・glass・museum・kominka・shrine）、{n} は 0〜1（Ver.4.8〜 1か所2枚）。
+   *   0：パンフレット用（ガイドブックの詳細・プラン作成の地図・プランの一覧）／1：口コミ用（たびログの投稿写真と、口コミの添付写真）
    *   1200×900（4:3）。たびログの一覧では真ん中を正方形に切り抜く。 */
   assets: {
     spotPhoto: "assets/spot/{id}-{n}.jpg",
@@ -386,15 +386,15 @@ window.GAME_DATA = {
   // ロビーの背景と調べられる場所（x・y は背景画像に対する％。ax=0〜1 はラベルの基準位置）
   lobby: {
     bg: "assets/bg/lobby.jpg",
-    width: 941,
-    height: 1672,
+    width: 1080,
+    height: 1920,
     hotspots: [
       // cls: "hot-hidden" … ラベルを表示せず、その場所をタッチすると開く（Ver.3.1〜）
-      { id: "notice", label: "地域のお知らせ", x: 38, y: 35, cls: "hot-hidden" },
+      { id: "notice", label: "地域のお知らせ", x: 84.5, y: 36.5, cls: "hot-hidden" },
       // figures：文字のラベルの代わりに立ち絵を置く（x・y は足元の中央、w は2人分の幅。背景画像に対する％）
-      { id: "guests", label: "宿泊客の2人", x: 57.5, y: 66.5, w: 35, figures: ["assets/chara/misaki.png", "assets/chara/yui.png"] },
-      { id: "ledger", label: "予約台帳", x: 90, y: 51, ax: 1, cls: "hot-hidden" },
-      { id: "pamphlet", label: "ガイドブック（テーブルの上）", x: 27, y: 64, ax: 0.3, cls: "hot-hidden" },
+      { id: "guests", label: "宿泊客の2人", x: 57.5, y: 70, w: 42, figures: ["assets/chara/misaki.png", "assets/chara/yui.png"] },
+      { id: "ledger", label: "予約台帳", x: 102.5, y: 52, ax: 1, cls: "hot-hidden" },
+      { id: "pamphlet", label: "ガイドブック（テーブルの上）", x: 30, y: 57, ax: 0.5, cls: "hot-hidden" },
     ],
     phone: { id: "phone", label: "スマホ（手）", short: "スマホ" }, // short：スマホの絵の画面に出す文字（Ver.3.1〜） // 画面左下に固定（主人公の手元）
   },
@@ -589,7 +589,7 @@ window.GAME_DATA = {
   },
 
   // 口コミサイト「たびログ」（利用者の体験談が中心。ランキングにはしない）
-  // photos：口コミの添付写真（写真番号）。gallery：検索結果の上に出す投稿写真
+  // photos：口コミの添付写真（写真番号。1＝口コミ用の写真）。gallery：検索結果の上に出す投稿写真の写真番号（Ver.4.8〜 口コミ用の1枚だけ）
   reviews: {
     brand: "たびログ",
     placeholder: "観光地を選んでください",
@@ -601,30 +601,30 @@ window.GAME_DATA = {
     postsTitle: "みんなの口コミ",
     note: "※写真と口コミはゲーム用の架空の内容です（写真は仮素材）。",
     viewerClose: "閉じる ×",
-    gallery: 3,
+    gallery: [1],
     items: {
       garden: [
-        { name: "みどりさん", date: "3週間前", text: "屋内型の植物園です。雨でもたくさんの植物を見られました。", photos: [0, 1] },
+        { name: "みどりさん", date: "3週間前", text: "屋内型の植物園です。雨でもたくさんの植物を見られました。", photos: [1] },
         { name: "旅好きのミナ", date: "1か月前", text: "館内のカフェでランチ。落ち着いた雰囲気で空気もよく、のんびり過ごせました。", photos: [] },
       ],
       clockCafe: [
-        { name: "はなさん", date: "1週間前", text: "花時計のお花が咲いていませんでした。お店の方に聞いたところ、今は咲く時期じゃないようです。楽しみにしていたのでがっかりしました。", photos: [2] },
+        { name: "はなさん", date: "1週間前", text: "花時計のお花が咲いていませんでした。お店の方に聞いたところ、今は咲く時期じゃないようです。楽しみにしていたのでがっかりしました。", photos: [1] },
         { name: "こはる", date: "1か月前", text: "花時計と庭を眺めながら、ゆっくりお茶できました。アフタヌーンティーのセットが可愛い！", photos: [] },
       ],
       glass: [
-        { name: "まるまる", date: "3週間前", text: "自分で色を選んでガラスのコップを作りました。家で使える作品ができ、良い思い出になりました！", photos: [0, 1] },
-        { name: "旅のしおり", date: "2か月前", text: "湖の近くの工房。峠の道を通って行きました。説明が丁寧で初めてでも上手くできました。", photos: [2] },
+        { name: "まるまる", date: "3週間前", text: "自分で色を選んでガラスのコップを作りました。家で使える作品ができ、良い思い出になりました！", photos: [1] },
+        { name: "旅のしおり", date: "2か月前", text: "湖の近くの工房。峠の道を通って行きました。説明が丁寧で初めてでも上手くできました。", photos: [] },
       ],
       museum: [
         { name: "あお", date: "1か月前", text: "SNSで話題になっていた映え美術館！写真をたくさん撮って楽しみました。", photos: [1] },
         { name: "ゆり", date: "2か月前", text: "作品をモチーフに作られた庭がとても美しい。川沿いの緑も印象的で、自然とうまく調和している印象。", photos: [] },
       ],
       kominka: [
-        { name: "パン好き", date: "2週間前", text: "レトロな雰囲気のこぢんまりとしたカフェです。お手頃かつボリューミーなモーニングセットがとてもおいしかったです。", photos: [0] },
+        { name: "パン好き", date: "2週間前", text: "レトロな雰囲気のこぢんまりとしたカフェです。お手頃かつボリューミーなモーニングセットがとてもおいしかったです。", photos: [1] },
         { name: "なつ", date: "1か月前", text: "古くからここでお店をしているという、店主さんのお話も楽しかったです。", photos: [] },
       ],
       shrine: [
-        { name: "さくら", date: "3週間前", text: "駅から近く、落ち着いた雰囲気の神社でした。大きな御神木が立派です。", photos: [0] },
+        { name: "さくら", date: "3週間前", text: "駅から近く、落ち着いた雰囲気の神社でした。大きな御神木が立派です。", photos: [1] },
         { name: "まめ", date: "1か月前", text: "静かな時間を過ごせました。雨の日でもゆっくりお参りできました。", photos: [] },
       ],
     },
