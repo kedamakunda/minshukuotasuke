@@ -83,7 +83,7 @@ p { line-height: 1.7; margin: 0.4em 0; }
 }
 
 /* ---------- 仮背景 ---------- */
-.bg-title   { background: #a9c2a0 url("assets/bg/title.webp") center / cover no-repeat; } /* タイトル（スタート画面・依頼一覧）の背景（Ver.4.0〜） */
+.bg-title   { background: #a9c2a0 url("assets/bg/lobby.jpg") center / cover no-repeat; } /* タイトル（スタート画面・依頼一覧）の背景（Ver.4.0〜。Ver.4.9〜 ロビーの絵。title.webp は使っていない） */
 .bg-inn     { background: linear-gradient(#e9d8bd, #f6ecdb 55%, #d9c3a1); }
 .bg-front   { background: linear-gradient(#d8e2d0, #f3efe3); }
 .bg-paper   { background: #f6f1e5; }
@@ -118,7 +118,7 @@ p { line-height: 1.7; margin: 0.4em 0; }
 .title-art { font-size: 3rem; letter-spacing: .2em; }
 .title-wrap h1 { font-size: 1.7rem; color: #1f3a2c; }
 .subtitle { color: #2f4f3a; font-weight: bold; }
-.disclaimer { font-size: .8rem; background: rgba(255,255,255,.75); border-radius: 10px; padding: 10px; margin-top: 24px; text-align: left; }
+.disclaimer { font-size: .62rem; line-height: 1.4; color: var(--sub); text-align: center; margin: 0; } /* 画面の下（footer）に小さく（Ver.4.9〜） */
 .ver { text-align: center; font-size: .7rem; color: var(--sub); margin: 6px 0 0; }
 .transition { height: 100%; display: flex; align-items: center; justify-content: center; font-size: 1.4rem; letter-spacing: .2em; }
 
@@ -789,11 +789,16 @@ p { line-height: 1.7; margin: 0.4em 0; }
 .inn-name { margin: 6px 0 0; font-size: .85rem; letter-spacing: .3em; color: #2f4f3a; font-weight: bold; }
 .case-pick { margin: 14px 0 6px; font-size: .82rem; font-weight: bold; color: #444; }
 .case-list { display: flex; flex-direction: column; gap: 10px; text-align: left; }
-.case-card { display: flex; gap: 10px; align-items: flex-start; width: 100%; text-align: left; background: rgba(255,255,255,.95); border: 2px solid #2b3a46; border-radius: 14px; padding: 12px; cursor: pointer; box-shadow: 0 4px 12px rgba(0,0,0,.15); transition: transform .12s ease; }
+.case-card { display: flex; gap: 12px; align-items: center; min-height: 68px; width: 100%; text-align: left; background: rgba(255,255,255,.95); border: 2px solid #2b3a46; border-radius: 14px; padding: 12px; cursor: pointer; box-shadow: 0 4px 12px rgba(0,0,0,.15); transition: transform .12s ease; }
 .case-card:active { transform: scale(.98); }
 .case-card:focus-visible { outline: 3px solid #f0b429; outline-offset: 2px; }
 .case-no { flex: none; width: 34px; height: 34px; border-radius: 50%; background: #2b3a46; color: #fff; display: flex; align-items: center; justify-content: center; font-weight: bold; }
-.case-body { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.case-body { display: flex; flex-direction: column; justify-content: center; gap: 2px; min-width: 0; }
+.case-faces { flex: none; display: flex; --s: 44px; }
+.case-faces.n2 { --s: 38px; }
+.case-faces.n2 .case-face + .case-face { margin-left: -12px; }
+.case-face { position: relative; width: var(--s); height: var(--s); border-radius: 50%; overflow: hidden; background: #e9efe6; border: 2px solid #2b3a46; box-sizing: border-box; }
+.case-face img { position: absolute; max-width: none; height: auto; }
 .case-dis { font-size: .72rem; font-weight: bold; color: #2363c9; display: flex; gap: 6px; align-items: center; }
 .case-tag { font-size: .62rem; background: var(--orange); color: #fff; border-radius: 6px; padding: 0 6px; }
 .case-title { font-size: 1rem; }
@@ -903,6 +908,13 @@ p { line-height: 1.7; margin: 0.4em 0; }
 .screen.flashback { background: rgba(110, 80, 36, .5); }
 .screen.flashback .textbox { background: #f6ecd6; }
 .screen.flashback .topbar .scene-label { background: #6b4a1f; color: #fff; }
+/* 回想から現実に戻るときのフェード（津波編。Ver.4.9〜）：白くかすんで（1.2秒）→ 少し間をおいてゆっくり晴れる */
+.ts-fade { position: absolute; inset: 0; z-index: 50; background: #f6efe0; opacity: 0; transition: opacity 1.2s ease-in; pointer-events: all; }
+.ts-fade.in { opacity: 1; }
+.ts-fade.in.out { opacity: 0; transition: opacity 1.8s ease-out .4s; }
+#screen .footer.ts-wait { opacity: 0; } /* ロビーに戻りきるまで吹き出しを隠す */
+#screen .footer.ts-appear { animation: tsAppear .35s ease both; }
+@keyframes tsAppear { from { opacity: 0; } to { opacity: 1; } }
 .fb-label { text-align: center; color: #fff; font-weight: bold; letter-spacing: .3em; text-shadow: 0 1px 3px rgba(0,0,0,.6); margin: 4px 0 8px; }
 .call-card { margin: 6vh auto 0; width: min(80%, 260px); background: rgba(20, 30, 28, .92); color: #fff; border-radius: 26px; padding: 28px 16px; text-align: center; box-shadow: 0 10px 30px rgba(0,0,0,.4); }
 .call-icon { font-size: 2.6rem; display: inline-block; }
@@ -912,6 +924,19 @@ p { line-height: 1.7; margin: 0.4em 0; }
 .call-state { margin: 0; opacity: .8; }
 .call-badge { margin: 0 auto; width: fit-content; background: rgba(20, 30, 28, .88); color: #fff; border-radius: 999px; padding: 6px 16px; font-size: .85rem; }
 .call-badge.ended { background: rgba(120, 40, 40, .9); }
+/* 回想の通話中：スマホの通話画面（津波編。Ver.4.9〜） */
+.ts-call-talk .talk-extra { display: flex; flex-direction: column; align-items: center; overflow: hidden; padding-bottom: 18px; }
+.call-phone { position: relative; flex: 0 1 auto; min-height: 0; width: min(68%, 240px); aspect-ratio: 9 / 17; max-height: 100%; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; background: linear-gradient(#26343a, #121a1d); color: #fff; border: 6px solid #0b0f11; border-radius: 34px; padding: 34px 14px 20px; box-shadow: 0 10px 30px rgba(0,0,0,.45); }
+.cp-island { position: absolute; top: 9px; left: 50%; transform: translateX(-50%); width: 34%; height: 14px; border-radius: 10px; background: #000; }
+.cp-avatar { width: 64px; height: 64px; border-radius: 50%; background: #5d6b70; display: flex; align-items: center; justify-content: center; font-size: 1.8rem; margin-top: 8%; }
+.cp-who { margin: 12px 0 0; font-size: 1.25rem; font-weight: bold; }
+.cp-state { margin: 4px 0 0; font-size: .85rem; color: #9fe0b0; letter-spacing: .1em; }
+.call-phone.ended .cp-state { color: #ff9b8f; }
+.cp-keys { display: flex; justify-content: space-between; width: 100%; margin-top: auto; }
+.cp-key { display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: .6rem; color: #c9d3d6; flex: 1; }
+.cp-key i { font-style: normal; width: 42px; height: 42px; border-radius: 50%; background: rgba(255,255,255,.14); display: flex; align-items: center; justify-content: center; font-size: 1.1rem; }
+.cp-end { margin-top: 16px; width: 52px; height: 52px; border-radius: 50%; background: #e0483d; display: flex; align-items: center; justify-content: center; font-size: 1.4rem; transform: rotate(135deg); }
+.call-phone.ended .cp-end { background: #6b7377; }
 
 /* --- SNSの投稿・写真 --- */
 .sns-post { background: #fff; border-radius: 14px; padding: 10px 12px; margin: 12px auto 6px; max-width: 340px; box-shadow: 0 6px 18px rgba(0,0,0,.25); text-align: left; }

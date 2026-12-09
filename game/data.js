@@ -19,7 +19,7 @@ window.GAME_DATA = {
     title: "雨の日の観光プランナー",
     subtitle: "エピソード：土砂災害",
     scenarioId: "landslide", // 将来：flood（洪水）／tsunami（津波）
-    version: "4.8",
+    version: "4.9",
     town: "花守町",
     inn: "花守荘",
     disclaimer:

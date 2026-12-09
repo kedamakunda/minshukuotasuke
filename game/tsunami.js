@@ -52,7 +52,7 @@
       current: null, // 写真やメモを閉じたときに戻る画面
       viewKey: null,
       memoTab: "photo",
-      story: 0, // いま見ている写真（0〜4）
+      story: 0, // いま見ている写真（0〜2）
       zoom: false,
       storyRet: null,
       mapSel: null,
@@ -96,7 +96,16 @@
     U = newUi();
     K.begin({ id: T.meta.scenarioId, finished: () => !!(S && S.finishedAt), dev: openDev }, T.characters);
     logScene("intro");
-    K.dialogue(T.intro, callRing, sk({ scene: T.scenes.intro, bg: "lobby", cast: CAST }));
+    // ワタルは「（ドアが開く音）」のあと、はじめて話すところから出す（Ver.4.9〜）
+    const enter = Math.max(0, T.intro.findIndex((l) => l[0] === "wataru"));
+    K.dialogueSegments(
+      [
+        { cast: [], lines: T.intro.slice(0, enter) },
+        { cast: CAST, lines: T.intro.slice(enter) },
+      ].filter((g) => g.lines.length),
+      callRing,
+      sk({ scene: T.scenes.intro, bg: "lobby" })
+    );
   }
   // 最初の会話（依頼〜電話〜SNSの投稿を見せてもらう）は「会話をスキップ」でミッションへ飛ばせる（Ver.4.6〜。土砂災害編と同じボタン）
   function skipTalk() {
@@ -124,6 +133,19 @@
   function callBadge(caller, text, ended, label) {
     return `${label ? `<div class="fb-label">${esc(label)}</div>` : ""}<div class="call-badge ${ended ? "ended" : ""}">📞 ${esc(caller)}　<b>${esc(text)}</b></div>`;
   }
+  // 回想の通話中：ワタルのスマホの通話画面（立ち絵は出さない。Ver.4.9〜）
+  function callPhone(C, text, ended) {
+    const keys = (C.keys || []).map((k, i) => `<span class="cp-key"><i aria-hidden="true">${["🎙", "⌨", "🔊"][i] || ""}</i><small>${esc(k)}</small></span>`).join("");
+    return `<div class="fb-label">${esc(C.label)}</div>
+      <div class="call-phone ${ended ? "ended" : ""}" role="img" aria-label="${esc(C.caller)}と${esc(text)}">
+        <span class="cp-island" aria-hidden="true"></span>
+        <span class="cp-avatar" aria-hidden="true">📞</span>
+        <p class="cp-who">${esc(C.caller)}</p>
+        <p class="cp-state">${esc(text)}</p>
+        <div class="cp-keys" aria-hidden="true">${keys}</div>
+        <span class="cp-end" aria-hidden="true">📞</span>
+      </div>`;
+  }
   // 回想：公衆電話から着信 →「電話に出る」→ 通話
   function callRing() {
     logScene("flashback");
@@ -136,8 +158,31 @@
       footer: `<button class="btn primary big" data-act="go" data-autofocus>${esc(C.answer)}</button>`,
     });
     addSkipButton();
-    const o = (text, ended) => sk({ scene: T.scenes.flashback, bg: "lobby-dim", cls: "flashback", cast: CAST, extra: callBadge(C.caller, text, ended, C.label) });
-    K.actions.go = () => K.dialogue(C.lines, () => K.dialogue(C.after, afterCall, o(C.ended, true)), o(C.talking));
+    const o = (text, ended) => sk({ scene: T.scenes.flashback, bg: "lobby-dim", cls: "flashback ts-call-talk", cast: [], extra: callPhone(C, text, ended) });
+    K.actions.go = () => K.dialogue(C.lines, () => K.dialogue(C.after, () => fadeBack(afterCall), o(C.ended, true)), o(C.talking));
+  }
+  // 回想から現実に戻る：画面がやわらかく白くかすんで、ロビーがにじみ出る。
+  // 吹き出し（「……という感じで」）は、ロビーに戻りきってから出す（Ver.4.9〜）
+  function fadeBack(next) {
+    const app = document.getElementById("app");
+    const reduce = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (!app || reduce) return next();
+    const f = document.createElement("div");
+    f.className = "ts-fade";
+    f.setAttribute("aria-hidden", "true");
+    app.appendChild(f);
+    void f.offsetWidth; // いったん描いてから、かすませ始める
+    f.classList.add("in");
+    setTimeout(() => {
+      next();
+      const foot = document.querySelector("#screen .footer");
+      if (foot) foot.classList.add("ts-wait");
+      f.classList.add("out");
+      setTimeout(() => {
+        f.remove();
+        if (foot) foot.classList.replace("ts-wait", "ts-appear");
+      }, 2300);
+    }, 1300);
   }
   function afterCall() {
     logScene("lobby");
@@ -627,18 +672,6 @@
     setScene("ts-fac", "", []);
     K.dialogue(T.arrive.right, () => K.transition(T.arrive.toFork, forkStart), talkOpts(placeTop(f.name, "")));
   }
-  // 写真と現地を並べて見比べる（which：写真の番号の配列）
-  function compareGrid(which, key, k) {
-    const cells = which
-      .map((n) => {
-        const p = PHOTOS[n - 1];
-        const box = cropBox(p.clues[0]); // 写真の一番大事な手がかりのまわり
-        return `<figure><figcaption>📷 写真${"①②③④⑤"[n - 1]}</figcaption>${photoSvg(p, box)}</figure>`;
-      })
-      .join("");
-    return `<div class="compare-grid ts-compare cols-${which.length + 1}">${cells}<figure><figcaption>📍 ${esc(T.ui.hereLabel)}</figcaption>${sceneCrop(key, k)}</figure></div>`;
-  }
-
   /* ---------------- 分かれ道（2択） ---------------- */
   function forkStart() {
     S.stage = "fork";
@@ -662,7 +695,7 @@
          <p class="small">${esc(Fk.note)}</p>
          <p class="pt-info">${esc(Fk.hint)}</p>
          <div class="ts-road-btns">${btn("straight")}${btn("tower")}</div>
-         <div class="ts-fork-photos">${photoButtons([3, 4])}</div>
+         <div class="ts-fork-photos">${photoButtons([3])}</div>
        </div>`,
       { self: forkView, cls: "map-view ts-fork-view" }
     );
@@ -710,8 +743,9 @@
     logScene("road:" + id);
     U.viewKey = null;
     if (right) {
-      setScene("ts-" + id, sceneArt(id), []);
-      const extra = `${placeTop(T.straight.name, "")}${compareGrid([4], id)}`;
+      // 道A（正解）：写真④はなくしたので、景色の背景と見比べは出さない（Ver.4.9〜）
+      setScene("ts-road-a", "", []);
+      const extra = placeTop(T.straight.name, "");
       return K.dialogue(T.straight.right, () => K.transition(T.straight.toBench, toGreenway), talkOpts(extra));
     }
     // 道B（まちがい）：景色の背景と写真④との見比べは出さない（Ver.4.8〜）
@@ -721,8 +755,8 @@
     K.dialogue(T.tower.wrong, () => (needRescue() ? rescue() : K.transition(T.tower.back, forkView)), talkOpts(extra));
   }
 
-  /* ---------------- 浜通り緑道（写真⑤のベンチを探す） ---------------- */
-  // 浜通り緑道に着いたら、そのままコウキを見つけて再会（Ver.4.7〜。ベンチを探す謎解きはなくした。写真⑤は「座って待っているのかな」と思わせるだけ）
+  /* ---------------- 浜通り緑道 ---------------- */
+  // 浜通り緑道に着いたら、そのままコウキを見つけて再会（Ver.4.7〜。ベンチを探す謎解きはなくした。Ver.4.9〜 写真⑤もなくした）
   function toGreenway() {
     S.stage = "bench";
     S.place = "bench";
@@ -882,7 +916,8 @@
   const BGD = T.backgrounds;
   // 画像があるか確かめる（起動時。置いていない画像は仮の絵のまま）
   PHOTOS.forEach((p) => K.probeImage(p.image));
-  ["fork", "straight", "bench"].forEach((k) => K.probeImage(BGD.dir + BGD[k].file));
+  Object.values(T.characters).forEach((c) => K.probeImage(c.portrait));
+  ["fork", "bench"].forEach((k) => K.probeImage(BGD.dir + BGD[k].file));
 
   /* ---------- 標識の図記号（JIS Z 8210 を参考にした簡略化したイメージ） ---------- */
   function runner(x, y, s) {
@@ -1079,16 +1114,7 @@
         ${blockWall(0, 330, 120, 120)}${house(270, 270, 100, 110, "#efe3cc", "#6f7f86")}
         ${pole(300, 150, 420)}${cat(178, 420, 0.8, "walk")}`;
     }
-    if (n === 4) {
-      return `${SKY(360, 640)}${house(170, 230, 150, 130, "#efe3cc", "#9b6b4e")}
-        ${ground}<rect x="0" y="300" width="200" height="170" fill="none" stroke="#3aa08a" stroke-width="6"/>${[40, 80, 120, 160].map((x) => `<path d="M${x} 300 V470" stroke="#3aa08a" stroke-width="6"/>`).join("")}<path d="M0 300 L200 470 M0 470 L200 300" stroke="#7cc4b4" stroke-width="2" opacity=".6"/>
-        <rect x="40" y="360" width="46" height="100" rx="8" fill="#d23c32"/><rect x="48" y="376" width="30" height="6" fill="#222"/><rect x="58" y="460" width="10" height="30" fill="#555"/>
-        ${cat(286, 500, 1, "run")}`;
-    }
-    return `<rect width="360" height="640" fill="#cfe6f2"/><rect y="300" width="360" height="340" fill="#a3c98e"/><path d="M0 520 Q180 480 360 520 V640 H0 Z" fill="#d9ccb4"/>
-      <rect x="86" y="150" width="20" height="240" fill="#7a5a3a"/><ellipse cx="96" cy="150" rx="90" ry="34" fill="#4f7a45"/><ellipse cx="130" cy="110" rx="70" ry="26" fill="#5c8a50"/><ellipse cx="70" cy="196" rx="60" ry="22" fill="#4f7a45"/>
-      <rect x="90" y="360" width="200" height="16" rx="4" fill="#a47a52"/><rect x="90" y="330" width="200" height="12" rx="4" fill="#a47a52"/><rect x="300" y="380" width="44" height="40" rx="4" fill="#c27a4a"/><circle cx="310" cy="370" r="14" fill="#9b8fd6"/><circle cx="332" cy="366" r="14" fill="#8aa0e0"/><path d="M104 376 v40 M276 376 v40" stroke="#555" stroke-width="7"/>
-      ${cat(268, 452, 1, "lie")}`;
+    return "";
   }
   // 写真の絵（box を渡すと、その範囲を切り出す）
   function photoSvg(p, box) {
@@ -1116,8 +1142,6 @@
       if (!img) art = photoArt(3).replace(cat(178, 420, 0.8, "walk"), "");
       const g = BGD.fork.guide;
       over = guideInScene("right", AX(g.x), AY(g.y), AX(g.w));
-    } else if (key === "straight") {
-      if (!img) art = photoArt(4).replace(cat(286, 500, 1, "run"), "");
     } else if (key === "bench") {
       if (!img)
         art = `<rect y="-50" width="360" height="740" fill="#cfe6f2"/><rect y="200" width="360" height="490" fill="#a3c98e"/><path d="M120 690 Q170 400 200 200 H230 Q240 400 300 690 Z" fill="#d9ccb4"/>
@@ -1135,12 +1159,6 @@
   }
   function sceneArt(key, kOrKoki) {
     return `${ART_HEAD}${sceneInner(key, key === "fac" ? kOrKoki : null, key === "bench" ? kOrKoki : false)}</svg>`;
-  }
-  // 見比べ用に、現地の景色の一部を切り出す
-  function sceneCrop(key, k) {
-    let box = "0 150 360 270";
-    if (key === "straight") box = "0 160 360 270";
-    return `<svg class="snap" viewBox="${box}" role="img" aria-label="この場所の景色">${sceneInner(key, k, false).replace(ART_TAG, "")}</svg>`;
   }
   // 画像を使っているかで場面の名前を変え、画像が後から読み込まれても描き直されるようにする
   function setScene(key, art, list) {

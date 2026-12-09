@@ -728,8 +728,8 @@
       body: `
         <div class="title-wrap start-wrap">
           <div class="title-plate">
-            <p class="inn-name">${esc(G.inn)}</p>
             <h1>${esc(G.title)}</h1>
+            ${G.subtitle ? `<p class="subtitle">${esc(G.subtitle)}</p>` : ""}
           </div>
           ${
             introSeen()
@@ -739,9 +739,9 @@
           </div>`
               : `<button class="btn primary big start-btn" data-act="start" data-autofocus>${esc(G.startBtn)}</button>`
           }
-          <p class="disclaimer">${esc(G.disclaimer)}</p>
         </div>`,
-      footer: `<p class="ver">ver ${esc(D.meta.version)}</p>`,
+      // 架空の情報であることは、画面の下に小さく出す（Ver.4.9〜）
+      footer: `<p class="disclaimer">${esc(G.disclaimer)}</p><p class="ver">ver ${esc(D.meta.version)}</p>`,
     });
     actions.start = () => (introSeen() ? scenarioMenu() : beginFirstPlay());
     actions.continue = scenarioMenu;
@@ -782,6 +782,15 @@
   function locked(c) {
     return !!(c.after && !DEV && !isCleared(c.after) && !isCleared(c.id));
   }
+  // 依頼一覧の、依頼者の顔（立ち絵の顔のまわりを丸く切り抜く。Ver.4.9〜）
+  function caseFaces(faces) {
+    const one = (f) => {
+      const k = 3.0; // 顔の幅が丸の大きさに合うくらいの拡大
+      const h = (k * 2000) / 1200; // 立ち絵は 1200×2000
+      return `<span class="case-face"><img src="${esc(f.src)}" alt="" style="width:calc(var(--s) * ${k});left:calc(var(--s) * ${(0.5 - (f.x / 100) * k).toFixed(3)});top:calc(var(--s) * ${(0.5 - (f.y / 100) * h).toFixed(3)})"></span>`;
+    };
+    return `<span class="case-faces n${faces.length}" aria-hidden="true">${faces.map(one).join("")}</span>`;
+  }
   function scenarioMenu() {
     resetTop();
     const G = window.INN_GAME;
@@ -791,8 +800,6 @@
       body: `
         <div class="title-wrap">
           <button class="menu-back" data-act="back">${esc(G.menuBack)}</button>
-          <p class="inn-name">${esc(G.inn)}</p>
-          <h1 class="menu-title">${esc(G.title)}</h1>
           <p class="case-pick">${esc(G.pick)}</p>
           <div class="case-list">
             ${G.scenarios
@@ -800,10 +807,13 @@
                 const soon = !!c.soon; // 準備中（Ver.4.6〜）
                 const lock = soon || locked(c);
                 const prev = lock && !soon ? G.scenarios.find((x) => x.id === c.after) : null;
+                // 災害の種類（津波・土砂災害など）は、その依頼を終えるまで出さない（Ver.4.9〜）
+                const dis = isCleared(c.id) ? c.disaster : "";
+                const head = dis || c.tag ? `<span class="case-dis">${esc(dis)}${c.tag ? `<span class="case-tag">${esc(c.tag)}</span>` : ""}</span>` : "";
                 return `<button class="case-card${lock ? " locked" : ""}" ${lock ? "disabled" : `data-act="pick" data-arg="${esc(c.id)}"`} ${i === 0 ? "data-autofocus" : ""}>
-                  <span class="case-no">${lock ? "🔒" : esc(c.no)}</span>
-                  <span class="case-body"><span class="case-dis">${esc(c.disaster)}${c.tag ? `<span class="case-tag">${esc(c.tag)}</span>` : ""}</span>
-                  <b class="case-title">「${esc(c.title)}」</b>${
+                  ${lock || !(c.faces && c.faces.length) ? `<span class="case-no">${lock ? "🔒" : esc(c.no)}</span>` : caseFaces(c.faces)}
+                  <span class="case-body">${head}
+                  <b class="case-title">${esc(c.title)}</b>${
                     lock && !soon ? `<span class="case-lock">${esc(G.lockedNote.replace("{title}", prev ? prev.title : ""))}</span>` : ""
                   }</span>
                 </button>`;
@@ -811,9 +821,9 @@
               .join("")}
           </div>
           <button class="intro-replay" data-act="replay">${esc(G.replayIntro)}</button>
-          <p class="disclaimer">${esc(G.disclaimer)}</p>
         </div>`,
-      footer: `<p class="ver">ver ${esc(D.meta.version)}</p>`,
+      // 架空の情報であることは、画面の下に小さく出す（Ver.4.9〜）
+      footer: `<p class="disclaimer">${esc(G.disclaimer)}</p><p class="ver">ver ${esc(D.meta.version)}</p>`,
     });
     actions.pick = (id) => {
       if (id === D.meta.scenarioId) return startGame();

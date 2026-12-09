@@ -4,7 +4,7 @@
  * 進め方は tsunami.js（共通部品 InnKit を使用）。
  * セリフは [話者ID, "本文"] の配列。話者ID: me / think / wataru / koki / sys
  *
- * 流れ：ロビーで相談 → 電話の回想 → SNSの写真（5枚・自由に見られる）→ 施設マップで施設を選ぶ
+ * 流れ：ロビーで相談 → 電話の回想 → SNSの写真（3枚・自由に見られる。Ver.4.9〜 写真④⑤はなくした）→ 施設マップで施設を選ぶ
  *   → 正しい施設なら分かれ道（2択）→ 正しい道なら緑道に着いて再会 → GOOD／NORMAL → 口コミ → 振り返り
  *   施設は、写真の手がかりで1つに絞りこめたとき（正解の海辺小学校）だけ行ける（Ver.4.8〜）。
  *   分かれ道で道B（まちがい）を選ぶと、コウキから電話がかかってきて居場所がわかる（NORMAL。Ver.4.8〜は1回で電話）。
@@ -24,8 +24,8 @@ window.TSUNAMI_DATA = {
   },
 
   characters: {
-    wataru: { name: "ワタル", color: "#4a9468", icon: "ワ", portrait: null },
-    koki: { name: "コウキ", color: "#4f8fb0", icon: "コ", portrait: null },
+    wataru: { name: "ワタル", color: "#4a9468", icon: "ワ", portrait: "assets/chara/wataru.png" },
+    koki: { name: "コウキ", color: "#4f8fb0", icon: "コ", portrait: "assets/chara/kouki.png" },
   },
 
   scenes: {
@@ -57,6 +57,7 @@ window.TSUNAMI_DATA = {
     answer: "電話に出る",
     talking: "通話中",
     ended: "通話終了",
+    keys: ["消音", "キーパッド", "スピーカー"], // 通話中のスマホ画面のボタン（飾り。Ver.4.9〜）
     lines: [
       ["wataru", "もしもし？"],
       ["koki", "あっ、ワタル！ よかった、電話番号覚えてて！"],
@@ -161,8 +162,8 @@ window.TSUNAMI_DATA = {
         text: "まだ追いかけてる 🐾",
         image: "assets/tsunami/sns-2.jpg",
         overlay: { plate: { value: "3.2", x: 33, y: 44, w: 20 } },
-        imgOverlay: {},
-        clues: [{ id: "p2_elev", label: "電柱の海抜表示", x: 21, y: 32, w: 45, h: 34 }],
+        imgOverlay: { plate: { value: "3.2", x: 59, y: 36, w: 16 } }, // 電柱の上に、ゲームの海抜表示を重ねる（Ver.4.9〜）
+        clues: [{ id: "p2_elev", label: "電柱の海抜表示", x: 54, y: 30, w: 28, h: 28 }],
       },
       {
         id: 3,
@@ -171,30 +172,11 @@ window.TSUNAMI_DATA = {
         image: "assets/tsunami/sns-3.jpg",
         overlay: { guide: { x: 56, y: 26, w: 38 } },
         // 絵の標識（矢印なし）の上に、ゲームの誘導標識（右向きの矢印つき）を板ごと重ねて隠す（Ver.4.7〜）
-        imgOverlay: { guide: { x: 53, y: 29, w: 47, h: 14.5, board: true } },
+        imgOverlay: { guide: { x: 0, y: 39.5, w: 34, h: 17, board: true } },
         clues: [
-          { id: "p3_sign", label: "誘導標識", x: 52, y: 28, w: 47, h: 17 },
-          { id: "p3_cat", label: "道を歩く猫", x: 1, y: 52, w: 21, h: 24 },
+          { id: "p3_sign", label: "誘導標識", x: 0, y: 37, w: 36, h: 22 },
+          { id: "p3_cat", label: "道を歩く猫", x: 51, y: 45, w: 22, h: 18 },
         ],
-      },
-      {
-        id: 4,
-        time: "40分前",
-        text: "速い！",
-        image: "assets/tsunami/sns-4.jpg",
-        overlay: {},
-        clues: [
-          { id: "p4_mark", label: "ポストとフェンス", x: 0, y: 18, w: 50, h: 56 },
-          { id: "p4_cat", label: "歩く猫", x: 73, y: 40, w: 20, h: 30 },
-        ],
-      },
-      {
-        id: 5,
-        time: "35分前",
-        text: "やっと休憩してくれた ☺",
-        image: "assets/tsunami/sns-5.jpg",
-        overlay: {},
-        clues: [{ id: "p5_bench", label: "ベンチ", x: 4, y: 34, w: 92, h: 48 }],
       },
     ],
   },
@@ -236,24 +218,6 @@ window.TSUNAMI_DATA = {
       title: "道を歩く猫",
       text: "猫は、右には曲がらず、正面の道をまっすぐ進んでいる。",
       memo: "写真③：猫は右に曲がらず、正面の道をまっすぐ進んでいる",
-    },
-    p4_mark: {
-      photo: 4,
-      title: "ポストとフェンス",
-      text: "緑色のフェンスの前に、赤い郵便ポストが立っている。",
-      memo: "写真④：緑色のフェンスと、赤い郵便ポスト",
-    },
-    p4_cat: {
-      photo: 4,
-      title: "歩く猫",
-      text: "写真③の猫と同じ、茶色と白の猫が歩いている。",
-      memo: "写真④：同じ猫が歩いている",
-    },
-    p5_bench: {
-      photo: 5,
-      title: "ベンチ",
-      text: "大きな木の下にある、木のベンチ。横にあじさいの鉢植えがあり、猫が休んでいる。",
-      memo: "写真⑤：大きな木の下の、木のベンチ（あじさいの鉢植え）",
     },
   },
 
@@ -482,7 +446,7 @@ window.TSUNAMI_DATA = {
     name: "海辺小学校のそばの分かれ道",
     lead: "道が2つに分かれている。コウキさんは、どちらへ進んだんだろう？",
     mapTitle: "分かれ道のまわりの地図",
-    hint: "写真③・④と地図を見比べて、コウキさんが進んだ道を選ぼう。", // 仮の文案
+    hint: "写真③と地図を見比べて、コウキさんが進んだ道を選ぼう。", // 仮の文案
     note: "架空の町の模式図です（縮尺は目安）。",
     here: "現在地",
     towerName: "津波避難タワー",
@@ -640,7 +604,6 @@ window.TSUNAMI_DATA = {
   backgrounds: {
     dir: "assets/tsunami/",
     fork: { file: "fork.jpg", guide: { x: 58, y: 31, w: 34 } },
-    straight: { file: "straight.jpg" },
     bench: { file: "bench.jpg", koki: { x: 46, y: 46, w: 9 } },
   },
 
