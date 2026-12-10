@@ -633,6 +633,8 @@
       else if (lineOpt && lineOpt.music) bgm.music(lineOpt.music);
       // bgm: "on" で、タイトルからの曲（止めたところの続き）に戻す
       if (lineOpt && lineOpt.bgm === "on") bgm.on();
+      // この行で効果音を1回鳴らす（[話す人, 文章, { se: "音のファイル" }]。ドアの開け閉めなど。Ver.5.2〜）
+      if (lineOpt && lineOpt.se) bgm.se(lineOpt.se);
       const ch = CHARS[who];
       const speaking = who === "think" ? "me" : who;
       const cast = (opts.cast || ["mom"]).map((w) => portrait(w, w === speaking)).join("");
@@ -834,7 +836,8 @@
     btn.className = "bgm-btn";
     btn.hidden = true;
     const paint = () => {
-      btn.textContent = muted ? "🔇 BGM オフ" : "🔊 BGM オン";
+      // アイコン（Ver.5.3〜。ユーザーが用意した絵。assets/ui/bgm-on.svg・bgm-off.svg）
+      btn.innerHTML = `<img src="assets/ui/${muted ? "bgm-off" : "bgm-on"}.svg" alt="">`;
       btn.setAttribute("aria-pressed", String(!muted));
       btn.setAttribute("aria-label", muted ? "BGMを流す" : "BGMを消す");
       btn.classList.toggle("off", muted);
@@ -847,13 +850,17 @@
         localStorage.setItem(MUTE_KEY, muted ? "1" : "0");
       } catch (err) {}
       paint();
-      if (!audio) return;
       if (muted) {
-        audio.pause();
+        if (audio) audio.pause();
         stopLoop();
         if (musicA) musicA.pause();
-      } else tryPlay();
+      } else {
+        tryPlay();
+        if (musicA) musicA.play().catch(() => {});
+      }
     });
+    // ボタンは、タイトルからの曲か場面の曲（回想・調査中など）を流しているあいだだけ出す
+    const syncBtn = () => (btn.hidden = !(want || musicA));
     app.appendChild(btn);
     const conf = () => (window.INN_GAME && window.INN_GAME.bgm) || {};
     const vol = () => (typeof conf().volume === "number" ? conf().volume : 0.5);
@@ -879,15 +886,15 @@
       }
       clearInterval(fadeT);
       audio.volume = vol();
-      btn.hidden = false;
-      if (want && !audio.paused) return;
+      if (want && !audio.paused) return syncBtn();
       want = true;
+      syncBtn();
       tryPlay();
     }
     // 少しずつ音を小さくして止める（約0.8秒）
     function off() {
       want = false;
-      btn.hidden = true;
+      syncBtn();
       if (!audio || audio.paused) return;
       clearInterval(fadeT);
       fadeT = setInterval(() => {
@@ -901,9 +908,13 @@
     }
     // ほかのアプリやタブに切り替えたら止め、戻ったら続きから
     document.addEventListener("visibilitychange", () => {
-      if (!audio) return;
-      if (document.hidden) audio.pause();
-      else if (want) tryPlay();
+      if (document.hidden) {
+        if (audio) audio.pause();
+        if (musicA) musicA.pause();
+      } else {
+        if (want) tryPlay();
+        if (musicA && !muted) musicA.play().catch(() => {});
+      }
     });
     // 効果音（Ver.5.2〜）。BGM をオフにしているときは鳴らさない
     function se(src, volume) {
@@ -942,7 +953,8 @@
       musicA = new Audio(src);
       musicA.loop = true;
       musicA.volume = typeof volume === "number" ? volume : vol();
-      if (muted) return;
+      syncBtn();
+      if (muted || document.hidden) return;
       const p = musicA.play();
       if (p && p.catch) p.catch(() => {});
     }
@@ -950,6 +962,7 @@
       clearInterval(musicT);
       const a = musicA;
       musicA = null;
+      syncBtn();
       if (!a) return;
       if (now || a.paused) return a.pause();
       const step = a.volume / 10;
@@ -2991,6 +3004,7 @@
     loopSe: (src, volume) => bgm.loop(src, volume),
     stopLoopSe: () => bgm.stopLoop(),
     musicOff: (now) => bgm.musicOff(now),
+    playMusic: (src, volume) => bgm.music(src, volume),
     bgmOn: () => bgm.on(),
     // シナリオを始める：人物を追加し、進行状態を登録する
     begin(info, characters) {

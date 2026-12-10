@@ -947,10 +947,7 @@ p { line-height: 1.7; margin: 0.4em 0; }
 .cp-who { margin: 12px 0 0; font-size: 1.25rem; font-weight: bold; }
 .cp-state { margin: 4px 0 0; font-size: .85rem; color: #9fe0b0; letter-spacing: .1em; }
 .call-phone.ended .cp-state { color: #ff9b8f; }
-.cp-keys { display: flex; justify-content: space-between; width: 100%; margin-top: auto; }
-.cp-key { display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: .6rem; color: #c9d3d6; flex: 1; }
-.cp-key i { font-style: normal; width: 42px; height: 42px; border-radius: 50%; background: rgba(255,255,255,.14); display: flex; align-items: center; justify-content: center; font-size: 1.1rem; }
-.cp-end { margin-top: 16px; width: 52px; height: 52px; border-radius: 50%; background: #e0483d; display: flex; align-items: center; justify-content: center; font-size: 1.4rem; transform: rotate(135deg); }
+.cp-end { margin-top: auto; width: 52px; height: 52px; border-radius: 50%; background: #e0483d; display: flex; align-items: center; justify-content: center; font-size: 1.4rem; transform: rotate(135deg); }
 .call-phone.ended .cp-end { background: #6b7377; }
 /* 着信中のスマホの画面（Ver.5.0〜） */
 .ts-call-ring .content { display: flex; flex-direction: column; align-items: center; }
@@ -1719,6 +1716,14 @@ p { line-height: 1.7; margin: 0.4em 0; }
 .ts-map-img .ts-pin:focus-visible .tp-label { stroke: #2b5fb5; stroke-width: 9; }
 
 /* BGM のオン・オフ（Ver.5.2〜。BGM を流す場面でだけ右上に出す） */
-.bgm-btn { position: absolute; right: 8px; top: 58px; z-index: 45; padding: 4px 10px; border: 1px solid rgba(255,255,255,.7); border-radius: 999px; background: rgba(0,0,0,.55); color: #fff; font-size: .72rem; cursor: pointer; }
-.bgm-btn.off { background: rgba(0,0,0,.35); color: #ddd; }
+.bgm-btn { position: absolute; right: 8px; top: 58px; z-index: 45; width: 38px; height: 38px; padding: 7px; border: 1px solid rgba(0,0,0,.15); border-radius: 50%; background: rgba(255,255,255,.92); box-shadow: 0 2px 6px rgba(0,0,0,.25); cursor: pointer; display: flex; align-items: center; justify-content: center; }
+.bgm-btn img { width: 100%; height: 100%; display: block; pointer-events: none; }
+.bgm-btn.off { background: rgba(255,255,255,.75); }
+.bgm-btn:focus-visible { outline: 3px solid #f0b429; outline-offset: 2px; }
 .bgm-btn[hidden] { display: none; }
+
+/* 津波編の施設マップ（Ver.5.3〜）：マップを画面の上下のまん中に。長いとき（照らし合わせの欄があるとき）は上からスクロール */
+.ts-explore.map-view .ex-scroll { display: flex; flex-direction: column; padding-bottom: 12px; }
+.ts-explore.map-view .ex-scroll > .ts-map-sheet { flex: none; margin: auto 0; }
+/* やることの横のヒントボタン（💡） */
+.taskbar .ts-hint-btn { flex: none; font-size: 1rem; }

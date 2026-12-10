@@ -139,8 +139,8 @@
   }
   // 回想の通話中：ワタルのスマホの通話画面（立ち絵は出さない。Ver.4.9〜）
   // ring：着信中の画面（Ver.5.0〜）。下の緑のボタンは「電話に出る」と同じ
+  // 通話中の「消音・キーパッド・スピーカー」のボタンは、邪魔なので出さない（Ver.5.3〜。ユーザーの指示）
   function callPhone(C, text, ended, ring) {
-    const keys = (C.keys || T.call.keys || []).map((k, i) => `<span class="cp-key"><i aria-hidden="true">${["🎙", "⌨", "🔊"][i] || ""}</i><small>${esc(k)}</small></span>`).join("");
     return `${C.label ? `<div class="fb-label">${esc(C.label)}</div>` : ""}
       <div class="call-phone ${ended ? "ended" : ""}${ring ? " ring" : ""}" ${ring ? `aria-label="${esc(C.caller)}から${esc(text)}"` : `role="img" aria-label="${esc(C.caller)}と${esc(text)}"`}>
         <span class="cp-island" aria-hidden="true"></span>
@@ -150,8 +150,7 @@
         ${
           ring
             ? `<button class="cp-answer" data-act="go" aria-label="${esc(C.answer)}"><span aria-hidden="true">📞</span></button>`
-            : `<div class="cp-keys" aria-hidden="true">${keys}</div>
-        <span class="cp-end" aria-hidden="true">📞</span>`
+            : `<span class="cp-end" aria-hidden="true">📞</span>`
         }
       </div>`;
   }
@@ -286,6 +285,9 @@
       footer: `<button class="btn primary" data-act="go" data-autofocus>${esc(M.button)}</button>`,
     });
     K.actions.go = () => {
+      // 調査の曲に切り替える（タイトルからの曲は少しずつ止める。Ver.5.3〜）
+      K.bgmOff();
+      K.playMusic(T.sounds.investigate);
       S.stage = "choose";
       logScene("map");
       U.viewKey = null;
@@ -358,6 +360,12 @@
       keepScroll: same,
     });
     bindNav();
+    // ヒントボタン（💡）：上の「やること」の横に置き、押すとヒントの文をセリフの枠で出す（Ver.5.3〜）
+    if (opts.hint) {
+      const task = document.querySelector("#screen .taskbar .task");
+      if (task) task.insertAdjacentHTML("afterend", `<button class="icon-btn ts-hint-btn" data-act="hint" aria-label="${esc(T.ui.hint)}">💡</button>`);
+      K.actions.hint = () => sayOver(opts.hint);
+    }
   }
   // 背景の上に出す、場所の名前・探索時間・ひとこと
   function placeTop(name, lead) {
@@ -705,15 +713,12 @@
       "map",
       `<div class="map-sheet ts-map-sheet">
          <div class="ts-map-head"><p class="map-title">${esc(M.title)}</p>${timeChip()}</div>
-         ${U.mapIntro ? "" : K.thinkBubble(M.lead)}
          <div class="map-box">${townMap(animate)}</div>
-         <p class="small">${esc(M.range)}${esc(M.rangeNote)}</p>
          ${listShown() ? `${filterBox(demo)}
          <div class="ts-fac-list" role="group" aria-label="施設">${list}</div>` : ""}
-         ${U.mapSel ? facCard(U.mapSel) : `<p class="pt-info">${esc(M.hint)}</p>`}
-         <p class="small">${esc(M.note)}</p>
+         ${U.mapSel ? facCard(U.mapSel) : ""}
        </div>`,
-      { self: mapView, cls: "map-view" + (U.mapIntro ? " ts-map-intro" : "") + (demo ? " ts-demo-sheet" : "") }
+      { self: mapView, hint: M.lead, cls: "map-view" + (U.mapIntro ? " ts-map-intro" : "") + (demo ? " ts-demo-sheet" : "") }
     );
     // 絞り込んだ結果のひとこと（写真①の標識のアニメーションのあと。または候補が1つになったとき。1つになったときは1回だけ）
     const n = matchCount();
@@ -725,6 +730,10 @@
         if (box) box.scrollIntoView({ block: "start" });
       }
       afterDemo(demo ? 3600 : 1500, n === 1 ? M.demo.one : fill(M.demo.some, { n }));
+    } else if (!U.mapIntro && !U.leadSaid) {
+      // ガイドの文は、はじめてマップに戻ったときに1回だけセリフで出し、そのあとはヒントボタン（💡）から見る（Ver.5.3〜）
+      U.leadSaid = true;
+      sayOver(M.lead);
     }
     const a = K.actions;
     a.sel = (k) => {

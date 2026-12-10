@@ -1,0 +1,3042 @@
+/* =========================================================
+ * 雨の日の観光プランナー — ゲーム進行・共通部品（Ver.3.0）
+ * テキスト・施設・営業時間・地図・判定条件は data.js（GAME_DATA）にあります。
+ * このファイルは災害の種類に依存しない共通の進行役です。
+ *
+ * 画面の構成
+ *  #bg     … 背景レイヤー（ロビーの背景画像と調べられる場所）。画面が変わっても作り直さない
+ *  #screen … 前面の画面（やること・資料・会話ウィンドウ・下部ボタン）。画面ごとに描き直す
+ *  #toast / #viewer … 通知と写真の拡大表示
+ * ========================================================= */
+(function () {
+  "use strict";
+
+  const D = window.GAME_DATA;
+  const SPOTS = D.spots;
+  const SLOTS = D.slots;
+  const SLOT_KEYS = Object.keys(SLOTS); // morning / noon / evening
+  const J = D.judge;
+  const app = document.getElementById("app");
+  const LOG_KEY = "amePlanner.logs";
+  const DEV = /[?&]dev(=1)?\b/.test(location.search);
+
+  /* ---------------- 状態 ---------------- */
+  let gameState = null; // 計測用（開発者向けログ）
+  let ui = null; // 画面の一時状態
+  let actions = {}; // data-act → 関数
+  let CHARS = D.characters; // 会話に出る人物（ほかのシナリオでは人物を追加して使う）
+  let ext = null; // ほかのシナリオ（洪水編など）を遊んでいるときの情報 {id, state, finished, dev}
+
+  function newGameState() {
+    return {
+      version: D.meta.version,
+      scenarioId: D.meta.scenarioId,
+      playId: Date.now().toString(36),
+      startedAt: new Date().toISOString(),
+      finishedAt: null,
+      round: 1, // 1 = 初回、2 = 安全チェック不合格後の再調査
+      openedMaterials: [], // {key, name, order, round, at}（同じ資料を再度開いても記録）
+      viewedSpotDetails: [], // パンフレットで詳細を開いた施設
+      questionsAsked: [], // {who, id, q, round, at}
+      knownWishes: Object.keys(D.wishes).filter((k) => D.wishes[k].initial), // 調査メモ（お客様）に出ている希望
+      wishLog: [], // {id, source, round, at}
+      knownFacts: [], // 調査メモ（観光地・その他）に出ている情報
+      factLog: [], // {id, source, round, at}
+      firstSeen: {}, // 初回発見の演出を見たか（pamphlet / notice / reservation / phone）
+      skipped: [], // スキップしたもの {what: "talk" | "tutorial", at}（Ver.3.7〜）
+      tutorial: "map", // 最初の調査のチュートリアル：map → mapOpen → plan → planSlot → planPin → planAdd → planEnd → pamphlet → close → memo → memoOpen → done（map・mapOpen は Ver.3.7〜、plan〜 は Ver.3.8〜。Ver.3.8 でマップ → プラン → パンフレットの順にした）
+      searchedReviews: [], // {spot, round, at}
+      viewedPhotos: 0,
+      viewedWeatherArticle: false,
+      viewedBosaiSite: false,
+      hazardDiscovered: null, // {at, round, openedCountBefore}
+      visitorHeard: false, // 近所のおじいさんの話を聞いたか（Ver.4.4〜。お知らせの写真の拡大 viewedNoticePhoto は廃止）
+      visitorChoice: null, // おじいさんへの返事："warn"（前兆かもしれないと呼びかけた）／"ignore"（風の音だと思った）
+      basicIssues: [], // 提出前の基本条件チェックで見つかった問題
+      safetyChecks: [], // {round, plan, pass, issues, at}
+      firstPlan: null,
+      firstSafety: null,
+      finalPlan: null,
+      finalSafety: null,
+      openedAfterFail: [], // 安全チェック不合格のあとに確認した資料
+      playerName: "", // 名前の入力画面で決めた主人公の名前
+      satisfaction: null, // {misaki, yui}
+      result: null, // GOOD / NORMAL / BAD
+      sceneLog: [],
+    };
+  }
+
+  function emptyPlan() {
+    const p = {};
+    SLOT_KEYS.forEach((s) => (p[s] = null));
+    return p;
+  }
+
+  function newUi() {
+    return {
+      plan: emptyPlan(),
+      activeSlot: SLOT_KEYS[0],
+      current: null, // いま開いている探索画面（マップ・メモを閉じたときの戻り先）
+      viewKey: null,
+      pam: "list", // パンフレット：list / 施設ID
+      phonePage: "home",
+      tlPlace: null, // たびログで選んでいる施設
+      tlDropdown: false,
+      talkWho: null,
+      memoTab: "guest",
+      memoOpen: {}, // 調査メモ（観光地）の開閉
+      mapMode: "tourist",
+      mapPin: null,
+      legendKey: null,
+      planMemo: false, // プラン作成画面で調査メモを表示中か
+      introHint: true,
+      introVoiceDone: false, // 「ほかにも、…」を会話の枠で読んだか（読んだあとは上に1行で出す。Ver.3.7〜）
+      voiceDone: {}, // 読み終えた（タッチで消した）心の声
+      voiceTimer: null,
+      autoTimer: null, // 自動で次へ進むときのタイマー（パンフレットの表紙など）
+      tutSpot: null, // チュートリアルで詳細を見た観光地（調査メモで開いて見せる）
+    };
+  }
+
+  function now() {
+    return new Date().toISOString();
+  }
+
+  function logScene(id) {
+    if (gameState) gameState.sceneLog.push({ scene: id, round: gameState.round, at: now() });
+  }
+
+  /* ---------------- ユーティリティ ---------------- */
+  // 主人公の名前（名前の入力画面で決める。文章中の {なまえ} を置きかえる）
+  const NAME_KEY = "amePlanner.playerName";
+  // 一人称を選ぶ仕組みは Ver.4.3 でなくした。前に保存した一人称は「はじめから」で消すためにキーだけ残す
+  const FP_KEY = "amePlanner.firstPerson";
+  let playerName = "";
+
+  try {
+    playerName = localStorage.getItem(NAME_KEY) || "";
+  } catch (err) {}
+  // {なまえ} を置きかえる（1文字ずつ表示する会話でも置きかえた文字を出すため。Ver.3.9〜）
+  function fillName(s) {
+    return String(s).replace(/\{なまえ\}/g, playerName);
+  }
+  function esc(s) {
+    return fillName(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  }
+  function avatar(who, extra) {
+    const c = CHARS[who];
+    if (!c || !c.icon) return "";
+    return `<span class="avatar ${extra || ""}" style="--c:${c.color}" aria-hidden="true">${esc(c.icon)}</span>`;
+  }
+  /* --- 本番の素材があるか確かめる（Ver.4.3〜） ---
+   * 起動時に画像を読み込んでみて、読めたものだけ本番の画像を使う。読めないもの（まだ置いていない素材）は仮の絵を出す。
+   * まだ置いていない画像は、開発者ツールに「見つからない」と1回ずつ出るが、動作には影響しない。 */
+  const imgOk = new Map(); // パス → true（読めた）／false（ない・確認中）
+  function probeImage(path) {
+    if (!path || imgOk.has(path)) return;
+    imgOk.set(path, false);
+    const im = new Image();
+    im.onload = () => imgOk.set(path, true);
+    im.src = path;
+  }
+  function hasImage(path) {
+    return !!path && imgOk.get(path) === true;
+  }
+  function spotPhotoPath(spot, index) {
+    return D.assets.spotPhoto.replace("{id}", spot).replace("{n}", index);
+  }
+  Object.values(D.characters).forEach((c) => probeImage(c.portrait));
+  Object.keys(D.spots).forEach((id) => [0, 1].forEach((n) => probeImage(spotPhotoPath(id, n)))); // 0：パンフレット用／1：口コミ用（Ver.4.8〜 2枚）
+  [D.assets.cover, D.assets.signs].forEach(probeImage);
+
+  // 立ち絵（画像がなければ仮の立ち絵）
+  function portrait(who, speaking) {
+    const c = CHARS[who];
+    if (!c) return "";
+    const cls = `portrait ${speaking ? "speaking" : ""}`;
+    if (c.portrait && imgOk.get(c.portrait) !== false) return `<img class="${cls}" src="${esc(c.portrait)}" alt="${esc(c.name)}" decoding="async">`;
+    return `<div class="${cls} ph" style="--c:${c.color}" aria-label="${esc(c.name)}（仮の立ち絵）">
+        <span class="ph-head"></span><span class="ph-body"></span>
+        <span class="ph-name">${esc(c.name)}</span><span class="ph-tag">立ち絵（仮）</span>
+      </div>`;
+  }
+  function planEntries(p) {
+    return SLOT_KEYS.filter((s) => p[s]).map((s) => [s, p[s]]);
+  }
+  function planCount(p) {
+    return planEntries(p).length;
+  }
+  function planRecord(p) {
+    const r = {};
+    SLOT_KEYS.forEach((s) => (r[s] = p[s] ? { id: p[s], name: SPOTS[p[s]].name } : null));
+    return r;
+  }
+  function planText(p) {
+    if (!p) return "";
+    return SLOT_KEYS.filter((s) => p[s])
+      .map((s) => `${SLOTS[s].label}:${typeof p[s] === "string" ? SPOTS[p[s]].name : p[s].name}`)
+      .join(" / ");
+  }
+  function knows(id) {
+    return gameState.knownWishes.includes(id);
+  }
+  function opened(key) {
+    return gameState.openedMaterials.some((m) => m.key === key);
+  }
+
+  /* --- 調査メモへの追加（重複しない。新しく追加したときだけ通知） --- */
+  function reveal(ids, source) {
+    const added = ids.filter((id) => !knows(id));
+    added.forEach((id) => {
+      gameState.knownWishes.push(id);
+      gameState.wishLog.push({ id, source, round: gameState.round, at: now() });
+    });
+    if (added.length) toast(D.memo.added);
+    return added;
+  }
+  function addFacts(ids, source) {
+    const added = ids.filter((id) => !gameState.knownFacts.includes(id));
+    added.forEach((id) => {
+      gameState.knownFacts.push(id);
+      gameState.factLog.push({ id, source, round: gameState.round, at: now() });
+    });
+    if (added.length) toast(D.memo.added);
+    return added;
+  }
+  // 観光地の情報（ID → 表示文）
+  function spotFactText(id) {
+    const [spot, kind, n] = id.split(":");
+    const s = SPOTS[spot];
+    if (kind === "brief") return s.brief;
+    if (kind === "hours") return `${s.hoursLabel || "営業"}：${s.hours.map((h) => SLOTS[h].label).join("・")}`;
+    if (kind === "district") return `場所：${s.district}`;
+    if (kind === "detail") return s.detail[+n];
+    if (kind === "act") {
+      const a = s.activities[+n];
+      return `${a.name}：${a.slots.map((h) => SLOTS[h].label).join("・")}のみ`;
+    }
+    if (kind === "review") return D.reviews.memo[spot];
+    return "";
+  }
+
+  /* --- 営業時間アイコン --- */
+  function hoursIcons(hours, label) {
+    return `<span class="hours">${label ? `<span class="hours-label">${esc(label)}</span>` : ""}${SLOT_KEYS.map(
+      (s) => `<span class="h ${hours.includes(s) ? "on" : "off"}" title="${esc(SLOTS[s].label)}${hours.includes(s) ? "：営業" : "：時間外"}"><span aria-hidden="true">${SLOTS[s].icon}</span>${esc(SLOTS[s].label)}</span>`
+    ).join("")}</span>`;
+  }
+
+  /* --- 仮の写真（施設ごとの色と形のイラスト。本番の写真に差し替える） --- */
+  const ART_COLORS = {
+    garden: ["#b7d7ae", "#5c996d", "#e0efbf"],
+    clockCafe: ["#e6c9b6", "#ce8f81", "#ffd87a"],
+    glass: ["#9dc5d6", "#477c98", "#f6b9a0"],
+    museum: ["#aabdab", "#789b73", "#f4e5c3"],
+    kominka: ["#d6b9a0", "#9c8063", "#f4d9a4"],
+    shrine: ["#bfcba7", "#728866", "#cf9d76"],
+  };
+  const artCache = new Map();
+  function art(spot, index) {
+    const key = spot + index;
+    if (artCache.has(key)) return artCache.get(key);
+    const [a, b, c] = ART_COLORS[spot] || ["#ddd", "#999", "#eee"];
+    const v = index % 3;
+    const shapes = {
+      garden: `<path d="M0 150L70 85 145 150 210 75 320 170V260H0Z" fill="${b}" opacity=".45"/><path d="M0 225 Q50 130 80 235T170 210T280 170L320 255Z" fill="${b}"/><circle cx="${70 + v * 80}" cy="115" r="43" fill="${c}" opacity=".85"/>`,
+      clockCafe: `<rect x="30" y="80" width="260" height="150" rx="14" fill="${b}"/><rect x="${55 + v * 20}" y="110" width="110" height="90" fill="${c}"/><circle cx="220" cy="135" r="40" fill="${c}"/><path d="M220 100v35h25" stroke="${b}" stroke-width="7" fill="none"/>`,
+      glass: `<path d="M0 200L90 110 160 170 225 90 320 195V260H0Z" fill="${b}" opacity=".6"/><path d="M${120 + v * 20} 80l-35 110h125L${175 + v * 20} 80Z" fill="${b}" opacity=".85"/><ellipse cx="${148 + v * 20}" cy="80" rx="28" ry="9" fill="${c}"/>`,
+      museum: `<rect x="35" y="78" width="250" height="155" fill="${c}"/><path d="M35 120h250M100 78v155M220 78v155" stroke="${b}" stroke-width="8"/><circle cx="${140 + v * 30}" cy="170" r="40" fill="${b}" opacity=".7"/>`,
+      kominka: `<rect x="35" y="105" width="245" height="130" fill="${c}"/><path d="M15 115L155 35l150 80Z" fill="${b}"/><rect x="${110 + v * 30}" y="138" width="60" height="97" fill="${b}"/>`,
+      shrine: `<path d="M0 210Q60 120 140 205T320 170V260H0Z" fill="${b}" opacity=".5"/><path d="M90 228V108h140v120" stroke="${b}" stroke-width="12" fill="none"/><path d="M80 105H240" stroke="${b}" stroke-width="20"/><circle cx="${200 + v * 30}" cy="95" r="40" fill="${c}"/>`,
+    }[spot] || "";
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 260"><defs><linearGradient id="g" x2="0" y2="1"><stop stop-color="${a}"/><stop offset="1" stop-color="${c}"/></linearGradient></defs><rect width="320" height="260" fill="url(#g)"/><g transform="translate(${-v * 70} ${v * 12}) scale(${1 + v * 0.25})">${shapes}</g>${v === 2 ? `<rect width="320" height="260" fill="${c}" opacity=".18"/>` : ""}<rect y="240" width="320" height="20" fill="${b}" opacity=".35"/></svg>`;
+    const url = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
+    artCache.set(key, url);
+    return url;
+  }
+  // 観光地の写真：本番の写真（D.assets.spotPhoto）があればそれを、なければ仮の絵を出す。label は仮の絵のときだけ出す
+  function photoSrc(spot, index) {
+    const p = spotPhotoPath(spot, index);
+    return hasImage(p) ? p : art(spot, index);
+  }
+  function photo(spot, index, cls, label) {
+    const real = hasImage(spotPhotoPath(spot, index));
+    return `<span class="photo ${cls || ""}"><img src="${photoSrc(spot, index)}" alt="${esc(SPOTS[spot].name)}の写真${real ? "" : "（仮）"}" loading="lazy" decoding="async">${label && !real ? `<span class="photo-tag">${esc(label)}</span>` : ""}</span>`;
+  }
+
+  /* ---------------- 判定（Ver.2.2 から変更なし） ---------------- */
+  // 基本条件（提出前）：予約との重複など
+  function basicIssues(plan) {
+    return J.basic.conflicts.filter((c) => c.spots.includes(plan[c.slot]));
+  }
+
+  // 母の安全チェック（安全性のみ）
+  function safetyCheck(plan) {
+    const cond = J.safety.conditions;
+    const issues = [];
+    planEntries(plan).forEach(([slot, id]) => {
+      const s = SPOTS[id];
+      if (s.risk === "landslideZone" && cond.longRain) issues.push({ slot, spot: id, type: "hazard" });
+      if (cond.riskyRoads.includes(s.road)) issues.push({ slot, spot: id, type: "road" });
+    });
+    return { pass: issues.length === 0, issues };
+  }
+
+  // 満足度チェック（時間帯によって有効になる特徴も考慮）
+  function hasFeature(id, slot, f) {
+    const v = SPOTS[id].features[f];
+    return v === true || (Array.isArray(v) && v.includes(slot));
+  }
+  function satisfaction(plan) {
+    const entries = planEntries(plan);
+    const r = {};
+    Object.entries(J.satisfaction).forEach(([who, needs]) => {
+      const missing = needs.filter((f) => !entries.some(([slot, id]) => hasFeature(id, slot, f)));
+      r[who] = { ok: missing.length === 0, missing };
+    });
+    return r;
+  }
+
+  /* ---------------- 画面の土台 ---------------- */
+  // 背景レイヤー（ロビー画像は最初に1回だけ作る）
+  app.innerHTML = `
+    <div id="bg" class="bg bg-title" aria-hidden="false">
+      <div class="lobby-scene" id="lobbyScene">
+        <img class="lobby-img" src="${esc(D.lobby.bg)}" alt="" decoding="async" fetchpriority="high">
+        <div class="hotspots" id="lobbyHotspots"></div>
+      </div>
+      <div class="town-scene" id="townScene"></div>
+      <div class="bg-shade"></div>
+    </div>
+    <div id="screen"></div>
+    <div id="viewer" class="viewer" hidden></div>
+    <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>`;
+  const bgEl = document.getElementById("bg");
+  const screenEl = document.getElementById("screen");
+  const toastEl = document.getElementById("toast");
+  const viewerEl = document.getElementById("viewer");
+
+  // 調べられる場所のボタン（ロビー・町の背景で共通）。x・y は背景画像に対する％
+  // figures があるときは、ラベルの代わりに立ち絵の画像を置く（x・y は足元の中央、w は幅）
+  function hotspotsHtml(list) {
+    return list
+      .map((h) =>
+        h.figures
+          ? `<button class="hot hot-figures ${h.cls || ""}" data-act="hot" data-arg="${h.id}" aria-label="${esc(h.label)}" style="left:${h.x}%;top:${h.y}%;width:${h.w}%">
+                ${h.figures.map((src) => `<img src="${esc(src)}" alt="" decoding="async" draggable="false">`).join("")}</button>`
+          : `<button class="hot ${h.cls || ""}" data-act="hot" data-arg="${h.id}" style="left:${h.x}%;top:${h.y}%;--ax:${h.ax === undefined ? 0.5 : h.ax}">
+                <span class="hot-ring" aria-hidden="true"></span><span class="hot-label">${esc(h.label)}</span><span class="hot-check" aria-hidden="true">✓</span></button>`
+      )
+      .join("");
+  }
+  // ロビーの調べられる場所をシナリオごとに入れ替える（同じ内容なら作り直さない）
+  function setLobbyHotspots(list) {
+    const el = document.getElementById("lobbyHotspots");
+    const html = hotspotsHtml(list);
+    if (el.dataset.html !== html) {
+      el.innerHTML = html;
+      el.dataset.html = html;
+    }
+  }
+  // 町の背景（洪水編など。art は背景のSVG、hotspots は調べられる場所）
+  function setTownScene(key, art, list) {
+    const el = document.getElementById("townScene");
+    const sig = key + "|" + list.map((h) => h.id + (h.cls ? "." + h.cls : "")).join(",");
+    if (el.dataset.sig === sig) return;
+    el.dataset.sig = sig;
+    el.innerHTML = `${art}<div class="hotspots">${hotspotsHtml(list)}</div>`;
+  }
+  setLobbyHotspots(D.lobby.hotspots);
+
+  // bg：title / lobby / lobby-dim / lobby-night / lobby-morning / paper / dark など
+  function setBg(bg) {
+    const lobby = /^lobby/.test(bg);
+    const town = /^town/.test(bg);
+    bgEl.className = `bg bg-${bg}${lobby ? " show-lobby" : ""}${town ? " show-town" : ""}`;
+  }
+
+  function updateHotspots() {
+    const map = { notice: "notice", ledger: "reservation", pamphlet: "pamphlet", guests: "talk" };
+    bgEl.querySelectorAll(".hot").forEach((b) => b.classList.toggle("done", opened(map[b.dataset.arg])));
+  }
+
+  function taskText() {
+    return gameState && gameState.round === 2 ? D.explore.taskRetry : D.explore.task;
+  }
+
+  /* ---------- 今だけ（画面の確認用。Ver.5.1〜）：「◀ 前の画面」で、ひとつ前に描いた画面に戻る ----------
+   * 画面を描くたびに、その画面の見た目・操作・進行状態を覚えておき、戻るときに元に戻す。
+   * 確認が終わったら TEMP_BACK を false にする（ボタンが消え、ブラウザの「戻る」も元の動きに戻る）。 */
+  const TEMP_BACK = true;
+  const backStack = [];
+  let backCur = null;
+  const cloneSafe = (o) => {
+    try {
+      return structuredClone(o);
+    } catch (err) {
+      return null;
+    }
+  };
+  function backTargets() {
+    return [gameState, ui].concat(ext && ext.snap ? ext.snap() : []).filter((o) => o && typeof o === "object");
+  }
+  function backRemember(bg) {
+    if (!TEMP_BACK) return;
+    if (backCur) {
+      backCur.html = screenEl.innerHTML;
+      backCur.bgHtml = bgEl.innerHTML;
+      backCur.scrolls = {};
+      screenEl.querySelectorAll("[data-scroll]").forEach((el) => (backCur.scrolls[el.dataset.scroll] = el.scrollTop));
+      backStack.push(backCur);
+      if (backStack.length > 300) backStack.shift();
+    }
+    backCur = { bg, ext, CHARS, gameState, ui, targets: backTargets().map((o) => [o, cloneSafe(o)]) };
+  }
+  function backAfterRender() {
+    if (backCur) backCur.actions = actions;
+  }
+  function goPrev() {
+    document.querySelectorAll(".modal, .ts-fade").forEach((el) => el.remove());
+    if (!viewerEl.hidden) closeViewer();
+    const prev = backStack.pop();
+    if (!prev) return toast("これ以上は戻れません", true);
+    ext = prev.ext;
+    CHARS = prev.CHARS;
+    gameState = prev.gameState;
+    ui = prev.ui;
+    prev.targets.forEach(([o, c]) => {
+      if (!c) return;
+      Object.keys(o).forEach((k) => delete o[k]);
+      Object.assign(o, cloneSafe(c));
+    });
+    setBg(prev.bg);
+    bgEl.innerHTML = prev.bgHtml;
+    screenEl.innerHTML = prev.html;
+    // 1文字ずつ表示している途中だった会話は、全文を出した状態に
+    screenEl.querySelectorAll(".textbox.typing").forEach((b) => {
+      const t = b.querySelector(".typed");
+      const u = b.querySelector(".untyped");
+      if (t && u) {
+        t.textContent += u.textContent;
+        u.textContent = "";
+      }
+      b.classList.remove("typing");
+    });
+    screenEl.querySelectorAll(".talk-btn.wait").forEach((b) => {
+      b.classList.remove("wait");
+      b.removeAttribute("tabindex");
+    });
+    screenEl.querySelectorAll(".footer.ts-wait").forEach((f) => f.classList.remove("ts-wait"));
+    screenEl.querySelectorAll("[data-scroll]").forEach((el) => {
+      if (prev.scrolls && prev.scrolls[el.dataset.scroll] !== undefined) el.scrollTop = prev.scrolls[el.dataset.scroll];
+    });
+    actions = prev.actions || {};
+    backCur = prev;
+    toastEl.hidden = true;
+  }
+  if (TEMP_BACK) {
+    const b = document.createElement("button");
+    b.className = "temp-back";
+    b.type = "button";
+    b.textContent = "◀ 前の画面";
+    b.addEventListener("click", (e) => {
+      e.stopPropagation();
+      goPrev();
+    });
+    app.appendChild(b);
+  }
+
+  function render({ scene, task, bg, body, footer, noTop, keepScroll, cls }) {
+    backRemember(bg || "paper");
+    actions = {};
+    // スクロール位置を保つ（同じ画面の中での操作のとき）
+    const scrolls = {};
+    if (keepScroll) screenEl.querySelectorAll("[data-scroll]").forEach((el) => (scrolls[el.dataset.scroll] = el.scrollTop));
+    setBg(bg || "paper");
+    const tools = `<span class="top-right">${DEV ? `<button class="icon-btn dev" data-act="dev">DEV</button>` : ""}<button class="icon-btn" data-act="askTitle" aria-label="${esc(D.ui.toTitle)}">⟲</button></span>`;
+    let top = "";
+    if (task) {
+      top = `<header class="taskbar"><div class="task"><b>${esc(D.explore.taskLabel)}</b>${esc(task)}</div>${tools}</header>`;
+    } else if (!noTop) {
+      top = `<header class="topbar"><span class="scene-label">${esc(scene || "")}</span>${tools}</header>`;
+    }
+    screenEl.innerHTML = `
+      <div class="screen ${cls || ""}">
+        ${top}
+        <main class="content" id="content" data-scroll="content">${body}</main>
+        ${footer ? `<footer class="footer">${footer}</footer>` : ""}
+      </div>`;
+    actions.askTitle = askTitle;
+    actions.dev = ext && ext.dev ? ext.dev : openDev;
+    backAfterRender();
+    if (keepScroll) {
+      screenEl.querySelectorAll("[data-scroll]").forEach((el) => {
+        if (scrolls[el.dataset.scroll] !== undefined) el.scrollTop = scrolls[el.dataset.scroll];
+      });
+    } else {
+      const first = screenEl.querySelector("[data-autofocus]");
+      if (first) first.focus({ preventScroll: true });
+    }
+  }
+
+  // クリック／タップの共通処理（背景レイヤーの調べられる場所も含む）
+  app.addEventListener("click", (e) => {
+    const el = e.target.closest("[data-act]");
+    if (!el || el.disabled || el.getAttribute("aria-disabled") === "true") return;
+    const fn = actions[el.dataset.act];
+    if (fn) {
+      e.preventDefault();
+      fn(el.dataset.arg);
+    }
+  });
+  // キーボード：Enter / Space で会話を進める、Esc で閉じる
+  document.addEventListener("keydown", (e) => {
+    if (document.querySelector(".modal")) return;
+    if (e.key === "Escape") {
+      if (!viewerEl.hidden) return closeViewer();
+      if (actions.back) actions.back();
+      return;
+    }
+    if (e.key !== "Enter" && e.key !== " ") return;
+    // ボタン以外の操作できる要素（地図のピン・パンフレットの表紙）も Enter / Space で反応させる
+    const ae = document.activeElement;
+    if (ae && ae.dataset && ae.dataset.act && ae.tagName !== "BUTTON") {
+      e.preventDefault();
+      ae.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      return;
+    }
+    const tag = ae && ae.tagName;
+    if (tag === "BUTTON" || tag === "A" || tag === "TEXTAREA") return; // ボタンは標準動作
+    const nx = screenEl.querySelector('[data-act="next"], [data-act="found"]');
+    if (nx) {
+      e.preventDefault();
+      nx.click();
+    }
+  });
+
+  // ブラウザの「戻る」でゲームから離れないようにする（戻る＝画面内の「戻る・閉じる」）
+  function trapHistory() {
+    try {
+      history.pushState({ amePlanner: true }, "");
+    } catch (e) {}
+  }
+  window.addEventListener("popstate", () => {
+    if (TEMP_BACK) {
+      trapHistory();
+      return goPrev(); // 今だけ：ブラウザの「戻る」も、ひとつ前の画面へ
+    }
+    if (!gameState && !ext) return;
+    trapHistory();
+    const modal = document.querySelector(".modal");
+    if (modal) return modal.querySelector('[data-m="no"], [data-m="yes"]').click();
+    if (!viewerEl.hidden) return closeViewer();
+    if (actions.back) return actions.back();
+    askTitle();
+  });
+  window.addEventListener("beforeunload", (e) => {
+    const playing = ext ? !ext.finished() : gameState && !gameState.finishedAt;
+    if (playing && !DEV) {
+      e.preventDefault();
+      e.returnValue = "";
+    }
+  });
+
+  // 通知（調査メモに追加したときなど）
+  let toastTimer = 0;
+  // other：洪水編・津波編から呼ばれたとき true（土砂災害編だけ位置を変えられるようにする。Ver.3.1〜）
+  function toast(text, other) {
+    toastEl.classList.toggle("toast-landslide", !other);
+    // （メモへの追加は画面を描き直す前に呼ばれることがあるので、描き直したあとで位置を決める）
+    toastEl.style.bottom = "";
+    setTimeout(placeToast, 0);
+    toastEl.textContent = text;
+    toastEl.hidden = false;
+    toastEl.classList.remove("show");
+    void toastEl.offsetWidth;
+    toastEl.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => (toastEl.hidden = true), 2200);
+  }
+
+  // 画面の下に心の声の枠が出ているときは、お知らせをその上に出す（重ならないように。Ver.3.7〜）
+  function placeToast() {
+    const vb = toastEl.classList.contains("toast-landslide") && screenEl.querySelector(".voice-wrap .voice-box");
+    const host = toastEl.parentElement;
+    toastEl.style.bottom = vb && host ? `${host.getBoundingClientRect().bottom - vb.getBoundingClientRect().top + 10}px` : "";
+  }
+
+  // 写真の拡大表示
+  function openViewer(spot, index) {
+    gameState.viewedPhotos++;
+    viewerEl.innerHTML = `<div class="viewer-box" role="dialog" aria-modal="true" aria-label="写真の拡大">
+        <img src="${photoSrc(spot, index)}" alt="${esc(SPOTS[spot].name)}の写真${hasImage(spotPhotoPath(spot, index)) ? "" : "（仮）"}">
+        <button class="pill light" data-v="close">${esc(D.reviews.viewerClose)}</button>
+      </div>`;
+    viewerEl.hidden = false;
+    viewerEl.querySelector("button").focus();
+  }
+  function closeViewer() {
+    viewerEl.hidden = true;
+    viewerEl.innerHTML = ""; // 拡大画像をメモリに残さない
+  }
+  viewerEl.addEventListener("click", (e) => {
+    if (e.target === viewerEl || e.target.closest('[data-v="close"]')) closeViewer();
+  });
+
+  // 確認ダイアログ（共通）。no を省略するとボタン1つ
+  // 上の帯（DEV・タイトルへ戻るボタンの左）にボタンを足す
+  function addTopButton(html) {
+    const tr = screenEl.querySelector(".top-right");
+    if (tr) tr.insertAdjacentHTML("afterbegin", html);
+  }
+
+  function confirmModal({ title, body, yes, no, yesClass, onYes }) {
+    const ov = document.createElement("div");
+    ov.className = "modal";
+    ov.innerHTML = `
+      <div class="modal-box" role="dialog" aria-modal="true">
+        <p class="modal-title">${esc(title)}</p>
+        ${body || ""}
+        <div class="row">
+          ${no ? `<button class="btn" data-m="no">${esc(no)}</button>` : ""}
+          <button class="btn ${yesClass || "primary"}" data-m="yes">${esc(yes)}</button>
+        </div>
+      </div>`;
+    document.body.appendChild(ov);
+    ov.querySelector("[data-m]").focus();
+    ov.addEventListener("click", (e) => {
+      const m = e.target.closest("[data-m]");
+      if (!m) return;
+      ov.remove();
+      if (m.dataset.m === "yes" && onYes) onYes();
+    });
+  }
+
+  /* ---------------- 会話 ---------------- */
+  // lines: [[who, text], ...] / opts: {scene, bg, cast, extra, cls}
+  // 3つ目に { button: "話しかける" } を書いた行は、文章をタップしても進まず、そのボタンを押すと次へ進む（Ver.3.1〜）
+  function dialogue(lines, done, opts) {
+    opts = opts || {};
+    // 文章を1文字ずつ表示する（土砂災害編のみ。Ver.3.6〜）。ほかの編は InnKit から instant:true で呼ぶ。
+    // 動きを減らす設定の端末では、最初から全文を出す。
+    const typeOn = !opts.instant && !(window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches);
+    let i = 0;
+    const show = () => {
+      const idx = i; // この行の番号（前の画面に戻ったときも、この行の次へ進むように）
+      const [who, rawText, lineOpt] = lines[i];
+      const raw = fillName(rawText);
+      const btn = lineOpt && lineOpt.button;
+      // この行でBGMを止める（[話す人, 文章, { bgm: "off" }]。Ver.5.2〜）
+      if (lineOpt && lineOpt.bgm === "off") bgm.off();
+      // この行から場面の曲を流す（[話す人, 文章, { music: "曲のファイル" }]）。music: "off" で少しずつ止める（Ver.5.2〜）
+      if (lineOpt && lineOpt.music === "off") bgm.musicOff();
+      else if (lineOpt && lineOpt.music) bgm.music(lineOpt.music);
+      // bgm: "on" で、タイトルからの曲（止めたところの続き）に戻す
+      if (lineOpt && lineOpt.bgm === "on") bgm.on();
+      // この行で効果音を1回鳴らす（[話す人, 文章, { se: "音のファイル" }]。ドアの開け閉めなど。Ver.5.2〜）
+      if (lineOpt && lineOpt.se) bgm.se(lineOpt.se);
+      const ch = CHARS[who];
+      const speaking = who === "think" ? "me" : who;
+      const cast = (opts.cast || ["mom"]).map((w) => portrait(w, w === speaking)).join("");
+      const cls = who === "sys" ? "narration" : who === "think" ? "think" : "";
+      const chars = Array.from(String(raw));
+      // まだ出ていない文字は見えない状態で置いておき、文字が増えても枠の高さ（＝立ち絵の位置）が変わらないようにする
+      const lineHtml = typeOn
+        ? `<span class="line" aria-label="${esc(raw)}"><span class="typed"></span><span class="untyped" aria-hidden="true">${esc(raw)}</span></span>`
+        : `<span class="line">${esc(raw)}</span>`;
+      render({
+        scene: opts.scene,
+        bg: opts.bg || "lobby",
+        cls: "talk-screen " + (opts.cls || ""),
+        body: `
+          ${opts.extra ? `<div class="talk-extra">${opts.extra}</div>` : ""}
+          <div class="cast">${cast}</div>`,
+        footer: btn
+          ? `
+          <button class="btn primary talk-btn${typeOn ? " wait" : ""}" data-act="talkGo"${typeOn ? ' tabindex="-1"' : " data-autofocus"}>${esc(btn)}</button>
+          <button class="textbox has-btn ${cls}${typeOn ? " typing" : ""}" data-act="next">
+            ${ch.name && who !== "think" ? `<span class="speaker" style="--c:${ch.color}">${esc(ch.name)}</span>` : ""}
+            ${lineHtml}
+          </button>`
+          : `
+          <button class="textbox ${cls}${typeOn ? " typing" : ""}" data-act="next" data-autofocus>
+            ${ch.name && who !== "think" ? `<span class="speaker" style="--c:${ch.color}">${esc(ch.name)}</span>` : ""}
+            ${lineHtml}
+            <span class="tap">${esc(D.ui.tapToNext)} ▼</span>
+          </button>`,
+      });
+      const box = screenEl.querySelector(".footer .textbox");
+      const typedEl = box && box.querySelector(".typed");
+      const untypedEl = box && box.querySelector(".untyped");
+      let n = 0;
+      let timer = null;
+      const finish = () => {
+        clearInterval(timer);
+        timer = null;
+        if (typedEl) {
+          typedEl.textContent = raw;
+          untypedEl.textContent = "";
+        }
+        if (box) box.classList.remove("typing");
+        // 「話しかける」などのボタンは、文章が出切ってから出す
+        const tb = screenEl.querySelector(".talk-btn.wait");
+        if (tb) {
+          tb.classList.remove("wait");
+          tb.removeAttribute("tabindex");
+          tb.focus({ preventScroll: true });
+        }
+      };
+      if (typeOn && typedEl) {
+        timer = setInterval(() => {
+          if (!typedEl.isConnected) return clearInterval(timer); // 途中で別の画面に変わったとき
+          n++;
+          if (n >= chars.length) return finish();
+          typedEl.textContent = chars.slice(0, n).join("");
+          untypedEl.textContent = chars.slice(n).join("");
+        }, 45);
+      }
+      const go = () => {
+        clearInterval(timer);
+        timer = null;
+        i = idx + 1;
+        if (i >= lines.length) done();
+        else show();
+      };
+      // 文字を出している途中にタップしたら、まず全文を出す
+      // スキップ（opts.skip があるときだけ。最初の会話用。Ver.3.7〜）：上の帯に「会話をスキップ」を出す
+      if (opts.skip) {
+        addTopButton(`<button class="icon-btn skip-btn" data-act="skipTalk">${esc(D.ui.skipTalk)} ≫</button>`);
+        actions.skipTalk = () =>
+          confirmModal({
+            title: D.ui.skipTalkTitle,
+            body: `<p>${esc(D.ui.skipTalkBody)}</p>`,
+            yes: D.ui.skipYes,
+            no: D.ui.skipNo,
+            onYes: () => {
+              clearInterval(timer);
+              if (gameState) gameState.skipped.push({ what: "talk", at: now() });
+              opts.skip();
+            },
+          });
+      }
+      actions.next = () => {
+        if (timer) return finish();
+        if (btn) return; // ボタンのある行は、ボタンを押したときだけ進む
+        go();
+      };
+      actions.talkGo = () => {
+        if (timer) return finish();
+        go();
+      };
+    };
+    show();
+  }
+
+  // 区切りごとに登場人物が変わる会話 segments: [{cast, lines}]
+  function dialogueSegments(segments, done, opts) {
+    let k = 0;
+    const step = () => {
+      if (k >= segments.length) return done();
+      const my = k;
+      const seg = segments[k++];
+      dialogue(
+        seg.lines,
+        () => {
+          k = my + 1;
+          step();
+        },
+        Object.assign({}, opts, { cast: seg.cast })
+      );
+    };
+    step();
+  }
+
+  function transition(text, done) {
+    render({
+      noTop: true,
+      bg: "dark",
+      body: `<div class="transition"><p>${esc(text)}</p></div>`,
+      footer: `<button class="btn primary" data-act="go" data-autofocus>${esc(D.ui.next)}</button>`,
+    });
+    actions.go = done;
+  }
+
+  function thinkBubble(text) {
+    return `<div class="speech think">${avatar("me")}<p>${esc(text)}</p></div>`;
+  }
+  // 見つけたときのメッセージ（タップで次へ）
+  function foundBubble(text) {
+    return `<button class="found-bubble" data-act="found" data-autofocus><span>${esc(text)}</span><span class="tap">▼</span></button>`;
+  }
+
+  /* ---------------- タイトル ---------------- */
+  // スタート画面（Ver.3.9〜）：はじめて遊ぶときは、はじめの物語 → 名前の入力 → 最初の依頼へ続けて進む（Ver.5.0〜）。
+  // 2回目からは依頼一覧（scenarioMenu）へ。依頼一覧は scenarios.js
+  const INTRO_KEY = "amePlanner.introSeen";
+  function introSeen() {
+    try {
+      return localStorage.getItem(INTRO_KEY) === "1";
+    } catch (err) {
+      return false;
+    }
+  }
+  function markIntroSeen() {
+    try {
+      localStorage.setItem(INTRO_KEY, "1");
+    } catch (err) {}
+  }
+  // 最後まで遊んだ依頼の記録（Ver.4.5〜）。依頼一覧で、次の依頼を解放するのに使う。
+  // 記録がなくても、その依頼の行動ログに最後まで遊んだものがあれば終えたことにする（前のバージョンで遊んだ人のため）。
+  const CLEAR_KEY = "amePlanner.cleared";
+  function clearedList() {
+    try {
+      const v = JSON.parse(localStorage.getItem(CLEAR_KEY) || "[]");
+      return Array.isArray(v) ? v : [];
+    } catch (err) {
+      return [];
+    }
+  }
+  function scenarioLogKey(id) {
+    if (id === D.meta.scenarioId) return LOG_KEY;
+    const d = [window.FLOOD_DATA, window.TSUNAMI_DATA].find((x) => x && x.meta && x.meta.scenarioId === id);
+    return d ? d.meta.logKey : null;
+  }
+  function isCleared(id) {
+    if (clearedList().includes(id)) return true;
+    const key = scenarioLogKey(id);
+    if (!key) return false;
+    try {
+      return (JSON.parse(localStorage.getItem(key) || "[]") || []).some((l) => l && l.finishedAt);
+    } catch (err) {
+      return false;
+    }
+  }
+  function markCleared(id) {
+    const list = clearedList();
+    if (!id || list.includes(id)) return;
+    list.push(id);
+    try {
+      localStorage.setItem(CLEAR_KEY, JSON.stringify(list));
+    } catch (err) {}
+  }
+  /* ---------- BGM（Ver.5.2〜）：タイトル〜はじめの物語〜名札〜依頼一覧で流し、依頼が始まると止める ----------
+   * スマホのブラウザは、タップの前には音を鳴らせないので、鳴らせなかったときは次のタップで流し始める */
+  const bgm = (() => {
+    let audio = null;
+    let want = false;
+    let fadeT = null;
+    // 音を消すボタン（Ver.5.2〜）。BGM を流す場面でだけ右上に出す。消したかどうかはこのブラウザに覚えておく
+    const MUTE_KEY = "amePlanner.bgmMuted";
+    let muted = false;
+    try {
+      muted = localStorage.getItem(MUTE_KEY) === "1";
+    } catch (err) {}
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "bgm-btn";
+    btn.hidden = true;
+    const paint = () => {
+      // アイコン（Ver.5.3〜。ユーザーが用意した絵。assets/ui/bgm-on.svg・bgm-off.svg）
+      btn.innerHTML = `<img src="assets/ui/${muted ? "bgm-off" : "bgm-on"}.svg" alt="">`;
+      btn.setAttribute("aria-pressed", String(!muted));
+      btn.setAttribute("aria-label", muted ? "BGMを流す" : "BGMを消す");
+      btn.classList.toggle("off", muted);
+    };
+    paint();
+    btn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      muted = !muted;
+      try {
+        localStorage.setItem(MUTE_KEY, muted ? "1" : "0");
+      } catch (err) {}
+      paint();
+      if (muted) {
+        if (audio) audio.pause();
+        stopLoop();
+        if (musicA) musicA.pause();
+      } else {
+        tryPlay();
+        if (musicA) musicA.play().catch(() => {});
+      }
+    });
+    // ボタンは、タイトルからの曲か場面の曲（回想・調査中など）を流しているあいだだけ出す
+    const syncBtn = () => (btn.hidden = !(want || musicA));
+    app.appendChild(btn);
+    const conf = () => (window.INN_GAME && window.INN_GAME.bgm) || {};
+    const vol = () => (typeof conf().volume === "number" ? conf().volume : 0.5);
+    const retry = () => {
+      if (want) tryPlay();
+    };
+    function tryPlay() {
+      if (!audio || !want || muted || document.hidden) return;
+      const p = audio.play();
+      if (p && p.catch)
+        p.catch(() => {
+          document.addEventListener("pointerdown", retry, { once: true, capture: true });
+          document.addEventListener("keydown", retry, { once: true, capture: true });
+        });
+    }
+    function on() {
+      const src = conf().peaceful;
+      if (!src) return;
+      if (!audio) {
+        audio = new Audio(src);
+        audio.loop = true;
+        audio.preload = "auto";
+      }
+      clearInterval(fadeT);
+      audio.volume = vol();
+      if (want && !audio.paused) return syncBtn();
+      want = true;
+      syncBtn();
+      tryPlay();
+    }
+    // 少しずつ音を小さくして止める（約0.8秒）
+    function off() {
+      want = false;
+      syncBtn();
+      if (!audio || audio.paused) return;
+      clearInterval(fadeT);
+      fadeT = setInterval(() => {
+        const v = audio.volume - vol() / 10;
+        if (v <= 0.01) {
+          clearInterval(fadeT);
+          audio.pause();
+          audio.volume = vol();
+        } else audio.volume = v;
+      }, 80);
+    }
+    // ほかのアプリやタブに切り替えたら止め、戻ったら続きから
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) {
+        if (audio) audio.pause();
+        if (musicA) musicA.pause();
+      } else {
+        if (want) tryPlay();
+        if (musicA && !muted) musicA.play().catch(() => {});
+      }
+    });
+    // 効果音（Ver.5.2〜）。BGM をオフにしているときは鳴らさない
+    function se(src, volume) {
+      if (!src || muted) return;
+      try {
+        const a = new Audio(src);
+        a.volume = typeof volume === "number" ? volume : 0.8;
+        const p = a.play();
+        if (p && p.catch) p.catch(() => {});
+      } catch (err) {}
+    }
+    // くり返し鳴らす効果音（着信中のバイブの音など。Ver.5.2〜）。stopLoop で止める
+    let loopA = null;
+    function loop(src, volume) {
+      stopLoop();
+      if (!src || muted) return;
+      try {
+        loopA = new Audio(src);
+        loopA.loop = true;
+        loopA.volume = typeof volume === "number" ? volume : 0.8;
+        const p = loopA.play();
+        if (p && p.catch) p.catch(() => {});
+      } catch (err) {}
+    }
+    function stopLoop() {
+      if (!loopA) return;
+      loopA.pause();
+      loopA = null;
+    }
+    // 場面の曲（回想の途中など。Ver.5.2〜）。会話の行の3つ目に { music: "曲のファイル" } で流し始め、musicOff で少しずつ止める
+    let musicA = null;
+    let musicT = null;
+    function music(src, volume) {
+      musicOff(true);
+      if (!src) return;
+      musicA = new Audio(src);
+      musicA.loop = true;
+      musicA.volume = typeof volume === "number" ? volume : vol();
+      syncBtn();
+      if (muted || document.hidden) return;
+      const p = musicA.play();
+      if (p && p.catch) p.catch(() => {});
+    }
+    function musicOff(now) {
+      clearInterval(musicT);
+      const a = musicA;
+      musicA = null;
+      syncBtn();
+      if (!a) return;
+      if (now || a.paused) return a.pause();
+      const step = a.volume / 10;
+      musicT = setInterval(() => {
+        const v = a.volume - step;
+        if (v <= 0.01) {
+          clearInterval(musicT);
+          a.pause();
+        } else a.volume = v;
+      }, 80);
+    }
+    return { on, off, se, loop, stopLoop, music, musicOff };
+  })();
+
+  function resetTop() {
+    bgm.stopLoop();
+    bgm.musicOff(true);
+    gameState = null;
+    ext = null;
+    CHARS = D.characters;
+    closeViewer();
+  }
+  function title() {
+    resetTop();
+    bgm.on();
+    const G = window.INN_GAME;
+    render({
+      noTop: true,
+      bg: "title",
+      cls: "start-screen",
+      body: `
+        <div class="title-wrap start-wrap">
+          <div class="title-plate">
+            <h1>${esc(G.title)}</h1>
+            ${G.subtitle ? `<p class="subtitle">${esc(G.subtitle)}</p>` : ""}
+          </div>
+          ${
+            introSeen()
+              ? `<div class="start-btns">
+            <button class="btn primary big start-btn" data-act="continue" data-autofocus>${esc(G.continueBtn)}</button>
+            <button class="btn big start-btn sub" data-act="restart">${esc(G.restartBtn)}</button>
+          </div>`
+              : `<button class="btn primary big start-btn" data-act="start" data-autofocus>${esc(G.startBtn)}</button>`
+          }
+        </div>`,
+      // 架空の情報であることは、画面の下に小さく出す（Ver.4.9〜）
+      footer: `<p class="disclaimer">${esc(G.disclaimer)}</p><p class="ver">ver ${esc(D.meta.version)}</p>`,
+    });
+    actions.start = () => (introSeen() ? scenarioMenu() : beginFirstPlay());
+    actions.continue = scenarioMenu;
+    // はじめから（Ver.4.1〜）：警告のあと、このブラウザの記録をすべて消して、はじめの物語から始める
+    actions.restart = () =>
+      confirmModal({
+        title: G.restartTitle,
+        body: `<p>${esc(G.restartBody)}</p>`,
+        yes: G.restartYes,
+        no: G.restartNo,
+        yesClass: "danger",
+        onYes: () => {
+          resetAllRecords();
+          beginFirstPlay();
+        },
+      });
+  }
+  // 名前・一人称・はじめの物語を見た記録・終えた依頼の記録・3シナリオの行動ログを消す
+  function resetAllRecords() {
+    const keys = [NAME_KEY, FP_KEY, INTRO_KEY, CLEAR_KEY, LOG_KEY];
+    [window.FLOOD_DATA, window.TSUNAMI_DATA].forEach((d) => d && d.meta && d.meta.logKey && keys.push(d.meta.logKey));
+    keys.forEach((k) => {
+      try {
+        localStorage.removeItem(k);
+      } catch (err) {}
+    });
+    playerName = "";
+  }
+  // はじめて遊ぶとき：最初の依頼を、はじめの物語つきで始める
+  function beginFirstPlay() {
+    // はじめの物語 → 名前の入力 → お母さんのひとことは、最初の依頼がどれでも同じ。そのあと firstScenario を始める（Ver.5.0〜）
+    startGame({ intro: true });
+  }
+
+  // 依頼一覧（シナリオを選ぶ）
+  // 依頼の解放（Ver.4.5〜）：after の依頼を終えるまで遊べない。?dev=1 のときは全部遊べる。
+  // その依頼自体をもう終えている（前のバージョンで遊んだ）ときも遊べる
+  function locked(c) {
+    return !!(c.after && !DEV && !isCleared(c.after) && !isCleared(c.id));
+  }
+  // 依頼一覧の、依頼者の顔（立ち絵の顔のまわりを丸く切り抜く。Ver.4.9〜）
+  function caseFaces(faces) {
+    const one = (f) => {
+      const k = 3.0; // 顔の幅が丸の大きさに合うくらいの拡大
+      const h = (k * 2000) / 1200; // 立ち絵は 1200×2000
+      return `<span class="case-face"><img src="${esc(f.src)}" alt="" style="width:calc(var(--s) * ${k});left:calc(var(--s) * ${(0.5 - (f.x / 100) * k).toFixed(3)});top:calc(var(--s) * ${(0.5 - (f.y / 100) * h).toFixed(3)})"></span>`;
+    };
+    return `<span class="case-faces n${faces.length}" aria-hidden="true">${faces.map(one).join("")}</span>`;
+  }
+  function scenarioMenu() {
+    resetTop();
+    bgm.on();
+    const G = window.INN_GAME;
+    render({
+      noTop: true,
+      bg: "title",
+      body: `
+        <div class="title-wrap">
+          <button class="menu-back" data-act="back">${esc(G.menuBack)}</button>
+          <p class="case-pick">${esc(G.pick)}</p>
+          <div class="case-list">
+            ${G.scenarios
+              .map((c, i) => {
+                const soon = !!c.soon; // 準備中（Ver.4.6〜）
+                const lock = soon || locked(c);
+                const prev = lock && !soon ? G.scenarios.find((x) => x.id === c.after) : null;
+                // 災害の種類（津波・土砂災害など）は、その依頼を終えるまで出さない（Ver.4.9〜）
+                const dis = isCleared(c.id) ? c.disaster : "";
+                const head = dis || c.tag ? `<span class="case-dis">${esc(dis)}${c.tag ? `<span class="case-tag">${esc(c.tag)}</span>` : ""}</span>` : "";
+                return `<button class="case-card${lock ? " locked" : ""}" ${lock ? "disabled" : `data-act="pick" data-arg="${esc(c.id)}"`} ${i === 0 ? "data-autofocus" : ""}>
+                  ${lock || !(c.faces && c.faces.length) ? `<span class="case-no">${lock ? "🔒" : esc(c.no)}</span>` : caseFaces(c.faces)}
+                  <span class="case-body">${head}
+                  <b class="case-title">${esc(c.title)}</b>${
+                    lock && !soon ? `<span class="case-lock">${esc(G.lockedNote.replace("{title}", prev ? prev.title : ""))}</span>` : ""
+                  }</span>
+                </button>`;
+              })
+              .join("")}
+          </div>
+          <button class="intro-replay" data-act="replay">${esc(G.replayIntro)}</button>
+        </div>`,
+      // 架空の情報であることは、画面の下に小さく出す（Ver.4.9〜）
+      footer: `<p class="disclaimer">${esc(G.disclaimer)}</p><p class="ver">ver ${esc(D.meta.version)}</p>`,
+    });
+    actions.pick = (id) => {
+      if (id === D.meta.scenarioId) return startGame();
+      const sc = (window.InnScenarios || {})[id];
+      if (sc) sc.start();
+    };
+    actions.back = title;
+    actions.replay = beginFirstPlay;
+  }
+
+  let withIntro = false; // 名前の入力の前に、はじめの物語を流すか
+  function startGame(opts) {
+    withIntro = !!(opts && opts.intro);
+    gameState = newGameState();
+    ui = newUi();
+    ext = null;
+    CHARS = D.characters;
+    setLobbyHotspots(D.lobby.hotspots);
+    closeViewer();
+    trapHistory();
+    updateHotspots();
+    if (withIntro) gameIntro();
+    else nameScreen();
+  }
+
+  // はじめの物語（ゲーム全体のイントロ。Ver.3.9〜）→ 名前の入力（Ver.5.0〜）
+  function gameIntro() {
+    logScene("prologue");
+    bgm.on();
+    const G = window.INN_GAME;
+    dialogueSegments(G.intro, nameScreen, { scene: G.introScene, bg: "lobby", skip: nameScreen });
+  }
+  // 名札をつけた直後のお母さんのひとこと → 最初の依頼（firstScenario）へ（Ver.5.0〜）
+  function afterNameTalk() {
+    const G = window.INN_GAME;
+    const fin = () => {
+      markIntroSeen();
+      // 最初の依頼（scenarios.js の firstScenario。Ver.4.5〜は津波編）へ
+      const first = G.firstScenario;
+      if (first === D.meta.scenarioId) return scene1();
+      const sc = (window.InnScenarios || {})[first];
+      if (sc) sc.start();
+      else scene1();
+    };
+    if (!G.afterName) return fin();
+    dialogueSegments([G.afterName], fin, { scene: G.introScene, bg: "lobby" });
+  }
+
+  // 名前の入力（最初の会話の前）。Ver.4.3 から、お手伝い用の名札に名前を書く形
+  function nameScreen() {
+    const P = D.player;
+    render({
+      scene: D.scenes.s1,
+      bg: "lobby-dim",
+      cls: "name-screen",
+      body: `
+        <form class="name-tag-wrap" data-name-form>
+          <p class="name-lead">${esc(P.lead)}</p>
+          <div class="name-tag">
+            <span class="name-tag-clip" aria-hidden="true"></span>
+            <label class="sr-only" for="playerName">${esc(P.title)}</label>
+            <input id="playerName" class="name-tag-input" type="text" maxlength="${P.maxLength}" placeholder="${esc(P.placeholder)}" value="${esc(playerName)}" autocomplete="off" data-autofocus>
+          </div>
+          <p class="name-note">${esc(P.note)}</p>
+        </form>`,
+      footer: `<button class="btn primary" data-act="go">${esc(P.button)}</button>`,
+    });
+    const input = screenEl.querySelector("#playerName");
+    const btn = screenEl.querySelector('[data-act="go"]');
+    const tag = screenEl.querySelector(".name-tag");
+    const sync = () => {
+      btn.disabled = !input.value.trim();
+      tag.classList.toggle("filled", !!input.value.trim());
+    };
+    input.addEventListener("input", sync);
+    sync();
+    let done = false;
+    const go = () => {
+      const v = input.value.trim().slice(0, P.maxLength);
+      if (!v || done) return;
+      done = true;
+      playerName = v;
+      gameState.playerName = v;
+      try {
+        localStorage.setItem(NAME_KEY, v);
+      } catch (err) {}
+      // 名札を胸につけるように、少し縮めて光らせる（約0.7秒）。そのあと次へ
+      input.blur();
+      input.readOnly = true;
+      btn.disabled = true;
+      tag.classList.add("pinned");
+      const reduce = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
+      setTimeout(() => (withIntro ? afterNameTalk() : scene1()), reduce ? 0 : 750);
+    };
+    screenEl.querySelector("[data-name-form]").addEventListener("submit", (e) => {
+      e.preventDefault();
+      go();
+    });
+    actions.go = go;
+  }
+
+  function askTitle() {
+    confirmModal({
+      title: D.ui.confirmTitle,
+      body: `<p>${esc(D.ui.confirmBody)}</p>`,
+      yes: D.ui.yes,
+      no: D.ui.no,
+      yesClass: "danger",
+      onYes: title,
+    });
+  }
+
+  /* ---------------- ① 宿泊客からの相談 ---------------- */
+  function scene1() {
+    logScene("s1");
+    bgm.off();
+    dialogueSegments(D.intro, missionScreen, { scene: D.scenes.s1, bg: "lobby", skip: missionScreen });
+  }
+
+  // ミッションと遊び方を1つの枠にまとめた画面（Ver.3.6〜）。
+  // 上にミッションの見出し、その下に遊び方を数ページ。ミッションの希望の一覧（D.mission.items）は表示しない。
+  function missionScreen() {
+    howtoScreen(0);
+  }
+
+  function howtoScreen(i) {
+    const M = D.mission;
+    const H = D.howto;
+    const st = H.steps[i];
+    const last = i === H.steps.length - 1;
+    render({
+      scene: D.scenes.s1,
+      bg: "lobby-dim",
+      cls: "howto-screen",
+      body: `
+        <div class="mission big howto">
+          <div class="howto-mission">
+            <span class="mission-tag">${esc(M.tag)}</span>
+            <p class="mission-title">${esc(M.title)}</p>
+          </div>
+          <span class="mission-tag">${esc(H.tag)} ${i + 1} / ${H.steps.length}</span>
+          <div class="howto-icon" aria-hidden="true">${esc(st.icon)}</div>
+          <p class="mission-title">${esc(st.title)}</p>
+          <p class="howto-text">${esc(st.text)}</p>
+          <div class="howto-dots" aria-hidden="true">${H.steps.map((_, k) => `<span class="${k === i ? "on" : ""}"></span>`).join("")}</div>
+        </div>`,
+      footer: i === 0
+        ? `<button class="btn primary" data-act="howNext" data-autofocus>${esc(H.next)}</button>`
+        : `<div class="howto-btns">
+          <button class="btn" data-act="howBack">${esc(H.back)}</button>
+          <button class="btn primary" data-act="howNext" data-autofocus>${esc(last ? H.start : H.next)}</button>
+        </div>`,
+    });
+    actions.howBack = () => howtoScreen(Math.max(0, i - 1));
+    actions.howNext = () => (last ? lobby() : howtoScreen(i + 1));
+  }
+
+  /* ---------------- ② 資料調査（ロビー探索） ---------------- */
+  function sceneName() {
+    return gameState.round === 1 ? D.scenes.s2 : D.scenes.s5;
+  }
+
+  function materialName(key) {
+    if (D.materials[key]) return D.materials[key].name;
+    if (key === "article") return D.article.title;
+    if (key === "site") return D.site.title;
+    if (key.startsWith("spot:")) return SPOTS[key.slice(5)].name;
+    if (key.startsWith("reviews:")) return "たびログ：" + SPOTS[key.slice(8)].name;
+    return key;
+  }
+
+  function recordOpen(key) {
+    const rec = { key, name: materialName(key), order: gameState.openedMaterials.length + 1, round: gameState.round, at: now() };
+    gameState.openedMaterials.push(rec);
+    if (gameState.round === 2) gameState.openedAfterFail.push(rec.key);
+    updateHotspots();
+  }
+
+  // 下部の共通ボタン（マップ・調査メモ・プラン作成へ）
+  function navFooter(active) {
+    const N = D.explore.nav;
+    return `<div class="nav-row">
+        <button class="pill map-note ${active === "map" ? "on" : ""}" data-act="navMap" aria-pressed="${active === "map"}">${esc(N.map)}</button>
+        <button class="pill memo-note ${active === "memo" ? "on" : ""}" data-act="navMemo" aria-pressed="${active === "memo"}">${esc(N.memo)}</button>
+      </div>
+      <button class="pill orange" data-act="navPlan">${esc(N.plan)}</button>`;
+  }
+  function bindNav() {
+    actions.navMap = () => (ui.viewKey === "map" ? ui.current() : openMap());
+    actions.navMemo = () => (ui.viewKey === "memo" ? ui.current() : openMemo());
+    actions.navPlan = board;
+  }
+
+  // 探索中の画面を描く（key：同じ画面の中の操作ならスクロール位置を保つ）
+  function exploreRender(key, body, opts) {
+    opts = opts || {};
+    // 前の画面で待っていた心の声は出さない。強調の状態も画面ごとに決め直す（Ver.3.7〜）
+    clearTimeout(ui.voiceTimer);
+    clearTimeout(ui.autoTimer);
+    document.body.classList.remove("voice-wait", "tut-blink");
+    const same = ui.viewKey === key;
+    ui.viewKey = key;
+    if (!opts.overlay) ui.current = opts.self;
+    render({
+      // 上の「やること」の帯は出さない（Ver.3.1〜。DEV・タイトルへ戻るボタンだけの帯にする）
+      bg: opts.bg || "lobby-dim",
+      cls: "explore " + (opts.cls || ""),
+      body: opts.raw ? body : `<div class="ex-scroll" data-scroll="ex">${body}</div>${opts.bubble || ""}`,
+      footer: navFooter(opts.active),
+      keepScroll: same,
+    });
+    bindNav();
+    tutNav();
+    // チュートリアル中は、上の帯に「チュートリアルをスキップ」を出す（会話のスキップとは別。Ver.3.7〜）
+    if (tutStep() !== "done") {
+      addTopButton(`<button class="icon-btn skip-btn" data-act="skipTutorial">${esc(D.ui.skipTutorial)} ≫</button>`);
+      actions.skipTutorial = () =>
+        confirmModal({
+          title: D.ui.skipTutorialTitle,
+          body: `<p>${esc(D.ui.skipTutorialBody)}</p>`,
+          yes: D.ui.skipYes,
+          no: D.ui.skipNo,
+          onYes: skipTutorial,
+        });
+    }
+    centerPamphlet();
+  }
+
+  // パンフレット（表紙・一覧・詳細）は、開く前も後も画面全体のまん中に置く（Ver.3.6〜）。
+  // 中身の欄は上の帯と下のボタンの分だけずれているので、そのずれを測って戻す
+  function centerPamphlet() {
+    const st = screenEl.querySelector(".pam-stage");
+    if (!st) return;
+    const sr = screenEl.querySelector(".screen").getBoundingClientRect();
+    const cr = st.closest(".content").getBoundingClientRect(); // 表示のときに動く .ex-scroll ではなく、動かない外側で測る
+    const center = sr.top + sr.height / 2;
+    // 見開きの下に「一覧に戻る」（詳細ページ）の分を空け、さらにその下に会話の枠（心の声）の分を空ける。
+    // 入りきらないときは上にずらす（Ver.3.7〜。会話の枠に極力かからないように）。
+    // 表紙・一覧・詳細は同じ計算なので、開く前と後で位置は変わらない
+    const bh = st.querySelector(".pam-center").offsetHeight;
+    const below = 62; // 「一覧に戻る」ボタン（高さ約40px）＋すき間
+    const voice = 144; // 会話の枠（高さ120〜126px）＋下の余白10px＋すき間
+    const topLimit = cr.top + 114; // 上の「× 閉じる」と一覧の案内の文（高さ約110px）にかからない
+    const bottomLimit = cr.bottom - voice;
+    let top = center - bh / 2; // 画面全体のまん中
+    let actionsTop = false;
+    if (top + bh + below > bottomLimit) top = bottomLimit - below - bh;
+    if (top < topLimit) {
+      // それでも入らない小さい画面では、ボタンを見開きの上に出し、見開きはできるだけ上に置く（会話の枠に少しかかる）
+      actionsTop = true;
+      top = Math.max(topLimit, Math.min(center - bh / 2, bottomLimit - bh));
+    }
+    const shift = top - (cr.top + cr.height / 2 - bh / 2);
+    st.style.setProperty("--pam-shift", `${shift}px`);
+    st.classList.toggle("actions-top", actionsTop);
+  }
+  window.addEventListener("resize", centerPamphlet);
+
+  // ロビーの上の文章は1行で出す。入りきらないときは文字を小さくする（Ver.3.7〜）
+  function fitLeadLine() {
+    const el = screenEl.querySelector(".lead-line");
+    if (!el) return;
+    let fs = 15;
+    el.style.fontSize = fs + "px";
+    while (el.scrollWidth > el.clientWidth && fs > 9) {
+      fs -= 0.5;
+      el.style.fontSize = fs + "px";
+    }
+  }
+  window.addEventListener("resize", fitLeadLine);
+
+  /* --- 最初の調査のチュートリアル（土砂災害編の1回目の調査だけ） --- */
+  function tutStep() {
+    return gameState && gameState.round === 1 ? gameState.tutorial || "done" : "done";
+  }
+  // 心の声を、会話と同じ形の枠で画面の下に出す（後ろは薄い影。枠の外のタップは下の画面に通す）。土砂災害編の調べる画面用（Ver.3.7〜）
+  // 文字は会話と同じく1文字ずつ出し、出切ったら「▼」を出す。枠をタッチすると actions.voiceNext（Ver.3.7〜）
+  function voiceBox(text) {
+    // 心の声は名前（わたし（心の声））を出さない（Ver.4.0〜）。読み上げ用に aria-label で名前を付ける
+    const ch = CHARS.think;
+    return `<div class="tut-bubble voice-wrap"><button class="textbox think voice-box voice-tap typing" data-act="voiceNext" aria-label="${esc(ch.name)}：${esc(text)}">
+        <span class="line" aria-label="${esc(text)}"><span class="typed"></span><span class="untyped" aria-hidden="true">${esc(text)}</span></span>
+        <span class="tap">${esc(D.ui.tapToNext)} ▼</span></button></div>`;
+  }
+  // 枠の文字を1文字ずつ出す（会話の dialogue と同じ速さ。動きを減らす設定の端末では最初から全文）
+  function typeVoice(box, text) {
+    const typedEl = box.querySelector(".typed");
+    const untypedEl = box.querySelector(".untyped");
+    const chars = Array.from(String(text));
+    let n = 0;
+    let timer = null;
+    const finish = () => {
+      clearInterval(timer);
+      timer = null;
+      typedEl.textContent = text;
+      untypedEl.textContent = "";
+      box.classList.remove("typing");
+    };
+    if (window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches) finish();
+    else
+      timer = setInterval(() => {
+        if (!typedEl.isConnected) return clearInterval(timer);
+        n++;
+        if (n >= chars.length) return finish();
+        typedEl.textContent = chars.slice(0, n).join("");
+        untypedEl.textContent = chars.slice(n).join("");
+      }, 45);
+    return { running: () => !!timer, finish };
+  }
+  // チュートリアルで心の声を消したあと、自動でロビーに戻るときの時間（ミリ秒。Ver.3.7〜）
+  // 心の声を消してから wait だけそのまま見せ、そのあと TUT_FADE_OUT かけてふんわり消して（フェードアウト）ロビーに戻る
+  const TUT_AUTO_BACK = 800; // マップ・パンフレット
+  const TUT_AUTO_BACK_MEMO = 1500; // 調査メモは少しゆっくり（メモの中身を見られるように）
+  const TUT_FADE_OUT = 400; // 消えるのにかける時間
+  function tutAutoBack(viewKey, wait, go) {
+    ui.autoTimer = setTimeout(() => {
+      if (ui.viewKey !== viewKey) return;
+      const content = screenEl.querySelector(".content");
+      if (content) {
+        content.style.transition = `opacity ${TUT_FADE_OUT}ms ease`;
+        content.style.opacity = "0";
+      }
+      ui.autoTimer = setTimeout(() => {
+        if (ui.viewKey === viewKey) go();
+      }, TUT_FADE_OUT);
+    }, wait);
+  }
+  // チュートリアルなどの心の声（Ver.3.7〜）：
+  // 画面を描いてから約1秒、全体が見える時間をおいて枠を出す → 1文字ずつ表示 → タッチで枠を消す。
+  // 枠が出ている間は、次に押す場所の強調（tut-focus）を止め、枠を消したあとに点滅させる。
+  // 一度消した心の声（key）は、同じ画面を描き直しても出さない。onDismiss があれば、点滅の代わりにそれを呼ぶ
+  // text に配列を渡すと、同じ枠のまま続けて読む（タッチで次の文へ。最後の文のあとで枠を消す）
+  function tutVoice(key, text, onDismiss) {
+    const lines = Array.isArray(text) ? text : [text];
+    const body = document.body;
+    if (ui.voiceDone[key]) {
+      if (!onDismiss) body.classList.add("tut-blink");
+      return;
+    }
+    body.classList.add("voice-wait");
+    const viewKey = ui.viewKey;
+    ui.voiceTimer = setTimeout(() => {
+      const content = screenEl.querySelector(".content");
+      if (ui.viewKey !== viewKey || !content) return;
+      content.insertAdjacentHTML("beforeend", voiceBox(lines[0]));
+      const box = content.querySelector(".voice-box");
+      placeToast();
+      let li = 0;
+      let typing = typeVoice(box, lines[0]);
+      actions.voiceNext = () => {
+        if (typing.running()) return typing.finish(); // 途中でタッチしたら、まず全文を出す
+        if (++li < lines.length) {
+          // 次の文を同じ枠で続けて出す
+          box.querySelector(".line").setAttribute("aria-label", lines[li]);
+          box.querySelector(".typed").textContent = "";
+          box.querySelector(".untyped").textContent = lines[li];
+          box.classList.add("typing");
+          typing = typeVoice(box, lines[li]);
+          return;
+        }
+        ui.voiceDone[key] = true;
+        const vw = content.querySelector(".voice-wrap");
+        if (vw) vw.remove();
+        body.classList.remove("voice-wait");
+        if (onDismiss) onDismiss();
+        else body.classList.add("tut-blink");
+        placeToast();
+      };
+      box.focus({ preventScroll: true });
+    }, 1000);
+  }
+  // 下部のボタン：チュートリアル中は使うボタンだけを光らせ、ほかは押せなくする
+  function tutNav() {
+    const step = tutStep();
+    if (step === "done") return;
+    const memoStep = step === "memo" || step === "memoOpen";
+    // マップの説明（Ver.3.7〜）：ロビーではマップのボタンだけ押せる。マップを開いている間はどのボタンも押せない
+    const navUse = step === "map" ? "navMap" : memoStep ? "navMemo" : step === "plan" ? "navPlan" : "";
+    screenEl.querySelectorAll(".footer [data-act]").forEach((b) => {
+      const use = b.dataset.act === navUse;
+      b.classList.toggle("tut-focus", use && (step === "memo" || step === "map" || step === "plan"));
+      b.classList.toggle("tut-lock", !use);
+      if (!use) b.disabled = true;
+    });
+    const guard = (fn) => () => (tutStep() === "done" ? fn() : null);
+    if (step !== "map") actions.navMap = guard(actions.navMap);
+    if (step !== "plan") actions.navPlan = guard(actions.navPlan);
+    if (!memoStep) actions.navMemo = guard(actions.navMemo);
+  }
+  // ロビーの調べられる場所：チュートリアル中はパンフレットだけ
+  function tutHotspots() {
+    const step = tutStep();
+    bgEl.querySelectorAll("#lobbyHotspots .hot").forEach((b) => {
+      const use = step === "pamphlet" && b.dataset.arg === "pamphlet";
+      b.classList.toggle("tut-focus", use);
+      b.classList.toggle("tut-lock", step !== "done" && !use);
+    });
+  }
+
+  function closeBtn(label) {
+    return `<button class="x-btn" data-act="back" aria-label="${esc(label || "閉じる")}">× ${esc(label || "閉じる")}</button>`;
+  }
+
+  function lobby() {
+    logScene(gameState.round === 1 ? "s2" : "s5");
+    // チュートリアル：パンフレットを閉じたら調査メモへ、調査メモを閉じたら自由探索へ
+    if (tutStep() === "close") gameState.tutorial = "memo";
+    if (tutStep() === "mapOpen") gameState.tutorial = "map"; // マップの説明の途中で閉じたときは、マップを開くところからやり直す
+    if (tutStep() === "memoOpen") {
+      // 調査メモの説明が終わったら、チュートリアルはおしまい
+      gameState.tutorial = "done";
+      ui.introHint = true;
+      ui.introVoiceDone = false;
+      delete ui.voiceDone.intro;
+    }
+    if (/^plan./.test(tutStep())) {
+      // プランの組み方の説明の途中でロビーに戻ったときは、練習で入れた観光地を外して、プラン作成を開くところからやり直す
+      clearPracticePlan();
+      gameState.tutorial = "plan";
+    }
+    const step = tutStep();
+    // 地域のお知らせを読んでロビーに戻ったとき、近所のおじいさんが訪ねてくる（チュートリアルのあと・1回だけ。Ver.4.4〜）
+    if (step === "done" && !gameState.visitorHeard && gameState.openedMaterials.some((m) => m.key === "notice")) {
+      gameState.visitorHeard = true;
+      return visitorScene();
+    }
+    updateHotspots();
+    tutHotspots();
+    const T = D.explore.tutorial;
+    // チュートリアル中のセリフと「ほかにも、…」は、会話と同じ枠で画面の下に出す（Ver.3.7〜）。
+    // 「ほかにも、…」はタッチすると枠が消え、同じ文章を上に1行で出す
+    const round2 = gameState.round === 2;
+    const voiceKey = round2 ? "" : step === "map" ? "map" : step === "pamphlet" ? "pamphlet" : step === "memo" ? "memo" : step === "plan" ? "plan" : ui.introHint && !ui.introVoiceDone ? "intro" : "";
+    const lead = round2 ? D.explore.retryLead : step === "done" && ui.introHint && ui.introVoiceDone ? D.explore.lead : "";
+    exploreRender(
+      "lobby",
+      `${lobbyLeadHtml(lead)}
+       <button class="hot phone-hot phone-device ${step === "done" ? "" : "tut-lock"}" data-act="phone" aria-label="${esc(D.lobby.phone.label)}" ${step === "done" ? "" : "disabled"}><span class="hot-ring" aria-hidden="true"></span><span class="pd-screen" aria-hidden="true"><span class="pd-apps"></span><span class="pd-text">${esc(D.lobby.phone.short || D.lobby.phone.label)}</span></span></button>`,
+      { bg: "lobby-explore", cls: "lobby-view", self: lobby, raw: true }
+    );
+    fitLeadLine();
+    if (voiceKey === "intro")
+      tutVoice("intro", D.explore.lead, () => {
+        // 「ほかにも、…」は、枠を消したあと同じ文章を上に1行で出す
+        ui.introVoiceDone = true;
+        const content = screenEl.querySelector(".content");
+        if (content) content.insertAdjacentHTML("afterbegin", lobbyLeadHtml(D.explore.lead));
+        fitLeadLine();
+      });
+    else if (voiceKey) tutVoice(voiceKey, T[voiceKey]);
+    actions.hot = openHotspot;
+    actions.phone = () => (tutStep() === "done" ? openPhone() : null);
+    actions.back = null;
+  }
+
+  // 近所のおじいさんの訪問：話を聞く → 主人公の返事を2つから選ぶ → 返事に応じた会話 →
+  // 調査メモに「青葉峠のあたりの物音」が加わり、ロビーに戻る（Ver.4.4〜）
+  function visitorScene() {
+    logScene("visitor");
+    recordOpen("visitor");
+    const V = D.visitor;
+    const opts = { scene: sceneName(), bg: "lobby", cast: ["neighbor", "mom"] };
+    dialogue(V.lines, () =>
+      choiceScreen(V.prompt, V.choices, (c) => {
+        gameState.visitorChoice = c.id;
+        logScene("visitor:" + c.id);
+        dialogue(c.lines, () => {
+          addFacts(["aoba_sound"], "visitor");
+          lobby();
+        }, opts);
+      }, opts)
+    );
+  }
+
+  // 会話の中で主人公の返事を選ぶ画面（下に心の声の問いかけ、その上に選択肢のボタン）
+  function choiceScreen(prompt, choices, onPick, opts) {
+    const cast = (opts.cast || ["mom"]).map((w) => portrait(w, false)).join("");
+    render({
+      scene: opts.scene,
+      bg: opts.bg || "lobby",
+      cls: "talk-screen choice-screen",
+      body: `<div class="cast">${cast}</div>`,
+      footer: `
+        <div class="choice-list" role="group" aria-label="${esc(prompt)}">
+          ${choices.map((c, i) => `<button class="btn choice-btn" data-act="pick" data-arg="${i}"${i === 0 ? " data-autofocus" : ""}>${esc(c.label)}</button>`).join("")}
+        </div>
+        <div class="textbox think choice-prompt"><span class="line">${esc(prompt)}</span></div>`,
+    });
+    actions.pick = (i) => onPick(choices[Number(i)]);
+  }
+
+  // （Ver.3.7 にあった「小さい画面で心の声の枠を上に出す」は、ほかの場面と同じく下に出すため Ver.3.8 でやめた。枠はタッチで消える）
+
+  function lockCloseBtn() {
+    const x = screenEl.querySelector(".x-btn");
+    if (!x) return;
+    x.classList.add("tut-lock");
+    x.disabled = true;
+  }
+
+  // チュートリアルを飛ばして、自由に調べられる状態のロビーへ（Ver.3.7〜）
+  function skipTutorial() {
+    clearTimeout(ui.voiceTimer);
+    clearTimeout(ui.autoTimer);
+    gameState.skipped.push({ what: "tutorial", step: gameState.tutorial, at: now() });
+    if (/^plan./.test(gameState.tutorial)) clearPracticePlan();
+    gameState.tutorial = "done";
+    ui.introHint = true;
+    ui.introVoiceDone = true; // 「ほかにも、…」は会話の枠を出さず、上に1行で出す
+    document.body.classList.remove("voice-wait", "tut-blink");
+    ui.viewKey = null;
+    lobby();
+  }
+
+  // ロビーの上の1行の文章（と、調べ方のヒント）
+  function lobbyLeadHtml(lead) {
+    if (!lead) return "";
+    const hint = tutStep() === "done" ? `<p class="lobby-hint">${esc(D.explore.hint)}</p>` : "";
+    return `<div class="lobby-lead"><p class="lead-line">${esc(lead)}</p>${hint}</div>`;
+  }
+
+  function openHotspot(id) {
+    const step = tutStep();
+    if (step !== "done" && !(step === "pamphlet" && id === "pamphlet")) return;
+    ui.introHint = false;
+    if (id === "pamphlet") return openPamphlet();
+    if (id === "notice") return openNotice();
+    if (id === "ledger") return openLedger();
+    if (id === "guests") return openTalk();
+  }
+
+  function backToLobby() {
+    ui.viewKey = null;
+    lobby();
+  }
+
+  /* --- パンフレット（紙のガイドブック） --- */
+  function openPamphlet() {
+    recordOpen("pamphlet");
+    ui.pam = "list";
+    if (!gameState.firstSeen.pamphlet) return pamphletCover();
+    pamphletList();
+  }
+
+  // 表紙の中身（表紙の画面と、一覧で表紙をめくる動きの両方で使う）
+  function coverInner() {
+    const P = D.pamphlet;
+    // 表紙の絵（D.assets.cover）があればそれを、なければ植物園の仮の写真と「表紙イラスト（仮）」を出す
+    const cover = hasImage(D.assets.cover)
+      ? `<span class="photo cover-photo"><img src="${esc(D.assets.cover)}" alt="" decoding="async"></span>`
+      : `${photo("garden", 0, "cover-photo")}<span class="photo-tag">${esc(P.coverNote)}</span>`;
+    return `<div class="cover-art" aria-hidden="true">${cover}</div>
+         <p class="cover-sub">${esc(P.coverSub)}</p>
+         <h2 class="cover-title">${esc(P.coverTitle).split(" ").map((w) => `<span>${w}</span>`).join(" ")}</h2>
+         <p class="cover-tap">${esc(P.tapToOpen)}</p>`;
+  }
+
+  function pamphletCover() {
+    const P = D.pamphlet;
+    const tut = tutStep() === "pamphlet"; // チュートリアル中は閉じられない（Ver.3.1〜）
+    exploreRender(
+      "pam-cover",
+      `${tut ? "" : closeBtn()}
+       <div class="pam-stage"><div class="pam-center">
+       <div class="book-cover" data-act="openBook" role="button" tabindex="0">${coverInner()}</div>
+       </div></div>`,
+      { self: pamphletCover, cls: "doc-view ls-open pam-open" } // 「この町について…」の吹き出しは Ver.3.7 で削除
+    );
+    // 表紙を少し見せたあと、自動で開く（Ver.3.7〜）。表紙を見開きの右側のページの位置へ動かし、
+    // 一覧の画面で表紙をめくる動き（coverFlap）につなげる。タッチすればすぐ開く
+    let opening = false;
+    const open = () => {
+      if (opening || ui.viewKey !== "pam-cover") return;
+      opening = true;
+      clearTimeout(ui.autoTimer);
+      gameState.firstSeen.pamphlet = true;
+      screenEl.querySelector(".screen").classList.add("cover-moving");
+      ui.autoTimer = setTimeout(() => {
+        if (ui.viewKey === "pam-cover") pamphletList({ opening: true });
+      }, 420);
+    };
+    actions.openBook = open;
+    actions.found = open;
+    actions.back = tut ? null : backToLobby;
+    ui.autoTimer = setTimeout(open, 1200);
+  }
+
+  // opts.opening: 表紙から開いたところ（表紙をめくる動きを見せる。Ver.3.7〜）
+  function pamphletList(opts) {
+    const opening = !!(opts && opts.opening);
+    const P = D.pamphlet;
+    const ids = Object.keys(SPOTS);
+    // 一覧でわかる情報を調査メモへ（短い紹介文は Ver.3.6 から詳細ページでだけ見せるので、詳細を開いたときに追加する）
+    addFacts(ids.flatMap((id) => [`${id}:hours`, `${id}:district`]), "pamphlet");
+    const item = (id) => {
+      const s = SPOTS[id];
+      // 一覧では写真を出さず、すべての観光地を1つの見開きに収める（Ver.3.4〜）。
+      // 見開きを横長にしたので、短い紹介文（brief）は一覧に出さず詳細ページだけに出す（Ver.3.6〜）
+      return `<button class="guide-item" data-act="detail" data-arg="${id}">
+          <span class="gi-name">${esc(s.name)}</span>
+          ${hoursIcons(s.hours, s.hoursLabel)}
+        </button>`;
+    };
+    const half = Math.ceil(ids.length / 2);
+    // チュートリアル中は「閉じる」を出さず、観光地を1つ開くまで戻れない（Ver.3.1〜）
+    const tutList = tutStep() === "pamphlet";
+    exploreRender(
+      "pam-list",
+      `${tutList ? "" : closeBtn()}
+       ${tutList ? "" : `<p class="guide-tip">${esc(P.guide)}</p>`}
+       <div class="pam-stage"><div class="pam-center">
+       <div class="book${opening ? " opening" : ""}" data-scroll="book">
+         <div class="page left">${ids.slice(0, half).map(item).join("")}<span class="page-no">2</span></div>
+         <div class="page right">${ids.slice(half).map(item).join("")}<span class="page-no">3</span></div>
+       </div>
+       ${opening ? `<div class="book-cover cover-flap" aria-hidden="true">${coverInner()}</div>` : ""}
+       </div></div>`,
+      { self: pamphletList, cls: "doc-view ls-open pam-open" + (opening ? " pam-opening" : "") }
+    );
+    if (opening) {
+      const flap = screenEl.querySelector(".cover-flap");
+      if (flap) flap.addEventListener("animationend", () => flap.remove());
+    }
+    if (tutList) tutVoice("list", D.explore.tutorial.list);
+    actions.detail = pamphletDetail;
+    actions.back = tutList ? null : backToLobby;
+  }
+
+  function pamphletDetail(id) {
+    const P = D.pamphlet;
+    const s = SPOTS[id];
+    if (ui.viewKey !== "pam-" + id) {
+      recordOpen("spot:" + id);
+      if (!gameState.viewedSpotDetails.includes(id)) gameState.viewedSpotDetails.push(id);
+      addFacts([`${id}:brief`, ...s.detail.map((_, i) => `${id}:detail:${i}`), ...(s.activities || []).map((_, i) => `${id}:act:${i}`)], "spot:" + id);
+    }
+    // チュートリアル：詳細を見たら、パンフレットを閉じるよう案内する
+    if (tutStep() === "pamphlet") gameState.tutorial = "close";
+    const tut = tutStep() === "close";
+    if (tut) ui.tutSpot = id;
+    const acts = (s.activities || []).map((a) => `<div class="activity"><b>${esc(a.name)}</b>${hoursIcons(a.slots)}</div>`).join("");
+    exploreRender(
+      "pam-" + id,
+      `${closeBtn()}
+       <div class="pam-stage"><div class="pam-center">
+       <div class="book detail" data-scroll="book">
+         <div class="page left">
+           ${photo(id, 0, "detail-photo", P.photoNote)}
+           <h2 class="d-name">${esc(s.name)}</h2>
+           <p class="small">${esc(s.district)}／${esc(D.roads[s.road].name)}沿い</p>
+           <p class="d-brief">${esc(s.brief)}</p>
+         </div>
+         <div class="page right">
+           ${/* 営業時間は一覧に出ているので、詳細では省く（見開きを横長にして入りきらなくなったため。Ver.3.6〜） */ ""}
+           ${acts}
+           <p class="d-head">${esc(P.detailTitle)}</p>
+           <ul class="detail-list">${s.detail.map((t) => `<li>${esc(t)}</li>`).join("")}</ul>
+         </div>
+       </div>
+       <div class="doc-actions">
+         <button class="pill light ${tut ? "tut-lock" : ""}" data-act="list" ${tut ? "disabled" : ""}>${esc(P.backToList)}</button>
+         ${/* 「パンフレットを閉じる」ボタンは右上の「× 閉じる」と同じなので出さない（Ver.3.6〜） */ ""}
+       </div>
+       </div></div>`,
+      { self: () => pamphletDetail(id), cls: "doc-view ls-open pam-open" }
+    );
+    // チュートリアル：心の声を消したら、少し遅れて自動でロビーに戻る（Ver.3.7〜）
+    if (tut)
+      tutVoice("detail", D.explore.tutorial.detail, () => tutAutoBack("pam-" + id, TUT_AUTO_BACK, backToLobby));
+    // チュートリアル中は自動で閉じるので、閉じるボタンは「一覧に戻る」と同じく暗くして押せなくする（Ver.3.8〜）
+    if (tut) lockCloseBtn();
+    actions.list = tut ? null : pamphletList; // チュートリアル中は一覧に戻らず、閉じて調査メモへ進む（Ver.3.1〜）
+    actions.back = backToLobby;
+  }
+
+  /* --- 地域のお知らせ（回覧板） --- */
+  function openNotice() {
+    recordOpen("notice");
+    addFacts(["notice_signs"], "notice");
+    noticeView();
+  }
+
+  // 土砂災害の前兆の例（Ver.4.4〜）。本番の絵（D.assets.signs）があればそれを、なければ仮の絵（絵文字と文字の一覧）を出す
+  function signsArt() {
+    const N = D.notice;
+    if (hasImage(D.assets.signs)) {
+      return `<img class="signs-img" src="${esc(D.assets.signs)}" alt="${esc(N.signsTitle)}：${esc(N.signs.map((x) => x.text).join("、"))}" decoding="async">`;
+    }
+    return `<div class="signs-art">
+        <ul class="signs-list">${N.signs.map((x) => `<li><span class="signs-icon" aria-hidden="true">${x.icon}</span><span>${esc(x.text)}</span></li>`).join("")}</ul>
+        <span class="photo-tag">${esc(N.signsNote)}</span>
+      </div>`;
+  }
+
+  function noticeView() {
+    const N = D.notice;
+    const first = !gameState.firstSeen.notice;
+    exploreRender(
+      "notice",
+      `${closeBtn()}
+       <div class="clipboard" data-scroll="doc">
+         <div class="clip" aria-hidden="true"></div>
+         <div class="sheet">
+           <p class="sheet-tag">${esc(N.title)}｜${esc(N.tag)}</p>
+           <h2>${esc(N.sub)}</h2>
+           <ul class="notice-others">${N.others.map((o) => `<li>${esc(o)}</li>`).join("")}</ul>
+           <div class="article">
+             <p class="article-title">⚠ ${esc(N.articleTitle)}</p>
+             <ul class="notice-body">${N.body.map((p) => `<li>${esc(p)}</li>`).join("")}</ul>
+             <p class="small align-r">${esc(N.from)}</p>
+             <p class="signs-title">${esc(N.signsTitle)}</p>
+             ${signsArt()}
+           </div>
+         </div>
+       </div>`,
+      { self: noticeView, cls: "doc-view ls-open", bubble: first ? foundBubble(N.found) : "" }
+    );
+    actions.found = () => {
+      gameState.firstSeen.notice = true;
+      noticeView();
+    };
+    actions.back = backToLobby;
+  }
+
+  /* --- 予約台帳 --- */
+  function openLedger() {
+    recordOpen("reservation");
+    reveal(["breakfast"], "reservation");
+    ledgerView();
+  }
+
+  function ledgerView() {
+    const R = D.reservation;
+    const first = !gameState.firstSeen.reservation;
+    exploreRender(
+      "ledger",
+      `${closeBtn()}
+       <div class="ledger-book">
+         <div class="ledger-page">
+           <p class="ledger-title">${esc(R.title)}</p>
+           <p class="ledger-guest">${esc(R.guest)}</p>
+           <p class="ledger-stay">${esc(R.stay)}　<span class="small">${esc(R.today)}</span></p>
+           <table class="ledger-rows">
+             ${R.rows.map((r) => `<tr><th>${esc(r.date)}</th><td>${esc(r.text)}</td><td class="small">${esc(r.note)}</td></tr>`).join("")}
+           </table>
+         </div>
+       </div>`,
+      { self: ledgerView, cls: "doc-view ls-open", bubble: first ? foundBubble(R.found) : "" }
+    );
+    actions.found = () => {
+      gameState.firstSeen.reservation = true;
+      ledgerView();
+    };
+    actions.back = backToLobby;
+  }
+
+  /* --- 宿泊客との会話 --- */
+  function openTalk() {
+    recordOpen("talk");
+    ui.talkWho = null;
+    talkView();
+  }
+
+  function talkView() {
+    const T = D.talk;
+    ui.viewKey = "talk";
+    ui.current = talkView;
+    const askedIds = new Set(gameState.questionsAsked.map((q) => q.id));
+    const w = ui.talkWho;
+    let win;
+    if (!w) {
+      win = `<p class="tw-text">${esc(T.pickWho)}</p>
+        <div class="tw-choices">
+          ${Object.keys(T.guests)
+            .map((g) => `<button class="tw-choice" data-act="who" data-arg="${g}">${esc(CHARS[g].name)}さんに聞く</button>`)
+            .join("")}
+          <button class="tw-choice sub" data-act="back">${esc(T.end)}</button>
+        </div>`;
+    } else {
+      const ch = CHARS[w];
+      win = `<span class="speaker" style="--c:${ch.color}">${esc(ch.name)}</span>
+        <p class="tw-text">${esc(T.pickQuestion)}</p>
+        <div class="tw-choices">
+          ${T.guests[w].questions
+            .map((q) => `<button class="tw-choice" data-act="ask" data-arg="${q.id}">${esc(q.q)}${askedIds.has(q.id) ? `<span class="badge">${esc(T.asked)}</span>` : ""}</button>`)
+            .join("")}
+          <button class="tw-choice sub" data-act="who" data-arg="">${esc(T.back)}</button>
+        </div>`;
+    }
+    render({
+      bg: "lobby",
+      cls: "talk-screen talk-pick", // talk-pick：立ち絵をふつうの会話と同じ位置にし、選択肢の枠を下に重ねる（Ver.3.5〜）
+      body: `<div class="cast">${["misaki", "yui"].map((g) => portrait(g, !w || w === g)).join("")}</div>`,
+      footer: `<div class="talk-window">${win}</div>`,
+    });
+    actions.who = (g) => {
+      ui.talkWho = g || null;
+      talkView();
+    };
+    actions.ask = (qid) => {
+      const q = T.guests[w].questions.find((x) => x.id === qid);
+      gameState.questionsAsked.push({ who: w, id: q.id, q: q.q, round: gameState.round, at: now() });
+      dialogue(
+        [["me", q.q], ...q.a],
+        () => {
+          reveal(q.reveals, "talk:" + q.id);
+          talkView();
+        },
+        { scene: sceneName(), bg: "lobby", cast: ["misaki", "yui"] }
+      );
+    };
+    actions.back = backToLobby;
+  }
+
+  /* --- スマートフォン（天気予報・関連記事・防災情報サイト・たびログ） --- */
+  function openPhone(page) {
+    recordOpen("phone");
+    ui.phonePage = page || "home";
+    phoneView();
+  }
+
+  function phoneGo(page) {
+    ui.phonePage = page;
+    const key = { weather: "weather", article: "article", site: "site", reviews: "reviews" }[page];
+    if (key) recordOpen(key);
+    if (page === "weather") addFacts(["weather_tomorrow", "weather_week", "weather_outlook"], "weather");
+    if (page === "article") {
+      gameState.viewedWeatherArticle = true;
+      addFacts(["article"], "article");
+    }
+    if (page === "site") gameState.viewedBosaiSite = true;
+    ui.viewKey = null;
+    phoneView();
+  }
+
+  const PHONE_PARENT = { weather: "home", reviews: "home", article: "weather", site: "article" };
+
+  function phoneView() {
+    const Ph = D.phone;
+    const page = ui.phonePage;
+    const first = !gameState.firstSeen.phone;
+    let inner = "";
+    if (page === "home") inner = phoneHome();
+    else if (page === "weather") inner = phoneWeather();
+    else if (page === "article") inner = phoneArticle();
+    else if (page === "site") inner = phoneSite();
+    else if (page === "reviews") inner = phoneReviews();
+    exploreRender(
+      "phone-" + page,
+      phoneShell({ home: page === "home", time: Ph.time, back: Ph.back, close: Ph.close, inner, found: first ? Ph.found : "" }),
+      { self: phoneView, cls: "phone-view ls-open", raw: true, bubble: "" }
+    );
+    actions.found = () => {
+      gameState.firstSeen.phone = true;
+      phoneView();
+    };
+    actions.app = (id) => phoneGo(id);
+    actions.phoneBack = () => {
+      ui.phonePage = PHONE_PARENT[ui.phonePage] || "home";
+      ui.tlDropdown = false;
+      ui.viewKey = null;
+      phoneView();
+    };
+    actions.article = () => phoneGo("article");
+    actions.site = () => phoneGo("site");
+    actions.hazard = discoverHazard;
+    actions.search = () => {
+      ui.tlDropdown = !ui.tlDropdown;
+      phoneView();
+    };
+    actions.place = (id) => {
+      ui.tlPlace = id;
+      ui.tlDropdown = false;
+      recordOpen("reviews:" + id);
+      gameState.searchedReviews.push({ spot: id, round: gameState.round, at: now() });
+      addFacts([`${id}:review`], "reviews");
+      ui.viewKey = null;
+      phoneView();
+    };
+    actions.zoom = (arg) => {
+      const [spot, idx] = arg.split(":");
+      openViewer(spot, +idx);
+    };
+    actions.back = () => (page === "home" ? backToLobby() : actions.phoneBack());
+  }
+
+  // スマホの外観（ほかのシナリオでも共通）。home のときは時刻、それ以外は「戻る」
+  function phoneShell({ home, time, back, close, inner, found }) {
+    return `${closeBtn(close)}
+       <div class="phone-frame">
+         <div class="phone-island" aria-hidden="true"></div>
+         <div class="phone-bar">
+           ${home ? `<span class="phone-time">${esc(time)}</span>` : `<button class="phone-back" data-act="phoneBack">${esc(back)}</button>`}
+         </div>
+         <div class="phone-screen" data-scroll="phone">${inner}</div>
+       </div>
+       ${found ? foundBubble(found) : ""}`;
+  }
+  function phoneApps(apps) {
+    return `<div class="phone-home">
+      ${apps
+        .map((a) => `<button class="phone-app" data-act="app" data-arg="${a.id}"><span class="app-icon" style="--c:${a.color}" aria-hidden="true">${a.icon}</span><span>${esc(a.name)}</span></button>`)
+        .join("")}
+    </div>`;
+  }
+
+  function phoneHome() {
+    return phoneApps(D.phone.apps);
+  }
+
+  function phoneWeather() {
+    const W = D.weather;
+    const day = (d) => `<div class="wday ${d.focus ? "focus" : ""}"><span class="d-label">${esc(d.label)}</span><span class="d-icon" aria-hidden="true">${d.icon}</span><span class="d-w">${esc(d.weather)}</span></div>`;
+    return `<div class="wx">
+      <p class="wx-title">${esc(W.title)}</p>
+      <p class="wx-tag">${esc(W.tag)}</p>
+      <p class="wx-h">${esc(W.historyTitle)}</p>
+      <ul class="wx-history">${W.history.map((d) => `<li><span>${esc(d.label)}</span><span aria-hidden="true">${d.icon}</span><span>${esc(d.weather)}</span></li>`).join("")}</ul>
+      <div class="wx-strip">${W.strip.map(day).join("")}</div>
+      <p class="wx-h">${esc(W.dayLabel)}</p>
+      <div class="wx-slots">${W.forecast
+        .map((f) => `<div class="wday"><span class="d-label">${SLOTS[f.slot].icon} ${esc(SLOTS[f.slot].label)}</span><span class="d-icon" aria-hidden="true">${f.icon}</span><span class="d-w">${esc(f.weather)}</span></div>`)
+        .join("")}</div>
+      <p class="wx-note">${esc(W.recent)}</p>
+      <p class="wx-note warn">${esc(W.outlook)}</p>
+      <p class="wx-h">${esc(W.linkTitle)}</p>
+      <button class="wx-link" data-act="article">📰 ${esc(W.link)}</button>
+    </div>`;
+  }
+
+  function phoneArticle() {
+    const A = D.article;
+    return `<div class="web">
+      <p class="web-tag">${esc(A.tag)}</p>
+      <h3 class="web-title">${esc(A.title)}</h3>
+      ${A.body.map((p) => `<p>${esc(p)}</p>`).join("")}
+      <button class="wx-link" data-act="site">🔎 ${esc(A.link)} ›</button>
+    </div>`;
+  }
+
+  function phoneSite() {
+    const S = D.site;
+    return `<div class="web site">
+      <p class="web-tag">${esc(S.tag)}</p>
+      <h3 class="web-title">🏛️ ${esc(S.title)}</h3>
+      <p>${esc(S.lead)}</p>
+      ${S.links.map((l) => `<button class="wx-link hz" data-act="hazard" data-arg="${l.key}">⚠️ ${esc(l.label)} ›</button>`).join("")}
+      ${gameState.hazardDiscovered ? `<p class="wx-note ok">${esc(S.found)}</p>` : ""}
+      <p class="small">${esc(S.kikikuru)}</p>
+    </div>`;
+  }
+
+  function discoverHazard() {
+    if (!gameState.hazardDiscovered) {
+      gameState.hazardDiscovered = { at: now(), round: gameState.round, openedCountBefore: gameState.openedMaterials.length };
+      addFacts(["hazard_found"], "site");
+    }
+    openMap("hazard");
+  }
+
+  function phoneReviews() {
+    const R = D.reviews;
+    const place = ui.tlPlace;
+    const dropdown = ui.tlDropdown
+      ? `<div class="tl-dropdown" role="listbox">${Object.keys(SPOTS)
+          .map((id) => `<button role="option" aria-selected="${id === place}" data-act="place" data-arg="${id}">${esc(SPOTS[id].name)}</button>`)
+          .join("")}</div>`
+      : "";
+    let result = `<p class="tl-empty">${esc(R.empty)}</p>`;
+    if (place) {
+      const posts = R.items[place] || [];
+      result = `
+        <h3 class="tl-heading">${esc(R.heading.replace("{name}", SPOTS[place].name))}</h3>
+        <p class="tl-sec">${esc(R.galleryTitle)}</p>
+        <div class="tl-gallery">${R.gallery.map((i, n) => `<button class="tl-thumb" data-act="zoom" data-arg="${place}:${i}" aria-label="投稿写真${n + 1}を拡大">${photo(place, i)}</button>`).join("")}</div>
+        <p class="tl-sec">${esc(R.postsTitle)}</p>
+        <div class="tl-posts">
+          ${posts
+            .map(
+              (p) => `<article class="tl-post">
+                <div class="tl-person"><span class="tl-avatar" aria-hidden="true">${esc(p.name.slice(0, 1))}</span><div><p class="tl-name">${esc(p.name)}</p><p class="tl-date">${esc(p.date)}</p></div></div>
+                <p class="tl-text">${esc(p.text)}</p>
+                ${p.photos.length ? `<div class="tl-attach n${p.photos.length}">${p.photos.map((i) => `<button class="tl-att" data-act="zoom" data-arg="${place}:${i}" aria-label="添付写真を拡大">${photo(place, i)}</button>`).join("")}</div>` : ""}
+              </article>`
+            )
+            .join("")}
+        </div>
+        <p class="tl-note">${esc(R.note)}</p>`;
+    }
+    return `<div class="tl">
+      <p class="tl-brand">${esc(R.brand)}</p>
+      <div class="tl-search">
+        <button class="tl-select" data-act="search" aria-expanded="${ui.tlDropdown}"><span class="tl-magnify" aria-hidden="true"></span><span class="tl-selected">${esc(place ? SPOTS[place].name : R.placeholder)}</span><span aria-hidden="true">⌄</span></button>
+        <button class="tl-go" data-act="search">${esc(R.searchBtn)}</button>
+        ${dropdown}
+      </div>
+      <p class="tl-hint">${esc(R.hint)}</p>
+      ${result}
+    </div>`;
+  }
+
+  /* ---------------- 調査メモ（付箋付きノート） ---------------- */
+  function memoPanel() {
+    const M = D.memo;
+    const tab = ui.memoTab;
+    let content = "";
+    if (tab === "guest") {
+      content = M.groups
+        .map((g) => {
+          const items = Object.entries(D.wishes).filter(([id, w]) => w.who === g.who && knows(id));
+          if (!items.length) return "";
+          return `<section class="memo-sec"><h4>${g.who === "both" ? "👥" : avatar(g.who)} ${esc(g.label)}</h4><ul class="memo-ul">${items.map(([, w]) => `<li>${esc(w.text)}</li>`).join("")}</ul></section>`;
+        })
+        .join("");
+      const hidden = Object.keys(D.wishes).some((id) => !knows(id));
+      content += `<p class="memo-foot">${esc(M.plan)}${hidden ? `<br>${esc(M.hiddenHint)}` : ""}</p>`;
+    } else if (tab === "spots") {
+      const rows = Object.keys(SPOTS)
+        .map((id) => {
+          const facts = gameState.knownFacts.filter((f) => f.startsWith(id + ":"));
+          if (!facts.length) return "";
+          const openRow = !!ui.memoOpen[id];
+          return `<section class="memo-acc ${openRow ? "open" : ""}">
+              <button class="acc-head" data-act="acc" data-arg="${id}" aria-expanded="${openRow}"><span>${SPOTS[id].emoji} ${esc(SPOTS[id].name)}</span><span class="acc-n">${facts.length}件 ${openRow ? "▲" : "▼"}</span></button>
+              ${openRow ? `<ul class="memo-ul">${facts.map((f) => `<li>${esc(spotFactText(f))}</li>`).join("")}</ul>` : ""}
+            </section>`;
+        })
+        .join("");
+      content = rows || `<p class="memo-empty">${esc(M.spotsEmpty)}</p>`;
+    } else {
+      const rows = M.otherGroups
+        .map((g) => {
+          const facts = Object.keys(D.facts).filter((f) => D.facts[f].group === g.id && gameState.knownFacts.includes(f));
+          if (!facts.length) return "";
+          return `<section class="memo-sec"><h4>${esc(g.label)}</h4><ul class="memo-ul">${facts.map((f) => `<li>${esc(D.facts[f].text)}</li>`).join("")}</ul></section>`;
+        })
+        .join("");
+      content = rows || `<p class="memo-empty">${esc(M.otherEmpty)}</p>`;
+    }
+    return notebook(M.tabs, tab, content);
+  }
+  // 調査メモの外観（付箋付きノート）。tabs: [{id, label, color}]（ほかのシナリオでも共通）
+  function notebook(tabs, tab, content) {
+    return `<div class="notebook">
+      <div class="nb-tabs" role="tablist">
+        ${tabs.map((t) => `<button role="tab" aria-selected="${t.id === tab}" class="nb-tab ${t.id === tab ? "on" : ""}" style="--tc:${t.color}" data-act="memoTab" data-arg="${t.id}">${esc(t.label)}</button>`).join("")}
+      </div>
+      <div class="nb-paper" style="--tc:${tabs.find((t) => t.id === tab).color}" data-scroll="memo">${content}</div>
+    </div>`;
+  }
+  function bindMemo(rerender) {
+    actions.memoTab = (t) => {
+      ui.memoTab = t;
+      rerender();
+    };
+    actions.acc = (id) => {
+      ui.memoOpen[id] = !ui.memoOpen[id];
+      rerender();
+    };
+  }
+
+  function openMemo() {
+    recordOpen("memo");
+    // チュートリアル：パンフレットで詳細を見た観光地を開いて見せる
+    if (tutStep() === "memo") {
+      gameState.tutorial = "memoOpen";
+      ui.memoTab = "spots";
+      if (ui.tutSpot) ui.memoOpen[ui.tutSpot] = true;
+    }
+    memoView();
+  }
+  function memoView() {
+    const tut = tutStep() === "memoOpen";
+    exploreRender("memo", `${closeBtn()}${memoPanel()}`, { overlay: true, active: "memo", cls: "memo-view" });
+    // 心の声を消したら、続けて自動でロビーに戻る（Ver.3.7〜）。閉じるボタンは暗くして押せなくする（Ver.3.8〜）
+    if (tut) lockCloseBtn();
+    if (tut)
+      tutVoice("memoOpen", D.explore.tutorial.memoOpen, () => tutAutoBack("memo", TUT_AUTO_BACK_MEMO, () => ui.current()));
+    bindMemo(memoView);
+    actions.back = () => ui.current();
+  }
+
+  /* ---------------- マップ（観光マップ・ハザードマップ） ---------------- */
+  // Ver.3.3〜：背景画像（mapLayout.image）の上に、ピン・ラベルを HTML で重ねる。
+  // 位置は背景画像の px を ％ にして置くので、地図を縮小してもずれない。ピンとラベルのどちらを押しても同じ観光地を選ぶ
+  function mapSvg(mode, opts) {
+    opts = opts || {};
+    const L = D.mapLayout;
+    const hz = mode === "hazard";
+    const pc = (v) => `${((v / L.size) * 100).toFixed(2)}%`;
+    const at = (p) => `left:${pc(p.x)};top:${pc(p.y)}`;
+    const chosenSlot = (id) => SLOT_KEYS.find((s) => opts.plan && opts.plan[s] === id);
+    const tag = (id) => (opts.pins ? "button" : "div");
+    const tapAttr = (id, label) => (opts.pins ? ` type="button" data-act="pin" data-arg="${id}" aria-label="${esc(label)}"` : ` aria-hidden="true"`);
+    const spots = Object.entries(SPOTS)
+      .filter(([, s]) => s.map)
+      .map(([id, s]) => {
+        const p = s.map;
+        const slot = chosenSlot(id);
+        const sel = opts.pins && ui.mapPin === id ? "sel" : "";
+        const t = tag(id);
+        return `<${t} class="mp-pin ${sel}" style="${at(p)}"${tapAttr(id, p.label)}>
+            <svg viewBox="0 0 178 234" aria-hidden="true"><path d="M172.6 88.6c0 46.2-83.6 140.6-83.6 140.6S5.4 134.8 5.4 88.6 42.8 5 89 5s83.6 37.4 83.6 83.6Z"/><circle cx="89" cy="86.9" r="40"/></svg>
+            ${slot ? `<span class="mp-badge">${esc(SLOTS[slot].label)}</span>` : ""}
+          </${t}>
+          <${t} class="mp-label ${sel}" style="left:${pc(p.lx)};top:${pc(p.ly)}"${tapAttr(id, p.label)}>${esc(p.label)}</${t}>`;
+      })
+      .join("");
+    const roadLabels = Object.entries(L.roadLabels)
+      .map(([k, r]) => `<span class="mp-road" style="${at(r)}">${esc(D.roads[k].name)}</span>`)
+      .join("");
+    const zones = hz
+      ? `<svg class="mp-zones" viewBox="0 0 ${L.size} ${L.size}" aria-hidden="true">
+          ${L.zones.yellow.map((d) => `<path class="zone yellow" d="${d}"/>`).join("")}
+          ${L.zones.red.map((e) => `<ellipse class="zone red" cx="${e.cx}" cy="${e.cy}" rx="${e.rx}" ry="${e.ry}"/>`).join("")}
+        </svg>`
+      : "";
+    const shelters = hz
+      ? L.shelters.map((s) => `<span class="mp-shelter" style="${at(s)}"><i>避</i>${esc(s.label)}</span>`).join("")
+      : "";
+    return `
+    <div class="map-canvas ${hz ? "hz" : ""}" role="group" aria-label="${hz ? "架空の土砂災害ハザードマップ" : "架空の観光マップ"}">
+      <img class="mp-bg" src="${esc(L.image)}" alt="" decoding="async">
+      ${zones}
+      ${roadLabels}
+      <span class="mp-place pass" style="${at(L.pass)}">${esc(L.pass.label)}</span>
+      <span class="mp-place station" style="${at(L.station)}">${esc(L.station.label)}</span>
+      <span class="mp-place inn" style="${at(L.inn)}">${esc(L.inn.label)}</span>
+      ${shelters}
+      ${spots}
+    </div>`;
+  }
+
+  function mapTabs() {
+    const M = D.map;
+    if (!gameState.hazardDiscovered) return `<p class="map-title">${esc(M.title)}</p>`;
+    const hz = ui.mapMode === "hazard";
+    return `<div class="map-tabs" role="tablist">
+        <button role="tab" aria-selected="${!hz}" class="map-tab ${!hz ? "on" : ""}" data-act="mapMode" data-arg="tourist">${esc(M.tabTourist)}</button>
+        <button role="tab" aria-selected="${hz}" class="map-tab hz ${hz ? "on" : ""}" data-act="mapMode" data-arg="hazard">⚠ ${esc(M.tabHazard)}</button>
+      </div>`;
+  }
+  function bindMapTabs(rerender) {
+    actions.mapMode = (m) => {
+      ui.mapMode = m;
+      ui.legendKey = null;
+      recordOpen(m === "hazard" ? "hazard" : "map");
+      rerender();
+    };
+  }
+
+  function hazardLegend() {
+    const H = D.hazard;
+    const exp = ui.legendKey && H.legend[ui.legendKey];
+    return `<div class="legend">${Object.entries(H.legend)
+      .map(([k, l]) => `<button class="legend-btn ${ui.legendKey === k ? "on" : ""}" data-act="legend" data-arg="${k}"><span class="swatch sw-hz-${k}"></span>${esc(l.label)}</button>`)
+      .join("")}</div>
+      <div class="legend-exp" aria-live="polite">${exp ? `<b>${esc(exp.label)}</b><br>${esc(exp.text)}` : esc(H.note)}</div>
+      <div class="note">${esc(H.caution)}</div>`;
+  }
+
+  function openMap(mode) {
+    ui.mapMode = mode === "hazard" ? "hazard" : "tourist";
+    ui.mapPin = null;
+    ui.mapReturn = ui.viewKey && ui.viewKey.startsWith("phone") ? phoneView : ui.current || lobby;
+    recordOpen(ui.mapMode === "hazard" ? "hazard" : "map");
+    if (tutStep() === "map") gameState.tutorial = "mapOpen";
+    mapView();
+  }
+
+  function mapView() {
+    const M = D.map;
+    const hz = ui.mapMode === "hazard";
+    const sel = ui.mapPin && SPOTS[ui.mapPin];
+    // マップの説明（Ver.3.7〜）：最初は地図だけ（道路名・民宿や駅の名前は出す）を見せ、心の声を読んだら観光地の名前とピンを出す。
+    // 説明の間は閉じるボタンを出さず、ピンも押せない
+    const tut = tutStep() === "mapOpen";
+    const bare = tut && !ui.voiceDone.mapBg;
+    exploreRender(
+      "map",
+      `${tut ? "" : closeBtn(M.close)}
+       <div class="map-sheet" data-scroll="map">
+         ${mapTabs()}
+         ${hz ? `<p class="map-sub">${esc(D.hazard.title)}</p>` : ""}
+         <div class="map-box${tut ? " tut-map" : ""}${bare ? " tut-bare" : ""}">${mapSvg(ui.mapMode, { pins: !tut })}
+           ${sel ? `<div class="pin-pop"><b>${esc(sel.name)}</b><span class="small">${esc(sel.district)}／${esc(D.roads[sel.road].name)}沿い</span><button class="pin-x" data-act="pinClose" aria-label="閉じる">×</button></div>` : ""}
+         </div>
+         ${
+           hz
+             ? hazardLegend()
+             : `${tut ? "" : `<p class="small">${esc(M.pinHint)}</p>`}
+                <div class="map-legend">${M.legend.map((l) => `<span><i class="lg-${l.cls}"></i>${esc(l.label)}</span>`).join("")}</div>
+                <h3 class="sub-h">${esc(M.roadsTitle)}</h3>
+                <ul class="road-list">${Object.values(D.roads)
+                  .map((r) => `<li><b>${esc(r.name)}</b><span>${esc(r.to)}</span>${r.note ? `<span class="small">${esc(r.note)}</span>` : ""}</li>`)
+                  .join("")}</ul>
+                <p class="small">${esc(M.note)}</p>`
+         }
+       </div>`,
+      { overlay: true, active: "map", cls: "map-view" }
+    );
+    bindMapTabs(mapView);
+    actions.pin = (id) => {
+      ui.mapPin = ui.mapPin === id ? null : id;
+      mapView();
+    };
+    actions.pinClose = () => {
+      ui.mapPin = null;
+      mapView();
+    };
+    actions.legend = (k) => {
+      ui.legendKey = k;
+      mapView();
+    };
+    actions.back = () => {
+      ui.viewKey = null;
+      (ui.mapReturn || lobby)();
+    };
+    actions.navMap = actions.back;
+    if (tut) mapTutorial();
+  }
+
+  // マップの説明の心の声を順に出す。最後の心の声を消したら、自動でロビーに戻ってパンフレットの説明へ（Ver.3.7〜）
+  function mapTutorial() {
+    const T = D.explore.tutorial;
+    const steps = [
+      ["mapBg", () => screenEl.querySelector(".map-box")?.classList.remove("tut-bare")], // 施設名・ピンなどを出す
+      [
+        "mapPins", // 「観光地といえば…」と「このなかから…」は、同じ枠で続けて出す
+        () => {
+          gameState.tutorial = "plan"; // マップのあとは、プランの組み方の説明へ（Ver.3.8〜）
+          tutAutoBack("map", TUT_AUTO_BACK, () => {
+            ui.viewKey = null;
+            lobby();
+          });
+        },
+      ],
+    ];
+    const run = (k) => {
+      if (k >= steps.length) return;
+      const [key, after] = steps[k];
+      if (ui.voiceDone[key]) return run(k + 1);
+      tutVoice(key, key === "mapPins" ? [T.mapPins, T.mapGoal] : T[key], () => {
+        if (after) after();
+        run(k + 1);
+      });
+    };
+    run(0);
+  }
+
+  /* ---------------- ③ 旅行プラン作成（Figma：やること＋朝・昼・夕＋中央にマップ／調査メモ） ---------------- */
+  // プランの組み方の説明で練習として入れた観光地を外す（Ver.3.8〜）
+  function clearPracticePlan() {
+    ui.plan = emptyPlan();
+    ui.activeSlot = SLOT_KEYS[0];
+    ui.mapPin = null;
+    ui.planMemo = false;
+  }
+
+  function board() {
+    const retry = gameState.round === 2;
+    // プランの組み方の説明（Ver.3.8〜）：plan → planSlot（時間帯）→ planPin（観光地）→ planAdd（プランに入れる）→ planEnd
+    if (tutStep() === "plan") gameState.tutorial = "planSlot";
+    const tutPlan = /^plan./.test(tutStep()) ? tutStep() : "";
+    clearTimeout(ui.voiceTimer);
+    clearTimeout(ui.autoTimer);
+    document.body.classList.remove("voice-wait", "tut-blink");
+    if (ui.viewKey !== "board" && !tutPlan) logScene(retry ? "s5_board" : "s3");
+    const same = ui.viewKey === "board";
+    ui.viewKey = "board";
+    const B = D.board;
+    const plan = ui.plan;
+    const count = planCount(plan);
+    const active = ui.activeSlot;
+    const slotBtn = (s) => {
+      const id = plan[s];
+      const breakfast = s === "morning" && knows("breakfast");
+      return `<button class="slot2 ${active === s ? "active" : ""} ${id ? "filled" : ""}" data-act="slot" data-arg="${s}" aria-pressed="${active === s}">
+          <span class="s-label">${SLOTS[s].icon} ${esc(SLOTS[s].label)}</span>
+          <span class="s-val">${id ? esc(SPOTS[id].name) : esc(B.empty)}</span>
+          ${breakfast ? `<span class="s-note">🍚 ${esc(B.breakfastNote)}</span>` : ""}
+        </button>`;
+    };
+    let center;
+    if (ui.planMemo) {
+      center = memoPanel();
+    } else {
+      const sel = ui.mapPin;
+      let pop = "";
+      if (sel) {
+        const s = SPOTS[sel];
+        const usedIn = SLOT_KEYS.find((k) => k !== active && plan[k] === sel);
+        const inActive = plan[active] === sel;
+        const closed = !s.hours.includes(active);
+        const full = !plan[active] && count >= (J.basic.max || J.basic.count);
+        let btn;
+        if (inActive) btn = `<button class="pill orange small" data-act="unassign">${esc(B.remove)}</button>`;
+        else if (usedIn) btn = `<span class="pop-msg">${esc(SLOTS[usedIn].label)}${esc(B.usedIn)}</span><button class="pill light small" data-act="unassignOther" data-arg="${usedIn}">${esc(B.remove)}</button>`;
+        else if (closed) btn = `<span class="pop-msg">${esc(SLOTS[active].label)}${esc(B.closed)}</span>`;
+        else if (full) btn = `<span class="pop-msg">${esc(B.full)}</span>`;
+        else btn = `<button class="pill orange small" data-act="assign">${esc(B.addTo.replace("{slot}", SLOTS[active].label))}</button>`;
+        const acts = gameState.viewedSpotDetails.includes(sel) && s.activities
+          ? s.activities.map((a) => `<span class="pc-act">${esc(a.short)}：${a.slots.map((x) => esc(SLOTS[x].label)).join("・")}</span>`).join("")
+          : "";
+        pop = `<div class="pin-pop plan">
+            <div class="pop-top">${photo(sel, 0, "pop-photo")}<div><b>${esc(s.name)}</b><span class="small">${esc(s.district)}</span>${hoursIcons(s.hours, s.hoursLabel)}${acts}</div></div>
+            <div class="pop-actions">${btn}<button class="pin-x" data-act="pinClose" aria-label="${esc(B.pinClose)}">×</button></div>
+          </div>`;
+      }
+      center = `<div class="plan-map">${mapTabs()}<div class="map-box">${mapSvg(ui.mapMode, { pins: true, plan })}</div>${pop}</div>`;
+    }
+    render({
+      // 上の「やること」の帯は出さない（Ver.3.1〜）
+      bg: "paper",
+      cls: "plan-view",
+      keepScroll: same,
+      body: `
+        <div class="plan-row">
+          <div class="plan-row-head"><span>${esc(B.planLabel)}</span><button class="link-mini" data-act="toLobby">${esc(B.toLobby)}</button></div>
+          <div class="slots3">${SLOT_KEYS.map(slotBtn).join("")}</div>
+          <p class="plan-hint">${esc(count >= J.basic.count ? B.ready : retry ? B.retryLead : B.howTo)}</p>
+        </div>
+        <div class="plan-center" data-scroll="center">${center}</div>`,
+      footer: `
+        <button class="pill memo-note wide ${ui.planMemo ? "on" : ""}" data-act="toggleMemo" aria-pressed="${ui.planMemo}">${esc(ui.planMemo ? B.closeMemo : B.openMemo)}</button>
+        <button class="pill orange" data-act="decide">${esc(retry ? B.decideFinal : B.decide)}</button>`,
+    });
+    actions.slot = (s) => {
+      if (ui.activeSlot === s && plan[s]) plan[s] = null; // 同じ枠をもう一度タップで空にする
+      ui.activeSlot = s;
+      if (tutPlan === "planSlot") gameState.tutorial = "planPin";
+      board();
+    };
+    actions.pin = (id) => {
+      ui.mapPin = ui.mapPin === id ? null : id;
+      // 説明：その時間帯に入れられる観光地を選んだら次へ（営業時間外なら、ほかの観光地を選び直す）
+      if (/^plan(Pin|Add)$/.test(tutPlan)) gameState.tutorial = ui.mapPin && SPOTS[ui.mapPin].hours.includes(active) ? "planAdd" : "planPin";
+      board();
+    };
+    actions.pinClose = () => {
+      ui.mapPin = null;
+      board();
+    };
+    actions.assign = () => {
+      if (tutPlan === "planAdd") gameState.tutorial = "planEnd";
+      plan[active] = ui.mapPin;
+      ui.mapPin = null;
+      // 次の空き枠へ（2か所そろうまで）
+      if (planCount(plan) < J.basic.count) {
+        const nextEmpty = SLOT_KEYS.find((k) => !plan[k] && k !== active);
+        if (nextEmpty) ui.activeSlot = nextEmpty;
+      }
+      board();
+    };
+    actions.unassign = () => {
+      plan[active] = null;
+      board();
+    };
+    actions.unassignOther = (s) => {
+      plan[s] = null;
+      ui.activeSlot = s;
+      board();
+    };
+    actions.toggleMemo = () => {
+      ui.planMemo = !ui.planMemo;
+      if (ui.planMemo) recordOpen("memo");
+      board();
+    };
+    bindMemo(board);
+    bindMapTabs(board);
+    actions.toLobby = () => {
+      ui.mapPin = null;
+      backToLobby();
+    };
+    actions.back = actions.toLobby;
+    actions.decide = () => {
+      if (planCount(plan) < J.basic.count) return toast(B.needTwo); // 2か所か3か所（Ver.3.1〜）
+      if (!checkBasic()) return;
+      ui.viewKey = null;
+      ui.mapPin = null;
+      (retry ? confirmFinal : presentation)();
+    };
+    if (tutPlan) planTutorial(tutPlan);
+  }
+
+  // プランの組み方の説明（Ver.3.8〜）：使う場所だけ押せるようにして光らせ、心の声を出す
+  function planTutorial(step) {
+    const T = D.explore.tutorial;
+    const scr = screenEl.querySelector(".screen");
+    // 使う場所（光らせる）と、押せるけれど光らせない場所
+    const focus = step === "planSlot" ? '[data-act="slot"][data-arg="noon"]' : step === "planPin" ? ".mp-pin, .mp-label" : step === "planAdd" ? '[data-act="assign"]' : "";
+    const allow = step === "planAdd" ? '.mp-pin, .mp-label, [data-act="pinClose"]' : step === "planPin" ? '[data-act="pinClose"]' : "";
+    scr.querySelectorAll(".plan-row [data-act], .plan-center [data-act], .footer [data-act]").forEach((b) => {
+      const isFocus = focus && b.matches(focus);
+      const ok = isFocus || (allow && b.matches(allow));
+      b.classList.toggle("tut-focus", !!isFocus);
+      b.classList.toggle("tut-lock", !ok);
+      if (!ok) b.disabled = true;
+    });
+    actions.back = null;
+    addTopButton(`<button class="icon-btn skip-btn" data-act="skipTutorial">${esc(D.ui.skipTutorial)} ≫</button>`);
+    actions.skipTutorial = () =>
+      confirmModal({ title: D.ui.skipTutorialTitle, body: `<p>${esc(D.ui.skipTutorialBody)}</p>`, yes: D.ui.skipYes, no: D.ui.skipNo, onYes: skipTutorial });
+    if (step === "planSlot") tutVoice("planSlot", [T.planIntro, T.planSlot]);
+    else if (step === "planPin") tutVoice("planPin", T.planPin);
+    else if (step === "planAdd") tutVoice("planAdd", T.planAdd.replace("{slot}", SLOTS[ui.activeSlot].label));
+    else if (step === "planEnd")
+      tutVoice("planEnd", [T.planDecide, T.planLater], () =>
+        tutAutoBack("board", TUT_AUTO_BACK, () => {
+          // 練習で入れた観光地は外して、ロビーへ戻り、パンフレットの説明へ（Ver.3.8〜）
+          clearPracticePlan();
+          gameState.tutorial = "pamphlet";
+          ui.viewKey = null;
+          lobby();
+        })
+      );
+  }
+
+  // 基本条件の確認（問題があれば提出せずにその場で直せる）
+  function checkBasic() {
+    const issues = basicIssues(ui.plan);
+    if (!issues.length) return true;
+    const c = issues[0];
+    const known = knows(c.knownBy);
+    gameState.basicIssues.push({ id: c.id, round: gameState.round, plan: planRecord(ui.plan), known, at: now() });
+    confirmModal({
+      title: "ちょっと待って",
+      body: `${thinkBubble(known ? c.known : c.unknown)}`,
+      yes: "プランを見直す",
+    });
+    return false;
+  }
+
+  /* ---------------- ④ 母の安全チェック（Ver.2.2 の流れを維持） ---------------- */
+  function spotCard(id) {
+    const s = SPOTS[id];
+    return `
+      <div class="spot-card">
+        ${photo(id, 0, "spot-photo")}
+        <div class="spot-body">
+          <div class="spot-name">${esc(s.name)} <span class="area-tag">${esc(s.district)}</span></div>
+        </div>
+      </div>`;
+  }
+  function planSummary(p) {
+    return `<div class="plan-summary">
+        ${planEntries(p)
+          .map(([s, id]) => `<div><span class="slot-label">${SLOTS[s].icon} ${esc(SLOTS[s].label)}</span>${spotCard(id)}</div>`)
+          .join("")}
+      </div>`;
+  }
+
+  function copyPlan(p) {
+    return Object.assign({}, p);
+  }
+
+  function presentation() {
+    logScene("s4");
+    const plan = copyPlan(ui.plan);
+    gameState.firstPlan = planRecord(plan); // この時点の初回プランを記録
+    dialogue(D.present.intro, () => runSafety(plan, 1), { scene: D.scenes.s4, bg: "lobby-night", cast: ["mom"], extra: planSummary(plan) });
+  }
+
+  function runSafety(plan, round) {
+    const r = safetyCheck(plan);
+    gameState.safetyChecks.push({ round, plan: planRecord(plan), pass: r.pass, issues: r.issues, at: now() });
+    if (round === 1) gameState.firstSafety = { pass: r.pass, issues: r.issues };
+    else gameState.finalSafety = { pass: r.pass, issues: r.issues };
+    const P = D.present;
+    const opts = { scene: round === 1 ? D.scenes.s4 : D.scenes.s5, bg: "lobby-night", cast: ["mom"] };
+    if (r.pass) {
+      if (round === 1) {
+        gameState.finalPlan = planRecord(plan);
+        gameState.finalSafety = { pass: true, issues: [] };
+      }
+      return safetyPassCard(() => dialogue(round === 1 ? P.pass : P.passRetry, () => propose(plan), opts));
+    }
+    if (round === 1) {
+      // 不合格：母は答えを言わずに調査を促す → 1回だけ修正できる
+      const types = [...new Set(r.issues.map((i) => i.type))];
+      const lines = [...P.fail, ...types.map((t) => P.failHints[t]), ...P.failEnd];
+      gameState.round = 2;
+      return dialogue(lines, backToLobby, opts);
+    }
+    gameState.result = "BAD";
+    badEnd();
+  }
+
+  function safetyPassCard(done) {
+    const P = D.present;
+    render({
+      scene: gameState.round === 1 ? D.scenes.s4 : D.scenes.s5,
+      bg: "lobby-night",
+      body: `
+        <div class="check-card">
+          <p class="check-title">${avatar("mom")} ${esc(P.checkTitle)}</p>
+          <ul class="checklist">
+            ${J.safety.items.map((t) => `<li><span class="ck" aria-hidden="true">✔</span><div>${esc(t)}</div></li>`).join("")}
+          </ul>
+        </div>`,
+      footer: `<button class="btn primary" data-act="go" data-autofocus>${esc(D.ui.next)}</button>`,
+    });
+    actions.go = done;
+  }
+
+  /* ---------------- ⑤ 最終提出 ---------------- */
+  function confirmFinal() {
+    const B = D.board;
+    confirmModal({
+      title: B.confirmTitle,
+      body: planSummary(ui.plan),
+      yes: B.confirmYes,
+      no: B.confirmNo,
+      onYes: submitFinal,
+    });
+  }
+
+  function submitFinal() {
+    const plan = copyPlan(ui.plan);
+    gameState.finalPlan = planRecord(plan);
+    logScene("final");
+    dialogue(D.present.finalIntro, () => runSafety(plan, 2), { scene: D.scenes.s5, bg: "lobby-night", cast: ["mom"], extra: planSummary(plan) });
+  }
+
+  /* ---------------- ⑥ 2人への提案 → GOOD / NORMAL ---------------- */
+  function propose(plan) {
+    logScene("s6");
+    const Pr = D.propose;
+    const sat = satisfaction(plan);
+    gameState.satisfaction = sat;
+    const allOk = Object.values(sat).every((x) => x.ok);
+    gameState.result = allOk ? "GOOD" : "NORMAL";
+    const opts = { scene: D.scenes.s6, bg: "lobby-night", cast: ["misaki", "yui", "mom"] }; // 提案は当日の夜（Ver.3.1〜）
+    const planCard = `<div class="recommend"><p class="rec-title">${esc(Pr.planTitle)}</p>${planSummary(plan)}</div>`;
+    let lines;
+    if (allOk) {
+      lines = D.good.lines;
+    } else {
+      // 施設ごとの反応 → 満たせなかった希望 → 母のひとこと
+      const reacts = planEntries(plan).map(([slot, id]) => {
+        const s = SPOTS[id];
+        const act = s.activities && s.activityReaction && s.activities.some((a) => a.slots.includes(slot));
+        return act ? s.activityReaction : s.reaction;
+      });
+      const unsat = Object.keys(sat).filter((w) => !sat[w].ok).flatMap((w) => D.normal.unsatisfied[w]);
+      lines = [...reacts, ...unsat, ...D.normal.after];
+    }
+    transition(Pr.transition, () =>
+      dialogue(Pr.before, () => dialogue(lines, () => (allOk ? endCard("good", D.good, planSummary(plan)) : endCard("normal", D.normal, planSummary(plan))), Object.assign({}, opts, { extra: planCard })), opts)
+    );
+  }
+
+  function endCard(kind, E, extra) {
+    render({
+      scene: D.scenes[kind],
+      bg: "lobby-night", // 提案と同じ夜（Ver.3.1〜。以前は GOOD・NORMAL は朝）
+      body: `
+        <div class="end-card ${kind}">
+          <div class="end-badge">${esc(E.badge)}</div>
+          <h1>「${esc(E.title)}」</h1>
+          <p>${esc(E.text)}</p>
+          ${extra || ""}
+        </div>`,
+      footer: `<button class="btn primary big" data-act="go" data-autofocus>${esc(D.toReflection)}</button>`,
+    });
+    actions.go = () => {
+      logScene("review");
+      innReview(D.innReview[kind], reflection, { scene: D.scenes[kind] });
+    };
+  }
+
+  /* ---------------- お客さんからの口コミ（振り返りの直前。全シナリオ共通。Ver.3.9〜） ----------------
+   * R：{ name, stars, text }（各シナリオのデータの innReview）。文言は data.js の innReviewUi。
+   * スマホに通知が届く → タップすると口コミが開く → 「振り返りへ」で done。 */
+  function innReview(R, done, opts) {
+    opts = opts || {};
+    // 口コミまで進んだら、その依頼を終えたことにする（次の依頼が解放される。Ver.4.5〜）
+    markCleared(ext && ext.id ? ext.id : D.meta.scenarioId);
+    const U = D.innReviewUi;
+    const app = D.phone.apps.find((a) => a.id === "reviews");
+    const icon = `<span class="app-icon rv-icon" style="--c:${app.color}" aria-hidden="true">${app.icon}</span>`;
+    const frame = (inner) => `
+      <div class="phone-frame">
+        <div class="phone-island" aria-hidden="true"></div>
+        <div class="phone-bar"></div>
+        <div class="phone-screen" data-scroll="phone">${inner}</div>
+      </div>`;
+    const base = { scene: opts.scene, bg: opts.bg || "lobby-night", cls: "phone-view review-view" };
+    render(Object.assign({}, base, {
+      body: frame(`
+        <div class="rv-lock">
+          <p class="rv-lead">${esc(U.lead)}</p>
+          <button class="rv-notice" data-act="openReview" data-autofocus>
+            ${icon}
+            <span class="rv-notice-text"><b>${esc(U.app)}</b><span>${esc(U.notice)}</span></span>
+          </button>
+          <p class="rv-tap">${esc(U.tap)}</p>
+        </div>`),
+    }));
+    actions.openReview = () => {
+      const n = Math.max(1, Math.min(5, R.stars || 5));
+      render(Object.assign({}, base, {
+        body: frame(`
+          <div class="tl rv-open">
+            <p class="tl-brand">${esc(U.app)}</p>
+            <h3 class="tl-heading">${esc(U.heading)}</h3>
+            <article class="tl-post rv-post">
+              <div class="tl-person"><span class="tl-avatar" aria-hidden="true">${esc(R.name.slice(0, 1))}</span><div><p class="tl-name">${esc(R.name)}</p><p class="tl-date">${esc(U.date)}</p></div></div>
+              <p class="rv-stars" aria-label="${esc(U.starsLabel.replace("{n}", n))}">${"★".repeat(n)}<span>${"★".repeat(5 - n)}</span></p>
+              <p class="tl-text">${esc(R.text)}</p>
+            </article>
+          </div>`),
+        footer: `<button class="btn primary big" data-act="go" data-autofocus>${esc(opts.next || D.toReflection)}</button>`,
+      }));
+      actions.go = done;
+    };
+  }
+
+  /* ---------------- BAD END ---------------- */
+  function badEnd() {
+    logScene("bad");
+    dialogue(D.bad.lines, () => endCard("bad", D.bad, `<p class="small">${esc(D.bad.note)}</p>`), {
+      scene: D.scenes.bad,
+      bg: "lobby-night",
+      cast: ["mom"],
+    });
+  }
+
+  /* ---------------- 振り返り（全エンディング共通） ---------------- */
+  function reflection() {
+    logScene("reflection");
+    if (!gameState.finishedAt) {
+      gameState.finishedAt = new Date().toISOString();
+      saveLog();
+    }
+    const R = D.reflection;
+    const did = (k) => (k === "hazard" ? !!gameState.hazardDiscovered : k === "reviews" ? gameState.searchedReviews.length > 0 : opened(k));
+    render({
+      scene: D.scenes.reflection,
+      bg: "paper",
+      body: `
+        <h2 class="reflect-title">${esc(R.title)}</h2>
+        <section class="reflect yours">
+          <h3>${esc(R.yourTitle)}</h3>
+          <ul class="yours-list">${R.yours.map((y) => `<li class="${did(y.key) ? "done" : ""}">${did(y.key) ? "✔" : "－"} ${esc(y.label)}</li>`).join("")}</ul>
+          <p class="small">${esc(R.yourNote)}</p>
+        </section>
+        ${R.sections
+          .map((s) => `<section class="reflect"><h3>${esc(s.head)}</h3>${s.body.map((p) => `<p>${esc(p)}</p>`).join("")}</section>`)
+          .join("")}
+        <section class="reflect last"><h3>${esc(R.lastHead)}</h3><p>「${esc(R.last)}」</p></section>
+        <p class="small">${esc(R.realNote)}</p>`,
+      footer: `<div class="row">
+          <button class="btn" data-act="title">${esc(R.toTitle)}</button>
+          <button class="btn primary" data-act="retry" data-autofocus>${esc(R.retry)}</button>
+        </div>`,
+    });
+    actions.retry = startGame;
+    actions.title = title;
+  }
+
+  /* ---------------- ログ（ブラウザ内のみ） ---------------- */
+  function saveLog() {
+    try {
+      const logs = JSON.parse(localStorage.getItem(LOG_KEY) || "[]");
+      logs.push(JSON.parse(JSON.stringify(gameState)));
+      localStorage.setItem(LOG_KEY, JSON.stringify(logs.slice(-50)));
+    } catch (e) {
+      /* 保存できない環境では何もしない */
+    }
+  }
+  function loadLogs() {
+    try {
+      return JSON.parse(localStorage.getItem(LOG_KEY) || "[]");
+    } catch (e) {
+      return [];
+    }
+  }
+  function downloadText(text, name, type) {
+    const blob = new Blob([text], { type });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => {
+      URL.revokeObjectURL(a.href);
+      a.remove();
+    }, 500);
+  }
+  function download(obj, name) {
+    downloadText(JSON.stringify(obj, null, 2), name, "application/json");
+  }
+
+  // 1プレイ＝1行のCSV（表計算ソフトで開ける形）
+  const CSV_COLS = [
+    ["playId", (l) => l.playId],
+    ["version", (l) => l.version],
+    ["startedAt", (l) => l.startedAt],
+    ["finishedAt", (l) => l.finishedAt],
+    ["result", (l) => l.result],
+    ["firstPlan", (l) => planText(l.firstPlan)],
+    ["firstSafety", (l) => (l.firstSafety ? (l.firstSafety.pass ? "PASS" : "FAIL") : "")],
+    ["firstSafetyIssues", (l) => (l.firstSafety ? l.firstSafety.issues.map((i) => i.spot + ":" + i.type).join(" ") : "")],
+    ["finalPlan", (l) => planText(l.finalPlan)],
+    ["finalSafety", (l) => (l.finalSafety ? (l.finalSafety.pass ? "PASS" : "FAIL") : "")],
+    ["misakiSatisfied", (l) => (l.satisfaction ? l.satisfaction.misaki.ok : "")],
+    ["yuiSatisfied", (l) => (l.satisfaction ? l.satisfaction.yui.ok : "")],
+    ["openedOrder", (l) => l.openedMaterials.map((m) => m.key).join(">")],
+    ["openedAfterFail", (l) => (l.openedAfterFail || []).join(">")],
+    ["questionsAsked", (l) => l.questionsAsked.map((q) => q.id).join(" ")],
+    ["searchedReviews", (l) => (l.searchedReviews || []).map((s) => s.spot).join(" ")],
+    ["viewedWeatherArticle", (l) => l.viewedWeatherArticle],
+    ["viewedBosaiSite", (l) => l.viewedBosaiSite],
+    ["hazardDiscovered", (l) => !!l.hazardDiscovered],
+    ["hazardDiscoveredRound", (l) => (l.hazardDiscovered ? l.hazardDiscovered.round : "")],
+    ["hazardDiscoveredAfterOpens", (l) => (l.hazardDiscovered ? l.hazardDiscovered.openedCountBefore : "")],
+    ["basicIssues", (l) => l.basicIssues.map((b) => b.id + (b.known ? "(known)" : "(unknown)")).join(" ")],
+    ["knownWishes", (l) => l.knownWishes.join(" ")],
+    ["knownFacts", (l) => (l.knownFacts || []).length],
+    ["visitorChoice", (l) => l.visitorChoice || ""], // Ver.4.4〜
+
+  ];
+  function toCsv(logs) {
+    const cell = (v) => {
+      const s = v === null || v === undefined ? "" : String(v);
+      return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+    };
+    const head = CSV_COLS.map((c) => c[0]).join(",");
+    const rows = logs.map((l) => CSV_COLS.map((c) => cell(c[1](l))).join(","));
+    return "﻿" + [head, ...rows].join("\r\n");
+  }
+
+  // 開発者パネル（URLに ?dev=1 を付けたときだけ表示）
+  function openDev() {
+    const ov = document.createElement("div");
+    ov.className = "modal dev";
+    const cur = gameState ? JSON.stringify(gameState, null, 2) : "(未プレイ)";
+    ov.innerHTML = `
+      <div class="modal-box dev-box">
+        <p class="modal-title">開発者用ログ</p>
+        <pre>${esc(cur)}</pre>
+        <p class="small">保存済みプレイ数：${loadLogs().length}（振り返り画面まで進むと保存）</p>
+        <div class="row wrap">
+          <button class="btn" data-d="cur">現在のログJSON</button>
+          <button class="btn" data-d="all">全ログJSON</button>
+          <button class="btn" data-d="csv">全ログCSV</button>
+          <button class="btn" data-d="pos">位置合わせモード</button>
+          <button class="btn" data-d="intro">はじめの物語を未視聴に戻す</button>
+          <button class="btn danger" data-d="clear">保存ログ削除</button>
+          <button class="btn primary" data-d="close" data-m="no">閉じる</button>
+        </div>
+      </div>`;
+    document.body.appendChild(ov);
+    ov.addEventListener("click", (e) => {
+      const d = e.target.closest("[data-d]");
+      if (!d) return;
+      const k = d.dataset.d;
+      if (k === "cur" && gameState) download(gameState, `amePlanner_${gameState.playId}.json`);
+      if (k === "all") download(loadLogs(), "amePlanner_all_logs.json");
+      if (k === "csv") downloadText(toCsv(loadLogs()), "amePlanner_all_logs.csv", "text/csv");
+      if (k === "clear") {
+        try {
+          localStorage.removeItem(LOG_KEY);
+        } catch (err) {}
+        ov.remove();
+      }
+      if (k === "close") ov.remove();
+      if (k === "intro") {
+        try {
+          localStorage.removeItem(INTRO_KEY);
+        } catch (err) {}
+        ov.remove();
+      }
+      if (k === "pos") {
+        ov.remove();
+        posAdjust();
+      }
+    });
+  }
+
+  // 位置合わせモード（開発用。?dev=1 のときだけ DEV パネルから開ける）
+  // ロビー・町の調べられる場所をドラッグで動かし、data.js に書く x・y・w の数値を表示する。
+  // 動かした結果は画面上だけの仮のもの。再読み込みすると data.js の値に戻る。
+  let posPanel = null;
+  function posAdjust() {
+    if (posPanel) return;
+    document.body.classList.add("pos-adjust");
+    posPanel = document.createElement("div");
+    posPanel.className = "pos-panel";
+    document.body.appendChild(posPanel);
+    let sel = null; // 選んでいる場所のボタン
+    let drag = null;
+    const round = (v) => Math.round(v * 2) / 2;
+    const num = (b, k) => parseFloat(b.style[k]) || 0;
+    const text = (b) => `x: ${num(b, "left")}, y: ${num(b, "top")}` + (b.classList.contains("hot-figures") ? `, w: ${num(b, "width")}` : "");
+    const draw = () => {
+      if (!sel) {
+        posPanel.innerHTML = `<p><b>位置合わせモード</b>：ロビー（調べる画面）で、動かしたい場所をドラッグしてください。</p>
+          <div class="row"><button class="btn" data-p="end">終了</button></div>`;
+        return;
+      }
+      const fig = sel.classList.contains("hot-figures");
+      posPanel.innerHTML = `<p><b>${esc(sel.dataset.arg)}</b>　<code>${text(sel)}</code></p>
+        ${fig ? `<label class="pos-size">大きさ <input type="range" min="10" max="60" step="0.5" value="${num(sel, "width")}" data-p="w"></label>` : ""}
+        <div class="row"><button class="btn primary" data-p="copy">数値をコピー</button><button class="btn" data-p="end">終了</button></div>
+        <p class="small">data.js の「${esc(sel.dataset.arg)}」の行の数値を書きかえてください。再読み込みすると元に戻ります。</p>`;
+    };
+    const onDown = (e) => {
+      const b = e.target.closest("#bg .hot");
+      if (!b) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (sel) sel.classList.remove("pos-sel");
+      sel = b;
+      sel.classList.add("pos-sel");
+      const r = b.parentElement.getBoundingClientRect();
+      drag = { b, sx: e.clientX, sy: e.clientY, x: num(b, "left"), y: num(b, "top"), w: r.width, h: r.height };
+      draw();
+    };
+    const onMove = (e) => {
+      if (!drag) return;
+      e.preventDefault();
+      drag.b.style.left = round(drag.x + ((e.clientX - drag.sx) / drag.w) * 100) + "%";
+      drag.b.style.top = round(drag.y + ((e.clientY - drag.sy) / drag.h) * 100) + "%";
+      const code = posPanel.querySelector("code");
+      if (code) code.textContent = text(drag.b);
+    };
+    const onUp = () => (drag = null);
+    // 位置合わせ中は、調べられる場所を押しても画面を開かない
+    const onClick = (e) => {
+      if (e.target.closest("#bg .hot")) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    };
+    window.addEventListener("pointerdown", onDown, true);
+    window.addEventListener("pointermove", onMove, { capture: true, passive: false });
+    window.addEventListener("pointerup", onUp, true);
+    window.addEventListener("click", onClick, true);
+    posPanel.addEventListener("input", (e) => {
+      if (e.target.dataset.p !== "w" || !sel) return;
+      sel.style.width = e.target.value + "%";
+      posPanel.querySelector("code").textContent = text(sel);
+    });
+    posPanel.addEventListener("click", (e) => {
+      const p = e.target.closest("[data-p]");
+      if (!p) return;
+      if (p.dataset.p === "copy" && sel) {
+        const s = text(sel);
+        const done = () => {
+          p.textContent = "コピーしました";
+          setTimeout(() => (p.textContent = "数値をコピー"), 1500);
+        };
+        if (navigator.clipboard) navigator.clipboard.writeText(s).then(done, () => {});
+      }
+      if (p.dataset.p === "end") {
+        window.removeEventListener("pointerdown", onDown, true);
+        window.removeEventListener("pointermove", onMove, true);
+        window.removeEventListener("pointerup", onUp, true);
+        window.removeEventListener("click", onClick, true);
+        if (sel) sel.classList.remove("pos-sel");
+        document.body.classList.remove("pos-adjust");
+        posPanel.remove();
+        posPanel = null;
+      }
+    });
+    draw();
+  }
+
+  /* ---------------- 共通部品（ほかのシナリオから使う） ----------------
+   * 洪水編（flood.js）などは、ここにある部品で画面を作る。
+   * 民宿ロビー・会話・立ち絵・スマホ・調査メモ・通知・確認ダイアログ・戻る操作が共通になる。 */
+  window.InnKit = {
+    D,
+    DEV,
+    probeImage, // 本番の画像があるか確かめる（Ver.4.5〜。津波編の背景で使用）
+    hasImage,
+    esc,
+    avatar,
+    portrait,
+    render,
+    setBg,
+    get actions() {
+      return actions;
+    },
+    // ほかの編の会話は今までどおり全文を一度に出す（1文字ずつ出すのは土砂災害編のみ。Ver.3.6〜）
+    dialogue: (lines, done, opts) => dialogue(lines, done, Object.assign({ instant: true }, opts)),
+    dialogueSegments: (segments, done, opts) => dialogueSegments(segments, done, Object.assign({ instant: true }, opts)),
+    transition,
+    toast: (text) => toast(text, true),
+    confirmModal,
+    innReview,
+    thinkBubble,
+    foundBubble,
+    closeBtn,
+    notebook,
+    phoneShell,
+    phoneApps,
+    setLobbyHotspots,
+    setTownScene,
+    trapHistory,
+    title,
+    askTitle,
+    download,
+    downloadText,
+    bgmOff: () => bgm.off(),
+    playSe: (src, volume) => bgm.se(src, volume),
+    loopSe: (src, volume) => bgm.loop(src, volume),
+    stopLoopSe: () => bgm.stopLoop(),
+    musicOff: (now) => bgm.musicOff(now),
+    playMusic: (src, volume) => bgm.music(src, volume),
+    bgmOn: () => bgm.on(),
+    // シナリオを始める：人物を追加し、進行状態を登録する
+    begin(info, characters) {
+      // keepBgm：はじめの会話の途中まで BGM を流し続ける（津波編。止める行は会話のデータに { bgm: "off" }。Ver.5.2〜）
+      if (!(info && info.keepBgm)) bgm.off();
+      bgm.stopLoop();
+      bgm.musicOff(true);
+      gameState = null;
+      ui = null;
+      ext = info;
+      CHARS = Object.assign({}, D.characters, characters || {});
+      closeViewer();
+      trapHistory();
+    },
+  };
+
+  // テスト・調整用に公開
+  window.AmePlanner = {
+    get state() {
+      return gameState;
+    },
+    get ui() {
+      return ui;
+    },
+    title,
+    scenarioMenu,
+    startGame,
+    safetyCheck,
+    satisfaction,
+    toCsv,
+    loadLogs,
+  };
+
+  title();
+})();
