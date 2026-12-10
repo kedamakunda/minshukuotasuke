@@ -134,16 +134,21 @@
     return `${label ? `<div class="fb-label">${esc(label)}</div>` : ""}<div class="call-badge ${ended ? "ended" : ""}">📞 ${esc(caller)}　<b>${esc(text)}</b></div>`;
   }
   // 回想の通話中：ワタルのスマホの通話画面（立ち絵は出さない。Ver.4.9〜）
-  function callPhone(C, text, ended) {
-    const keys = (C.keys || []).map((k, i) => `<span class="cp-key"><i aria-hidden="true">${["🎙", "⌨", "🔊"][i] || ""}</i><small>${esc(k)}</small></span>`).join("");
-    return `<div class="fb-label">${esc(C.label)}</div>
-      <div class="call-phone ${ended ? "ended" : ""}" role="img" aria-label="${esc(C.caller)}と${esc(text)}">
+  // ring：着信中の画面（Ver.5.0〜）。下の緑のボタンは「電話に出る」と同じ
+  function callPhone(C, text, ended, ring) {
+    const keys = (C.keys || T.call.keys || []).map((k, i) => `<span class="cp-key"><i aria-hidden="true">${["🎙", "⌨", "🔊"][i] || ""}</i><small>${esc(k)}</small></span>`).join("");
+    return `${C.label ? `<div class="fb-label">${esc(C.label)}</div>` : ""}
+      <div class="call-phone ${ended ? "ended" : ""}${ring ? " ring" : ""}" ${ring ? `aria-label="${esc(C.caller)}から${esc(text)}"` : `role="img" aria-label="${esc(C.caller)}と${esc(text)}"`}>
         <span class="cp-island" aria-hidden="true"></span>
         <span class="cp-avatar" aria-hidden="true">📞</span>
         <p class="cp-who">${esc(C.caller)}</p>
         <p class="cp-state">${esc(text)}</p>
-        <div class="cp-keys" aria-hidden="true">${keys}</div>
-        <span class="cp-end" aria-hidden="true">📞</span>
+        ${
+          ring
+            ? `<button class="cp-answer" data-act="go" aria-label="${esc(C.answer)}"><span aria-hidden="true">📞</span></button>`
+            : `<div class="cp-keys" aria-hidden="true">${keys}</div>
+        <span class="cp-end" aria-hidden="true">📞</span>`
+        }
       </div>`;
   }
   // 回想：公衆電話から着信 →「電話に出る」→ 通話
@@ -153,8 +158,8 @@
     K.render({
       scene: T.scenes.flashback,
       bg: "lobby-dim",
-      cls: "flashback",
-      body: `<div class="fb-label">${esc(C.label)}</div>${callCard(C)}`,
+      cls: "flashback ts-call-ring",
+      body: callPhone(C, C.ringing, false, true), // 着信中もスマホの画面（Ver.5.0〜）
       footer: `<button class="btn primary big" data-act="go" data-autofocus>${esc(C.answer)}</button>`,
     });
     addSkipButton();
@@ -776,7 +781,8 @@
         K.render({
           scene: T.scenes.call,
           bg: "town-dim",
-          body: callCard(R),
+          cls: "ts-call-ring",
+          body: callPhone(R, R.ringing, false, true), // コウキからの電話もスマホの画面（Ver.5.0〜）
           footer: `<button class="btn primary big" data-act="go" data-autofocus>${esc(R.answer)}</button>`,
         });
         K.actions.go = () =>
@@ -795,7 +801,7 @@
                   toGreenway();
                 });
             },
-            { scene: T.scenes.call, bg: "town-dim", cast: CAST, extra: callBadge(R.caller, T.call.talking) }
+            { scene: T.scenes.call, bg: "town-dim", cls: "ts-call-talk", cast: [], extra: callPhone(R, T.call.talking) }
           );
       },
       talkOpts()

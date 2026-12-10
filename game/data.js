@@ -19,7 +19,7 @@ window.GAME_DATA = {
     title: "雨の日の観光プランナー",
     subtitle: "エピソード：土砂災害",
     scenarioId: "landslide", // 将来：flood（洪水）／tsunami（津波）
-    version: "4.9",
+    version: "5.0",
     town: "花守町",
     inn: "花守荘",
     disclaimer:
@@ -262,9 +262,6 @@ window.GAME_DATA = {
   player: {
     lead: "お手伝い用の名札に、名前を書こう",
     title: "名札に書く名前", // 入力欄の名前（画面の読み上げ用）
-    tagInn: "民宿 花守荘",
-    tagRole: "おてつだい",
-    tagFoot: "よろしくお願いします",
     note: "会話の中で、この名前で呼ばれます。",
     placeholder: "なまえ",
     maxLength: 8,

@@ -937,6 +937,13 @@ p { line-height: 1.7; margin: 0.4em 0; }
 .cp-key i { font-style: normal; width: 42px; height: 42px; border-radius: 50%; background: rgba(255,255,255,.14); display: flex; align-items: center; justify-content: center; font-size: 1.1rem; }
 .cp-end { margin-top: 16px; width: 52px; height: 52px; border-radius: 50%; background: #e0483d; display: flex; align-items: center; justify-content: center; font-size: 1.4rem; transform: rotate(135deg); }
 .call-phone.ended .cp-end { background: #6b7377; }
+/* 着信中のスマホの画面（Ver.5.0〜） */
+.ts-call-ring .content { display: flex; flex-direction: column; align-items: center; }
+.call-phone.ring .cp-avatar { animation: ring-shake 1s ease-in-out infinite; }
+.call-phone.ring .cp-state { color: #c9d3d6; }
+.cp-answer { margin-top: auto; width: 60px; height: 60px; border: 0; border-radius: 50%; background: #34c759; color: #fff; font-size: 1.5rem; display: flex; align-items: center; justify-content: center; cursor: pointer; animation: cp-pulse 1.4s ease-out infinite; }
+@keyframes cp-pulse { 0% { box-shadow: 0 0 0 0 rgba(52,199,89,.6); } 100% { box-shadow: 0 0 0 16px rgba(52,199,89,0); } }
+@media (prefers-reduced-motion: reduce) { .call-phone.ring .cp-avatar, .cp-answer { animation: none; } }
 
 /* --- SNSの投稿・写真 --- */
 .sns-post { background: #fff; border-radius: 14px; padding: 10px 12px; margin: 12px auto 6px; max-width: 340px; box-shadow: 0 6px 18px rgba(0,0,0,.25); text-align: left; }
@@ -1472,16 +1479,14 @@ p { line-height: 1.7; margin: 0.4em 0; }
 .name-tag-wrap { display: flex; flex-direction: column; align-items: center; gap: 16px; padding: 12px 0 24px; }
 .name-lead { margin: 0; padding: 8px 16px; border-radius: 999px; background: rgba(255,255,255,.92); color: #2f4f3a; font-weight: bold; font-size: .95rem; box-shadow: 0 2px 8px rgba(0,0,0,.15); text-align: center; }
 .name-tag {
-  position: relative; width: min(86%, 300px); padding: 30px 20px 16px; text-align: center;
+  position: relative; width: min(86%, 300px); aspect-ratio: 3 / 2; /* 横長 2:3（Ver.5.0〜） */ display: flex; flex-direction: column; justify-content: center; box-sizing: border-box; padding: 22px 20px 16px; text-align: center;
   background: linear-gradient(#fffaf0, #f6ecd8); border: 3px solid #8a6a45; border-radius: 14px;
   box-shadow: 0 10px 24px rgba(0,0,0,.35), inset 0 0 0 4px #fffaf0, inset 0 0 0 5px #d9c3a1;
-  transform: rotate(-2.5deg); transition: transform .45s cubic-bezier(.2,.9,.3,1.2), box-shadow .45s ease;
-  animation: nameTagIn .5s cubic-bezier(.2,.9,.3,1.2) backwards; /* 終わったあとは transform を名札の向きの指定に任せる */
+  transition: transform .45s cubic-bezier(.2,.9,.3,1.2), box-shadow .45s ease;
+  animation: nameTagIn .5s cubic-bezier(.2,.9,.3,1.2) backwards; /* 名札は傾けず、まっすぐに出す（Ver.5.0〜） */
 }
 .name-tag-clip { position: absolute; top: -14px; left: 50%; width: 58px; height: 22px; transform: translateX(-50%); background: linear-gradient(#c9ced4, #8d949c); border-radius: 6px; box-shadow: 0 2px 4px rgba(0,0,0,.3); }
 .name-tag-clip::after { content: ""; position: absolute; left: 10px; right: 10px; top: 8px; height: 5px; border-radius: 3px; background: rgba(0,0,0,.25); }
-.name-tag-inn { margin: 0; font-size: .78rem; letter-spacing: .35em; color: #2f4f3a; font-weight: bold; }
-.name-tag-role { display: inline-block; margin: 8px 0 4px; padding: 1px 12px; border-radius: 999px; background: #2f4f3a; color: #fff; font-size: .72rem; letter-spacing: .2em; }
 .name-tag-input {
   display: block; width: 100%; margin: 6px 0 4px; padding: 6px 4px; border: 0; border-bottom: 2px dashed #b89a74; background: transparent;
   text-align: center; font: inherit; font-family: "Hiragino Maru Gothic ProN", "Hiragino Maru Gothic Pro", "BIZ UDPGothic", "Yu Gothic", sans-serif;
@@ -1490,11 +1495,10 @@ p { line-height: 1.7; margin: 0.4em 0; }
 .name-tag-input::placeholder { color: #cdb99c; font-weight: normal; }
 .name-tag-input:focus { outline: none; border-bottom-color: #f0b429; background: rgba(240,180,41,.08); }
 .name-tag.filled .name-tag-input { border-bottom-style: solid; border-bottom-color: transparent; }
-.name-tag-foot { margin: 6px 0 0; font-size: .7rem; color: #8a6a45; }
 .name-note { margin: 0; padding: 6px 12px; border-radius: 8px; background: rgba(255,255,255,.85); font-size: .8rem; color: #444; }
-/* 名札をつけたとき：まっすぐになって少し縮み、光る */
-.name-tag.pinned { transform: rotate(0) scale(.94); box-shadow: 0 4px 12px rgba(0,0,0,.3), inset 0 0 0 4px #fffaf0, inset 0 0 0 5px #d9c3a1, 0 0 0 6px rgba(240,180,41,.55); }
-@keyframes nameTagIn { from { opacity: 0; transform: translateY(-30px) rotate(-8deg); } to { opacity: 1; transform: rotate(-2.5deg); } }
+/* 名札をつけたとき：少し縮んで光る */
+.name-tag.pinned { transform: scale(.94); box-shadow: 0 4px 12px rgba(0,0,0,.3), inset 0 0 0 4px #fffaf0, inset 0 0 0 5px #d9c3a1, 0 0 0 6px rgba(240,180,41,.55); }
+@keyframes nameTagIn { from { opacity: 0; transform: translateY(-30px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .name-tag { animation: none; transition: none; } }
 
 /* ---------- 地域のお知らせ：土砂災害の前兆の例（Ver.4.4〜） ---------- */

@@ -663,7 +663,7 @@
   }
 
   /* ---------------- タイトル ---------------- */
-  // スタート画面（Ver.3.9〜）：はじめて遊ぶときは、名前の入力 → はじめの物語 → 最初の依頼へ続けて進む。
+  // スタート画面（Ver.3.9〜）：はじめて遊ぶときは、はじめの物語 → 名前の入力 → 最初の依頼へ続けて進む（Ver.5.0〜）。
   // 2回目からは依頼一覧（scenarioMenu）へ。依頼一覧は scenarios.js
   const INTRO_KEY = "amePlanner.introSeen";
   function introSeen() {
@@ -772,7 +772,7 @@
   }
   // はじめて遊ぶとき：最初の依頼を、はじめの物語つきで始める
   function beginFirstPlay() {
-    // 名前の入力 → はじめの物語は、最初の依頼がどれでも同じ。物語のあと firstScenario を始める（gameIntro）
+    // はじめの物語 → 名前の入力 → お母さんのひとことは、最初の依頼がどれでも同じ。そのあと firstScenario を始める（Ver.5.0〜）
     startGame({ intro: true });
   }
 
@@ -834,7 +834,7 @@
     actions.replay = beginFirstPlay;
   }
 
-  let withIntro = false; // 名前の入力のあと、はじめの物語を流すか
+  let withIntro = false; // 名前の入力の前に、はじめの物語を流すか
   function startGame(opts) {
     withIntro = !!(opts && opts.intro);
     gameState = newGameState();
@@ -845,12 +845,18 @@
     closeViewer();
     trapHistory();
     updateHotspots();
-    nameScreen();
+    if (withIntro) gameIntro();
+    else nameScreen();
   }
 
-  // はじめの物語（ゲーム全体のイントロ。Ver.3.9〜）→ そのまま最初の依頼（firstScenario）へ
+  // はじめの物語（ゲーム全体のイントロ。Ver.3.9〜）→ 名前の入力（Ver.5.0〜）
   function gameIntro() {
     logScene("prologue");
+    const G = window.INN_GAME;
+    dialogueSegments(G.intro, nameScreen, { scene: G.introScene, bg: "lobby", skip: nameScreen });
+  }
+  // 名札をつけた直後のお母さんのひとこと → 最初の依頼（firstScenario）へ（Ver.5.0〜）
+  function afterNameTalk() {
     const G = window.INN_GAME;
     const fin = () => {
       markIntroSeen();
@@ -861,7 +867,8 @@
       if (sc) sc.start();
       else scene1();
     };
-    dialogueSegments(G.intro, fin, { scene: G.introScene, bg: "lobby", skip: fin });
+    if (!G.afterName) return fin();
+    dialogueSegments([G.afterName], fin, { scene: G.introScene, bg: "lobby" });
   }
 
   // 名前の入力（最初の会話の前）。Ver.4.3 から、お手伝い用の名札に名前を書く形
@@ -876,11 +883,8 @@
           <p class="name-lead">${esc(P.lead)}</p>
           <div class="name-tag">
             <span class="name-tag-clip" aria-hidden="true"></span>
-            <p class="name-tag-inn">${esc(P.tagInn)}</p>
-            <p class="name-tag-role">${esc(P.tagRole)}</p>
             <label class="sr-only" for="playerName">${esc(P.title)}</label>
             <input id="playerName" class="name-tag-input" type="text" maxlength="${P.maxLength}" placeholder="${esc(P.placeholder)}" value="${esc(playerName)}" autocomplete="off" data-autofocus>
-            <p class="name-tag-foot">${esc(P.tagFoot)}</p>
           </div>
           <p class="name-note">${esc(P.note)}</p>
         </form>`,
@@ -905,13 +909,13 @@
       try {
         localStorage.setItem(NAME_KEY, v);
       } catch (err) {}
-      // 名札を胸につけるように、まっすぐにして少し縮める（約0.7秒）。そのあと次へ
+      // 名札を胸につけるように、少し縮めて光らせる（約0.7秒）。そのあと次へ
       input.blur();
       input.readOnly = true;
       btn.disabled = true;
       tag.classList.add("pinned");
       const reduce = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
-      setTimeout(() => (withIntro ? gameIntro() : scene1()), reduce ? 0 : 750);
+      setTimeout(() => (withIntro ? afterNameTalk() : scene1()), reduce ? 0 : 750);
     };
     screenEl.querySelector("[data-name-form]").addEventListener("submit", (e) => {
       e.preventDefault();
