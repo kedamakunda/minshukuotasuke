@@ -96,7 +96,7 @@
     U = newUi();
     K.begin({ id: T.meta.scenarioId, finished: () => !!(S && S.finishedAt), dev: openDev, snap: () => [S, U], keepBgm: true }, T.characters);
     logScene("intro");
-    // ワタルは「（ドアが開く音）」のあと、はじめて話すところから出す（Ver.4.9〜）
+    // ワタルは、はじめて話すところから出す（Ver.4.9〜）。ドアの音はその行で鳴らす（Ver.5.4〜「（ドアが開く音）」の行はなくした）
     const enter = Math.max(0, T.intro.findIndex((l) => l[0] === "wataru"));
     K.dialogueSegments(
       [
@@ -280,8 +280,7 @@
       body: `<div class="mission big ts-mission">
           <span class="mission-tag">${esc(M.tag)}</span>
           <p class="mission-title">${esc(M.title)}</p>
-        </div>
-        <p class="small ts-note-light">${esc(M.note)}</p>`,
+        </div>`,
       footer: `<button class="btn primary" data-act="go" data-autofocus>${esc(M.button)}</button>`,
     });
     K.actions.go = () => {

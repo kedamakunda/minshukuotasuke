@@ -995,10 +995,15 @@
       cls: "start-screen",
       body: `
         <div class="title-wrap start-wrap">
-          <div class="title-plate">
+          ${
+            // タイトルロゴ（Ver.5.4〜。scenarios.js の logo）。ないときは今までの文字の題
+            G.logo
+              ? `<h1 class="title-logo"><img src="${esc(G.logo)}" alt="${esc(G.title)}"></h1>${G.subtitle ? `<p class="subtitle">${esc(G.subtitle)}</p>` : ""}`
+              : `<div class="title-plate">
             <h1>${esc(G.title)}</h1>
             ${G.subtitle ? `<p class="subtitle">${esc(G.subtitle)}</p>` : ""}
-          </div>
+          </div>`
+          }
           ${
             introSeen()
               ? `<div class="start-btns">
@@ -1069,7 +1074,6 @@
       body: `
         <div class="title-wrap">
           <button class="menu-back" data-act="back">${esc(G.menuBack)}</button>
-          <p class="case-pick">${esc(G.pick)}</p>
           <div class="case-list">
             ${G.scenarios
               .map((c, i) => {
@@ -1089,7 +1093,6 @@
               })
               .join("")}
           </div>
-          <button class="intro-replay" data-act="replay">${esc(G.replayIntro)}</button>
         </div>`,
       // 架空の情報であることは、画面の下に小さく出す（Ver.4.9〜）
       footer: `<p class="disclaimer">${esc(G.disclaimer)}</p><p class="ver">ver ${esc(D.meta.version)}</p>`,
@@ -1184,6 +1187,7 @@
       input.readOnly = true;
       btn.disabled = true;
       tag.classList.add("pinned");
+      if (P.sound) bgm.se(P.sound); // 名札をつけた音（Ver.5.4〜。data.js の player.sound）
       const reduce = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
       setTimeout(() => (withIntro ? afterNameTalk() : scene1()), reduce ? 0 : 750);
     };

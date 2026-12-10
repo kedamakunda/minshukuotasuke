@@ -8,9 +8,10 @@ window.INN_GAME = {
   inn: "民宿 花守荘",
   title: "花守荘のおもてなし", // Ver.4.9〜（それまでは「花守荘の依頼帳」）
   subtitle: "", // サブタイトル（あとで入れるかも。空のあいだは出さない）
+  // タイトルロゴ（Ver.5.4〜）。元はリポジトリ直下の「タイトルロゴ.svg」。書体（怨念毛筆）がスマホに入っていないため、書体ごと PNG（2160×1000・背景透明）にしたもの
+  logo: "assets/ui/logo.png",
   // lead と各依頼の text は、Ver.4.0 から画面に出していない（データとして残している）
   lead: "雨の多い町・花守町の小さな民宿。お客さんの依頼を、町の情報と防災の知識で解決しよう。",
-  pick: "依頼を選んでください",
   // スタート画面とはじめの物語（Ver.3.9〜）
   // はじめて遊ぶときだけ、スタート → はじめの物語 → 名前の入力 → お母さんのひとこと（afterName）→ 最初の依頼（firstScenario）と続けて進む（Ver.5.0〜。それまでは名前の入力が先）。
   // 2回目からは、スタート → 依頼一覧。
@@ -23,7 +24,6 @@ window.INN_GAME = {
   restartYes: "はじめから",
   restartNo: "もどる",
   menuBack: "‹ もどる",
-  replayIntro: "はじめの物語をもう一度見る",
   firstScenario: "tsunami",
   // BGM（Ver.5.2〜）：タイトルから依頼が始まるまで（平和な場面）に流す曲。volume は 0〜1
   bgm: { peaceful: "assets/bgm/MusMus-BGM-130.mp3", volume: 0.5 },

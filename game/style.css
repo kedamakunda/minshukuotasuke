@@ -1,3 +1,6 @@
+/* 基本の書体（Ver.5.4〜）：Zen Maru Gothic。ふつうの太さ（400）と太字（700）。800・900 も太字の形で出す */
+@font-face { font-family: "Zen Maru Gothic"; src: url("assets/fonts/ZenMaruGothic-Regular.woff2") format("woff2"); font-weight: 100 500; font-display: swap; }
+@font-face { font-family: "Zen Maru Gothic"; src: url("assets/fonts/ZenMaruGothic-Bold.woff2") format("woff2"); font-weight: 600 900; font-display: swap; }
 /* =========================================================
  * 雨の日の観光プランナー — スタイル（仮デザイン）
  * 色やフォントは :root の変数で調整できます。
@@ -16,7 +19,8 @@
   --ng: #c0543c;
   --lv4: #7b2f9e; /* レベル4（紫） */
   --radius: 14px;
-  --font: "Hiragino Kaku Gothic ProN", "Hiragino Sans", "Noto Sans JP", "Yu Gothic", Meiryo, sans-serif;
+  /* 基本の書体は Zen Maru Gothic（Ver.5.4〜。assets/fonts。SIL Open Font License）。読み込むまでと読めないときは下の書体 */
+  --font: "Zen Maru Gothic", "Hiragino Maru Gothic ProN", "Hiragino Kaku Gothic ProN", "Hiragino Sans", "Noto Sans JP", "Yu Gothic", Meiryo, sans-serif;
 }
 
 * { box-sizing: border-box; }
@@ -30,6 +34,7 @@ html, body {
   overflow-x: hidden;
 }
 button { font: inherit; color: inherit; }
+input, textarea, select { font-family: inherit; }
 h1, h2 { margin: 0.3em 0; line-height: 1.35; }
 h2 { font-size: 1.1rem; }
 p { line-height: 1.7; margin: 0.4em 0; }
@@ -1449,7 +1454,7 @@ p { line-height: 1.7; margin: 0.4em 0; }
 /* ---------- スタート画面・依頼一覧（Ver.3.9〜） ---------- */
 .start-wrap { min-height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; padding-top: 0; }
 .start-wrap .subtitle { max-width: 22em; }
-.start-btn { width: min(100%, 260px); margin-top: 28px; font-size: 1.15rem; letter-spacing: .3em; }
+.btn.start-btn { width: min(100%, 300px); min-height: 64px; margin-top: 28px; font-size: 1.45rem; letter-spacing: .3em; } /* Ver.5.4〜「つづきから」「はじめから」と同じ大きさ */
 .menu-back { display: block; background: none; border: 0; color: #2f4f3a; font-weight: bold; font-size: .9rem; padding: 6px 0; cursor: pointer; text-align: left; }
 .title-wrap .menu-title { font-size: 1.35rem; margin: 2px 0 0; }
 .intro-replay { display: block; margin: 14px auto 0; background: none; border: 0; color: #2f4f3a; text-decoration: underline; font-size: .82rem; padding: 8px; cursor: pointer; }
@@ -1481,7 +1486,8 @@ p { line-height: 1.7; margin: 0.4em 0; }
 .menu-back, .title-wrap .inn-name, .title-wrap .menu-title, .case-pick, .intro-replay { text-shadow: 0 0 4px #fff, 0 0 8px #fff, 0 0 12px rgba(255,255,255,.9); }
 
 /* つづきから／はじめから（Ver.4.1〜） */
-.start-btns { width: min(100%, 260px); display: flex; flex-direction: column; gap: 12px; margin-top: 28px; }
+/* 「つづきから」「はじめから」（Ver.5.4〜 大きくした） */
+.start-btns { width: min(100%, 300px); display: flex; flex-direction: column; gap: 16px; margin-top: 28px; }
 .start-btns .start-btn { width: 100%; margin-top: 0; }
 .start-btn.sub { background: rgba(255,255,255,.92); color: #2f4f3a; border: 2px solid #2f4f3a; }
 
@@ -1501,7 +1507,7 @@ p { line-height: 1.7; margin: 0.4em 0; }
 .name-tag-clip::after { content: ""; position: absolute; left: 10px; right: 10px; top: 8px; height: 5px; border-radius: 3px; background: rgba(0,0,0,.25); }
 .name-tag-input {
   display: block; width: 100%; margin: 6px 0 4px; padding: 6px 4px; border: 0; border-bottom: 2px dashed #b89a74; background: transparent;
-  text-align: center; font: inherit; font-family: "Hiragino Maru Gothic ProN", "Hiragino Maru Gothic Pro", "BIZ UDPGothic", "Yu Gothic", sans-serif;
+  text-align: center; font: inherit; font-family: var(--font);
   font-size: 1.9rem; font-weight: bold; color: #3b2a1a; letter-spacing: .08em; border-radius: 0;
 }
 .name-tag-input::placeholder { color: #cdb99c; font-weight: normal; }
@@ -1727,3 +1733,7 @@ p { line-height: 1.7; margin: 0.4em 0; }
 .ts-explore.map-view .ex-scroll > .ts-map-sheet { flex: none; margin: auto 0; }
 /* やることの横のヒントボタン（💡） */
 .taskbar .ts-hint-btn { flex: none; font-size: 1rem; }
+
+/* タイトルロゴ（Ver.5.4〜）：画面の横幅の約9割（最大 380px）。後ろの白い板は出さない */
+.title-logo { margin: 0; line-height: 0; width: min(90%, 380px); }
+.title-logo img { width: 100%; height: auto; display: block; filter: drop-shadow(0 3px 6px rgba(0,0,0,.18)); }
