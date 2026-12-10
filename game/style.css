@@ -1702,3 +1702,23 @@ p { line-height: 1.7; margin: 0.4em 0; }
 
 /* 今だけ（画面の確認用。Ver.5.1〜）：前の画面へ戻るボタン（script.js の TEMP_BACK） */
 .temp-back { position: absolute; left: 8px; top: 58px; z-index: 45; padding: 4px 10px; border: 1px solid rgba(255,255,255,.7); border-radius: 999px; background: rgba(0,0,0,.55); color: #fff; font-size: .72rem; cursor: pointer; }
+
+/* 津波編の施設マップ（Ver.5.2〜：ユーザーの地図の絵＋オレンジのピンと名前の札） */
+.ts-map-img { display: block; width: 100%; height: auto; }
+.ts-map-img .ts-pin { cursor: pointer; }
+.ts-map-img .tp-hit { fill: transparent; stroke: none; pointer-events: all; }
+.ts-map-img .tp-drop { fill: #e8651d; stroke: #fff; stroke-width: 7; }
+.ts-map-img .tp-dot { fill: #fff; }
+.ts-map-img .tp-check { fill: #fff; font-size: 44px; font-weight: bold; }
+.ts-map-img .tp-label { fill: #fff; stroke: #d97a1f; stroke-width: 4; }
+.ts-map-img .tp-name { font-size: 30px; fill: #222; }
+.ts-map-img .ts-pin.sel .tp-label { stroke: #e8651d; stroke-width: 9; }
+.ts-map-img .ts-pin.sel .tp-name { font-weight: bold; }
+.ts-map-img .ts-pin.visited .tp-drop { fill: #2f7a55; }
+.ts-map-img .ts-pin:focus { outline: none; }
+.ts-map-img .ts-pin:focus-visible .tp-label { stroke: #2b5fb5; stroke-width: 9; }
+
+/* BGM のオン・オフ（Ver.5.2〜。BGM を流す場面でだけ右上に出す） */
+.bgm-btn { position: absolute; right: 8px; top: 58px; z-index: 45; padding: 4px 10px; border: 1px solid rgba(255,255,255,.7); border-radius: 999px; background: rgba(0,0,0,.55); color: #fff; font-size: .72rem; cursor: pointer; }
+.bgm-btn.off { background: rgba(0,0,0,.35); color: #ddd; }
+.bgm-btn[hidden] { display: none; }

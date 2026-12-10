@@ -94,7 +94,7 @@
   function start() {
     S = newState();
     U = newUi();
-    K.begin({ id: T.meta.scenarioId, finished: () => !!(S && S.finishedAt), dev: openDev, snap: () => [S, U] }, T.characters);
+    K.begin({ id: T.meta.scenarioId, finished: () => !!(S && S.finishedAt), dev: openDev, snap: () => [S, U], keepBgm: true }, T.characters);
     logScene("intro");
     // ワタルは「（ドアが開く音）」のあと、はじめて話すところから出す（Ver.4.9〜）
     const enter = Math.max(0, T.intro.findIndex((l) => l[0] === "wataru"));
@@ -103,12 +103,16 @@
         { cast: [], lines: T.intro.slice(0, enter) },
         { cast: CAST, lines: T.intro.slice(enter) },
       ].filter((g) => g.lines.length),
-      () => fadeBack(callRing), // 回想に入るときも、戻るときと同じフェード（Ver.5.1〜）
+      () => fadeBack(callRing, T.sounds.flashIn), // 回想に入るときも、戻るときと同じフェード（Ver.5.1〜）
       sk({ scene: T.scenes.intro, bg: "lobby" })
     );
   }
   // 最初の会話（依頼〜電話〜SNSの投稿を見せてもらう）は「会話をスキップ」でミッションへ飛ばせる（Ver.4.6〜。土砂災害編と同じボタン）
   function skipTalk() {
+    // 飛ばした先（ミッション）は「あ、それなら！」より後なので、タイトルからの曲に戻す
+    K.musicOff(true);
+    K.stopLoopSe();
+    K.bgmOn();
     S.skipped = (S.skipped || []).concat({ what: "talk", at: now() });
     logScene("skip");
     mission();
@@ -155,6 +159,7 @@
   function callRing() {
     logScene("flashback");
     const C = T.call;
+    K.loopSe(T.sounds.ring); // 着信中はバイブの音（電話に出るまで。Ver.5.2〜）
     K.render({
       scene: T.scenes.flashback,
       bg: "lobby-dim",
@@ -164,11 +169,17 @@
     });
     addSkipButton();
     const o = (text, ended) => sk({ scene: T.scenes.flashback, bg: "lobby-dim", cls: "flashback ts-call-talk", cast: [], extra: callPhone(C, text, ended) });
-    K.actions.go = () => K.dialogue(C.lines, () => K.dialogue(C.after, () => fadeBack(afterCall), o(C.ended, true)), o(C.talking));
+    K.actions.go = () => {
+      K.stopLoopSe();
+      K.dialogue(C.lines, () => K.dialogue(C.after, () => fadeBack(afterCall, T.sounds.flashOut), o(C.ended, true)), o(C.talking));
+    };
   }
   // 回想から現実に戻る（Ver.5.1〜 回想に入るときも）：画面がやわらかく白くかすんで、次の場面がにじみ出る。
   // 吹き出し（「……という感じで」）は、ロビーに戻りきってから出す（Ver.4.9〜）
-  function fadeBack(next) {
+  // se：かすみ始めると同時に鳴らす効果音（Ver.5.2〜）
+  function fadeBack(next, se) {
+    K.bgmOff(); // 会話のデータで止めていなくても、回想に入るときには止める
+    if (se) K.playSe(se);
     const app = document.getElementById("app");
     const reduce = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
     if (!app || reduce) return next();
@@ -611,7 +622,7 @@
   const signsKnown = () => hasClue(T.mapUi.filters.sign.clue);
   // 施設の一覧と照らし合わせは、写真の手がかりを1つ見つけてから出す（Ver.4.6〜）
   const listShown = () => Object.values(T.mapUi.filters).some((f) => hasClue(f.clue));
-  // 行けるのは、写真の手がかりで1つに絞りこめた施設（正解の海辺小学校）だけ（Ver.4.8〜）
+  // 行けるのは、写真の手がかりで1つに絞りこめた施設（正解の浜通り公民館）だけ（Ver.4.8〜）
   const canGo = (k) => matchCount() === 1 && !misses(k).length;
   function facCard(k) {
     const M = T.mapUi;
@@ -838,6 +849,7 @@
     S.called = true;
     logScene("rescue");
     U.viewKey = null;
+    K.loopSe(T.sounds.ring); // 「（着信音）」から、電話に出るまでバイブの音（Ver.5.2〜）
     K.dialogue(
       [["sys", "（着信音）"], ["wataru", R.ring]],
       () => {
@@ -848,7 +860,8 @@
           body: callPhone(R, R.ringing, false, true), // コウキからの電話もスマホの画面（Ver.5.0〜）
           footer: `<button class="btn primary big" data-act="go" data-autofocus>${esc(R.answer)}</button>`,
         });
-        K.actions.go = () =>
+        K.actions.go = () => {
+          K.stopLoopSe();
           K.dialogue(
             R.lines,
             () => {
@@ -866,6 +879,7 @@
             },
             { scene: T.scenes.call, bg: "town-dim", cls: "ts-call-talk", cast: [], extra: callPhone(R, T.call.talking) }
           );
+        };
       },
       talkOpts()
     );
@@ -1234,26 +1248,24 @@
     K.setTownScene(key + (art.includes("<image") ? "-img" : ""), art, list);
   }
 
-  /* ---------- 施設マップ（駅・探索範囲・施設の位置。340×380） ---------- */
+  /* ---------- 施設マップ（Ver.5.2〜：ユーザーの地図の絵の上に、ピンと名前の札を重ねる。1000×1000） ---------- */
   function townMap(animate) {
-    const st = T.station;
+    const M = T.mapUi;
     const pins = FAC.map((k) => {
       const f = T.facilities[k];
       const ms = misses(k);
       const v = visitOf(k);
-      return `<g class="pin ab tap ts-pin ${U.mapSel === k ? "sel" : ""} ${ms.length ? "dim" : "match"} ${animate && ms.length ? "dim-new" : ""} ${v ? "visited" : ""}" data-act="sel" data-arg="${k}" role="button" tabindex="0" aria-label="${esc(f.name)}">
-        <circle class="hit" cx="${f.x}" cy="${f.y}" r="22"/><circle cx="${f.x}" cy="${f.y}" r="10"/>${v ? `<text class="ab-letter" x="${f.x}" y="${f.y + 4}" text-anchor="middle">✓</text>` : ""}
-        <text class="ab-name" x="${f.x}" y="${f.y - 14}" text-anchor="middle">${esc(f.name)}</text></g>`;
+      const w = 260;
+      const h = 86;
+      return `<g class="ts-pin ${U.mapSel === k ? "sel" : ""} ${ms.length ? "dim" : "match"} ${animate && ms.length ? "dim-new" : ""} ${v ? "visited" : ""}" data-act="sel" data-arg="${k}" role="button" tabindex="0" aria-label="${esc(f.name)}">
+        <rect class="tp-hit" x="${f.lx - w / 2}" y="${f.ly - h / 2}" width="${w}" height="${h}"/><circle class="tp-hit" cx="${f.x}" cy="${f.y - 70}" r="64"/>
+        <path class="tp-drop" transform="translate(${f.x} ${f.y})" d="M0 0 L-33 -50 A40 40 0 1 1 33 -50 Z"/>
+        ${v ? `<text class="tp-check" x="${f.x}" y="${f.y - 60}" text-anchor="middle">✓</text>` : `<circle class="tp-dot" cx="${f.x}" cy="${f.y - 74}" r="19"/>`}
+        <rect class="tp-label" x="${f.lx - w / 2}" y="${f.ly - h / 2}" width="${w}" height="${h}" rx="34"/>
+        <text class="tp-name" x="${f.lx}" y="${f.ly + 10}" text-anchor="middle">${esc(f.name)}</text></g>`;
     }).join("");
-    return `<svg class="map-svg flood-map ts-map" viewBox="0 0 340 380" role="img" aria-label="花守駅の南側の避難施設マップ（架空の模式図）">
-      <rect width="340" height="380" fill="#eef3e6"/>
-      <ellipse cx="62" cy="160" rx="70" ry="50" fill="#d9e8c8"/><ellipse cx="282" cy="140" rx="64" ry="48" fill="#d9e8c8"/>
-      <path d="M0 330 Q170 314 340 330 V380 H0 Z" fill="#a9d3f0"/><text class="sea-label" x="170" y="364" text-anchor="middle">花守港・海</text>
-      <path d="M0 22 H340" stroke="#777" stroke-width="4"/><path d="M0 22 H340" stroke="#fff" stroke-width="2" stroke-dasharray="8 8"/>
-      <circle cx="${st.x}" cy="${st.y}" r="300" fill="rgba(240,180,41,.08)" stroke="#e0a11b" stroke-width="2" stroke-dasharray="7 6"/>
-      <g class="roads"><path class="road" d="M170 34 V330"/><path class="road" d="M20 230 H330"/><path class="road" d="M170 120 Q100 150 66 172"/><path class="road" d="M170 120 Q240 130 276 128"/><path class="road" d="M76 270 Q140 300 262 276"/></g>
-      ${T.areas.map((a) => `<text class="district" x="${a.x}" y="${a.y}" text-anchor="middle">${esc(a.name)}</text>`).join("")}
-      <g><rect x="${st.x - 30}" y="${st.y - 12}" width="60" height="24" rx="4" fill="#2b3a46"/><text x="${st.x}" y="${st.y + 5}" text-anchor="middle" fill="#fff" font-size="12" font-weight="bold">🚉 ${esc(st.name)}</text></g>
+    return `<svg class="map-svg ts-map ts-map-img" viewBox="0 0 1000 1000" role="img" aria-label="花守駅の南側の避難施設マップ（架空の地図）">
+      <image href="${esc(M.image)}" x="0" y="0" width="1000" height="1000"/>
       ${pins}
     </svg>`;
   }

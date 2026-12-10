@@ -626,6 +626,13 @@
       const [who, rawText, lineOpt] = lines[i];
       const raw = fillName(rawText);
       const btn = lineOpt && lineOpt.button;
+      // この行でBGMを止める（[話す人, 文章, { bgm: "off" }]。Ver.5.2〜）
+      if (lineOpt && lineOpt.bgm === "off") bgm.off();
+      // この行から場面の曲を流す（[話す人, 文章, { music: "曲のファイル" }]）。music: "off" で少しずつ止める（Ver.5.2〜）
+      if (lineOpt && lineOpt.music === "off") bgm.musicOff();
+      else if (lineOpt && lineOpt.music) bgm.music(lineOpt.music);
+      // bgm: "on" で、タイトルからの曲（止めたところの続き）に戻す
+      if (lineOpt && lineOpt.bgm === "on") bgm.on();
       const ch = CHARS[who];
       const speaking = who === "think" ? "me" : who;
       const cast = (opts.cast || ["mom"]).map((w) => portrait(w, w === speaking)).join("");
@@ -810,7 +817,156 @@
       localStorage.setItem(CLEAR_KEY, JSON.stringify(list));
     } catch (err) {}
   }
+  /* ---------- BGM（Ver.5.2〜）：タイトル〜はじめの物語〜名札〜依頼一覧で流し、依頼が始まると止める ----------
+   * スマホのブラウザは、タップの前には音を鳴らせないので、鳴らせなかったときは次のタップで流し始める */
+  const bgm = (() => {
+    let audio = null;
+    let want = false;
+    let fadeT = null;
+    // 音を消すボタン（Ver.5.2〜）。BGM を流す場面でだけ右上に出す。消したかどうかはこのブラウザに覚えておく
+    const MUTE_KEY = "amePlanner.bgmMuted";
+    let muted = false;
+    try {
+      muted = localStorage.getItem(MUTE_KEY) === "1";
+    } catch (err) {}
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "bgm-btn";
+    btn.hidden = true;
+    const paint = () => {
+      btn.textContent = muted ? "🔇 BGM オフ" : "🔊 BGM オン";
+      btn.setAttribute("aria-pressed", String(!muted));
+      btn.setAttribute("aria-label", muted ? "BGMを流す" : "BGMを消す");
+      btn.classList.toggle("off", muted);
+    };
+    paint();
+    btn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      muted = !muted;
+      try {
+        localStorage.setItem(MUTE_KEY, muted ? "1" : "0");
+      } catch (err) {}
+      paint();
+      if (!audio) return;
+      if (muted) {
+        audio.pause();
+        stopLoop();
+        if (musicA) musicA.pause();
+      } else tryPlay();
+    });
+    app.appendChild(btn);
+    const conf = () => (window.INN_GAME && window.INN_GAME.bgm) || {};
+    const vol = () => (typeof conf().volume === "number" ? conf().volume : 0.5);
+    const retry = () => {
+      if (want) tryPlay();
+    };
+    function tryPlay() {
+      if (!audio || !want || muted || document.hidden) return;
+      const p = audio.play();
+      if (p && p.catch)
+        p.catch(() => {
+          document.addEventListener("pointerdown", retry, { once: true, capture: true });
+          document.addEventListener("keydown", retry, { once: true, capture: true });
+        });
+    }
+    function on() {
+      const src = conf().peaceful;
+      if (!src) return;
+      if (!audio) {
+        audio = new Audio(src);
+        audio.loop = true;
+        audio.preload = "auto";
+      }
+      clearInterval(fadeT);
+      audio.volume = vol();
+      btn.hidden = false;
+      if (want && !audio.paused) return;
+      want = true;
+      tryPlay();
+    }
+    // 少しずつ音を小さくして止める（約0.8秒）
+    function off() {
+      want = false;
+      btn.hidden = true;
+      if (!audio || audio.paused) return;
+      clearInterval(fadeT);
+      fadeT = setInterval(() => {
+        const v = audio.volume - vol() / 10;
+        if (v <= 0.01) {
+          clearInterval(fadeT);
+          audio.pause();
+          audio.volume = vol();
+        } else audio.volume = v;
+      }, 80);
+    }
+    // ほかのアプリやタブに切り替えたら止め、戻ったら続きから
+    document.addEventListener("visibilitychange", () => {
+      if (!audio) return;
+      if (document.hidden) audio.pause();
+      else if (want) tryPlay();
+    });
+    // 効果音（Ver.5.2〜）。BGM をオフにしているときは鳴らさない
+    function se(src, volume) {
+      if (!src || muted) return;
+      try {
+        const a = new Audio(src);
+        a.volume = typeof volume === "number" ? volume : 0.8;
+        const p = a.play();
+        if (p && p.catch) p.catch(() => {});
+      } catch (err) {}
+    }
+    // くり返し鳴らす効果音（着信中のバイブの音など。Ver.5.2〜）。stopLoop で止める
+    let loopA = null;
+    function loop(src, volume) {
+      stopLoop();
+      if (!src || muted) return;
+      try {
+        loopA = new Audio(src);
+        loopA.loop = true;
+        loopA.volume = typeof volume === "number" ? volume : 0.8;
+        const p = loopA.play();
+        if (p && p.catch) p.catch(() => {});
+      } catch (err) {}
+    }
+    function stopLoop() {
+      if (!loopA) return;
+      loopA.pause();
+      loopA = null;
+    }
+    // 場面の曲（回想の途中など。Ver.5.2〜）。会話の行の3つ目に { music: "曲のファイル" } で流し始め、musicOff で少しずつ止める
+    let musicA = null;
+    let musicT = null;
+    function music(src, volume) {
+      musicOff(true);
+      if (!src) return;
+      musicA = new Audio(src);
+      musicA.loop = true;
+      musicA.volume = typeof volume === "number" ? volume : vol();
+      if (muted) return;
+      const p = musicA.play();
+      if (p && p.catch) p.catch(() => {});
+    }
+    function musicOff(now) {
+      clearInterval(musicT);
+      const a = musicA;
+      musicA = null;
+      if (!a) return;
+      if (now || a.paused) return a.pause();
+      const step = a.volume / 10;
+      musicT = setInterval(() => {
+        const v = a.volume - step;
+        if (v <= 0.01) {
+          clearInterval(musicT);
+          a.pause();
+        } else a.volume = v;
+      }, 80);
+    }
+    return { on, off, se, loop, stopLoop, music, musicOff };
+  })();
+
   function resetTop() {
+    bgm.stopLoop();
+    bgm.musicOff(true);
     gameState = null;
     ext = null;
     CHARS = D.characters;
@@ -818,6 +974,7 @@
   }
   function title() {
     resetTop();
+    bgm.on();
     const G = window.INN_GAME;
     render({
       noTop: true,
@@ -891,6 +1048,7 @@
   }
   function scenarioMenu() {
     resetTop();
+    bgm.on();
     const G = window.INN_GAME;
     render({
       noTop: true,
@@ -950,6 +1108,7 @@
   // はじめの物語（ゲーム全体のイントロ。Ver.3.9〜）→ 名前の入力（Ver.5.0〜）
   function gameIntro() {
     logScene("prologue");
+    bgm.on();
     const G = window.INN_GAME;
     dialogueSegments(G.intro, nameScreen, { scene: G.introScene, bg: "lobby", skip: nameScreen });
   }
@@ -1036,6 +1195,7 @@
   /* ---------------- ① 宿泊客からの相談 ---------------- */
   function scene1() {
     logScene("s1");
+    bgm.off();
     dialogueSegments(D.intro, missionScreen, { scene: D.scenes.s1, bg: "lobby", skip: missionScreen });
   }
 
@@ -2826,8 +2986,18 @@
     askTitle,
     download,
     downloadText,
+    bgmOff: () => bgm.off(),
+    playSe: (src, volume) => bgm.se(src, volume),
+    loopSe: (src, volume) => bgm.loop(src, volume),
+    stopLoopSe: () => bgm.stopLoop(),
+    musicOff: (now) => bgm.musicOff(now),
+    bgmOn: () => bgm.on(),
     // シナリオを始める：人物を追加し、進行状態を登録する
     begin(info, characters) {
+      // keepBgm：はじめの会話の途中まで BGM を流し続ける（津波編。止める行は会話のデータに { bgm: "off" }。Ver.5.2〜）
+      if (!(info && info.keepBgm)) bgm.off();
+      bgm.stopLoop();
+      bgm.musicOff(true);
       gameState = null;
       ui = null;
       ext = info;
