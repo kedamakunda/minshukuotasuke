@@ -364,7 +364,90 @@
     return gameState && gameState.round === 2 ? D.explore.taskRetry : D.explore.task;
   }
 
+  /* ---------- 今だけ（画面の確認用。Ver.5.1〜）：「◀ 前の画面」で、ひとつ前に描いた画面に戻る ----------
+   * 画面を描くたびに、その画面の見た目・操作・進行状態を覚えておき、戻るときに元に戻す。
+   * 確認が終わったら TEMP_BACK を false にする（ボタンが消え、ブラウザの「戻る」も元の動きに戻る）。 */
+  const TEMP_BACK = true;
+  const backStack = [];
+  let backCur = null;
+  const cloneSafe = (o) => {
+    try {
+      return structuredClone(o);
+    } catch (err) {
+      return null;
+    }
+  };
+  function backTargets() {
+    return [gameState, ui].concat(ext && ext.snap ? ext.snap() : []).filter((o) => o && typeof o === "object");
+  }
+  function backRemember(bg) {
+    if (!TEMP_BACK) return;
+    if (backCur) {
+      backCur.html = screenEl.innerHTML;
+      backCur.bgHtml = bgEl.innerHTML;
+      backCur.scrolls = {};
+      screenEl.querySelectorAll("[data-scroll]").forEach((el) => (backCur.scrolls[el.dataset.scroll] = el.scrollTop));
+      backStack.push(backCur);
+      if (backStack.length > 300) backStack.shift();
+    }
+    backCur = { bg, ext, CHARS, gameState, ui, targets: backTargets().map((o) => [o, cloneSafe(o)]) };
+  }
+  function backAfterRender() {
+    if (backCur) backCur.actions = actions;
+  }
+  function goPrev() {
+    document.querySelectorAll(".modal, .ts-fade").forEach((el) => el.remove());
+    if (!viewerEl.hidden) closeViewer();
+    const prev = backStack.pop();
+    if (!prev) return toast("これ以上は戻れません", true);
+    ext = prev.ext;
+    CHARS = prev.CHARS;
+    gameState = prev.gameState;
+    ui = prev.ui;
+    prev.targets.forEach(([o, c]) => {
+      if (!c) return;
+      Object.keys(o).forEach((k) => delete o[k]);
+      Object.assign(o, cloneSafe(c));
+    });
+    setBg(prev.bg);
+    bgEl.innerHTML = prev.bgHtml;
+    screenEl.innerHTML = prev.html;
+    // 1文字ずつ表示している途中だった会話は、全文を出した状態に
+    screenEl.querySelectorAll(".textbox.typing").forEach((b) => {
+      const t = b.querySelector(".typed");
+      const u = b.querySelector(".untyped");
+      if (t && u) {
+        t.textContent += u.textContent;
+        u.textContent = "";
+      }
+      b.classList.remove("typing");
+    });
+    screenEl.querySelectorAll(".talk-btn.wait").forEach((b) => {
+      b.classList.remove("wait");
+      b.removeAttribute("tabindex");
+    });
+    screenEl.querySelectorAll(".footer.ts-wait").forEach((f) => f.classList.remove("ts-wait"));
+    screenEl.querySelectorAll("[data-scroll]").forEach((el) => {
+      if (prev.scrolls && prev.scrolls[el.dataset.scroll] !== undefined) el.scrollTop = prev.scrolls[el.dataset.scroll];
+    });
+    actions = prev.actions || {};
+    backCur = prev;
+    toastEl.hidden = true;
+  }
+  if (TEMP_BACK) {
+    const b = document.createElement("button");
+    b.className = "temp-back";
+    b.type = "button";
+    b.textContent = "◀ 前の画面";
+    b.addEventListener("click", (e) => {
+      e.stopPropagation();
+      goPrev();
+    });
+    app.appendChild(b);
+  }
+
   function render({ scene, task, bg, body, footer, noTop, keepScroll, cls }) {
+    backRemember(bg || "paper");
     actions = {};
     // スクロール位置を保つ（同じ画面の中での操作のとき）
     const scrolls = {};
@@ -385,6 +468,7 @@
       </div>`;
     actions.askTitle = askTitle;
     actions.dev = ext && ext.dev ? ext.dev : openDev;
+    backAfterRender();
     if (keepScroll) {
       screenEl.querySelectorAll("[data-scroll]").forEach((el) => {
         if (scrolls[el.dataset.scroll] !== undefined) el.scrollTop = scrolls[el.dataset.scroll];
@@ -437,6 +521,10 @@
     } catch (e) {}
   }
   window.addEventListener("popstate", () => {
+    if (TEMP_BACK) {
+      trapHistory();
+      return goPrev(); // 今だけ：ブラウザの「戻る」も、ひとつ前の画面へ
+    }
     if (!gameState && !ext) return;
     trapHistory();
     const modal = document.querySelector(".modal");
@@ -534,6 +622,7 @@
     const typeOn = !opts.instant && !(window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches);
     let i = 0;
     const show = () => {
+      const idx = i; // この行の番号（前の画面に戻ったときも、この行の次へ進むように）
       const [who, rawText, lineOpt] = lines[i];
       const raw = fillName(rawText);
       const btn = lineOpt && lineOpt.button;
@@ -599,7 +688,8 @@
       }
       const go = () => {
         clearInterval(timer);
-        i++;
+        timer = null;
+        i = idx + 1;
         if (i >= lines.length) done();
         else show();
       };
@@ -638,8 +728,16 @@
     let k = 0;
     const step = () => {
       if (k >= segments.length) return done();
+      const my = k;
       const seg = segments[k++];
-      dialogue(seg.lines, step, Object.assign({}, opts, { cast: seg.cast }));
+      dialogue(
+        seg.lines,
+        () => {
+          k = my + 1;
+          step();
+        },
+        Object.assign({}, opts, { cast: seg.cast })
+      );
     };
     step();
   }

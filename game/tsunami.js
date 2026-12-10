@@ -94,7 +94,7 @@
   function start() {
     S = newState();
     U = newUi();
-    K.begin({ id: T.meta.scenarioId, finished: () => !!(S && S.finishedAt), dev: openDev }, T.characters);
+    K.begin({ id: T.meta.scenarioId, finished: () => !!(S && S.finishedAt), dev: openDev, snap: () => [S, U] }, T.characters);
     logScene("intro");
     // ワタルは「（ドアが開く音）」のあと、はじめて話すところから出す（Ver.4.9〜）
     const enter = Math.max(0, T.intro.findIndex((l) => l[0] === "wataru"));
@@ -103,7 +103,7 @@
         { cast: [], lines: T.intro.slice(0, enter) },
         { cast: CAST, lines: T.intro.slice(enter) },
       ].filter((g) => g.lines.length),
-      callRing,
+      () => fadeBack(callRing), // 回想に入るときも、戻るときと同じフェード（Ver.5.1〜）
       sk({ scene: T.scenes.intro, bg: "lobby" })
     );
   }
@@ -166,7 +166,7 @@
     const o = (text, ended) => sk({ scene: T.scenes.flashback, bg: "lobby-dim", cls: "flashback ts-call-talk", cast: [], extra: callPhone(C, text, ended) });
     K.actions.go = () => K.dialogue(C.lines, () => K.dialogue(C.after, () => fadeBack(afterCall), o(C.ended, true)), o(C.talking));
   }
-  // 回想から現実に戻る：画面がやわらかく白くかすんで、ロビーがにじみ出る。
+  // 回想から現実に戻る（Ver.5.1〜 回想に入るときも）：画面がやわらかく白くかすんで、次の場面がにじみ出る。
   // 吹き出し（「……という感じで」）は、ロビーに戻りきってから出す（Ver.4.9〜）
   function fadeBack(next) {
     const app = document.getElementById("app");
@@ -186,19 +186,82 @@
       setTimeout(() => {
         f.remove();
         if (foot) foot.classList.replace("ts-wait", "ts-appear");
-      }, 2300);
-    }, 1300);
+      }, 1300);
+    }, 650);
   }
   function afterCall() {
     logScene("lobby");
     const o = sk({ scene: T.scenes.intro, bg: "lobby", cast: CAST });
-    K.dialogue(T.afterCall, () => K.dialogue(T.showPost, mission, Object.assign({}, o, { extra: postPreview() })), o);
+    // ワタルさんがスマホの画面を見せるところは、立ち絵の代わりにスマホの画面（SNSの写真①）を出す（Ver.5.1〜）
+    K.dialogue(
+      T.afterCall,
+      () => {
+        startSlides();
+        K.dialogue(T.showPost, mission, Object.assign({}, o, { cls: "ts-call-talk", cast: [], extra: postPreview() }));
+      },
+      o
+    );
   }
-  // ワタルさんが見せてくれた画面（写真①の小さな表示）
+  // スマホの画面のSNSの写真を、1.5秒ずつ ①→②→③→① と切り替える（Ver.5.1〜）
+  // 切り替えは始めた時刻だけで決める（毎フレーム、今の時刻から写真・バーの伸び・重なり具合を計算する）。
+  // 会話をタップして画面を描き直しても、切り替えの速さ・タイミングは変わらず、ずっと同じ長さで流れ続ける
+  const SLIDE_MS = 1500;
+  const SLIDE_FADE = 250; // 写真が入れ替わるときに重なる時間
+  let slideT0 = 0;
+  let slideRaf = 0;
+  let slideObs = null;
+  function showSlide() {
+    const ph = document.querySelector("#screen .sns-phone");
+    if (!ph || !slideRaf) return;
+    const el = performance.now() - slideT0;
+    const len = PHOTOS.length;
+    const n = Math.floor(el / SLIDE_MS) % len;
+    const at = el % SLIDE_MS;
+    const prev = (n + len - 1) % len;
+    const fade = el < SLIDE_MS ? 1 : Math.min(1, at / SLIDE_FADE); // 最初の1枚目はすぐ見せる
+    ph.querySelectorAll(".sp-slide").forEach((s, k) => {
+      s.style.opacity = k === n ? fade : k === prev && fade < 1 ? 1 - fade : 0;
+    });
+    ph.querySelectorAll(".story-bars .sb i").forEach((b, k) => {
+      b.style.transform = `scaleX(${k < n ? 1 : k === n ? at / SLIDE_MS : 0})`;
+    });
+  }
+  function slideLoop() {
+    showSlide();
+    if (slideRaf) slideRaf = requestAnimationFrame(slideLoop);
+  }
+  function startSlides() {
+    stopSlides();
+    if (window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    slideT0 = performance.now();
+    slideRaf = requestAnimationFrame(slideLoop);
+    // 会話の行が変わって描き直したら、絵を出す前に今の写真に合わせる（①が一瞬見えないように）
+    slideObs = new MutationObserver(showSlide);
+    slideObs.observe(document.getElementById("screen"), { childList: true });
+  }
+  function stopSlides() {
+    cancelAnimationFrame(slideRaf);
+    slideRaf = 0;
+    if (slideObs) slideObs.disconnect();
+    slideObs = null;
+  }
+  // ワタルさんが見せてくれた画面：スマホの中に、SNSの写真をストーリーの形で出す（Ver.5.1〜。それまでは写真①の小さなカード）
   function postPreview() {
-    return `<div class="ts-post-preview">${storyHead(PHOTOS[0])}<div class="ts-post-photo">${photoSvg(PHOTOS[0])}</div></div>`;
+    const bars = PHOTOS.map((x, k) => `<span class="sb"><i style="transform:scaleX(${k === 0 && !slideRaf ? 1 : 0})"></i></span>`).join("");
+    const slides = PHOTOS.map(
+      (p, k) => `<div class="sp-slide" style="opacity:${k === 0 ? 1 : 0}">
+        <div class="story-top">${storyHead(p)}<span class="story-count">${k + 1} / ${PHOTOS.length}</span></div>
+        <div class="sp-photo">${photoSvg(p)}</div>
+      </div>`
+    ).join("");
+    return `<div class="sns-phone" role="img" aria-label="${esc(T.sns.user)}さんの${esc(T.sns.app)}の写真">
+        <span class="cp-island" aria-hidden="true"></span>
+        <div class="story-bars" aria-hidden="true">${bars}</div>
+        <div class="sp-slides">${slides}</div>
+      </div>`;
   }
   function mission() {
+    stopSlides();
     const M = T.mission;
     U.viewKey = "mission";
     K.render({

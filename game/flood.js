@@ -111,6 +111,7 @@
         id: F.meta.scenarioId,
         finished: () => !!(S && S.finishedAt),
         dev: openDev,
+        snap: () => [S, U], // 今だけの「前の画面」用（Ver.5.1〜）
       },
       F.characters
     );

@@ -909,9 +909,9 @@ p { line-height: 1.7; margin: 0.4em 0; }
 .screen.flashback .textbox { background: #f6ecd6; }
 .screen.flashback .topbar .scene-label { background: #6b4a1f; color: #fff; }
 /* 回想から現実に戻るときのフェード（津波編。Ver.4.9〜）：白くかすんで（1.2秒）→ 少し間をおいてゆっくり晴れる */
-.ts-fade { position: absolute; inset: 0; z-index: 50; background: #f6efe0; opacity: 0; transition: opacity 1.2s ease-in; pointer-events: all; }
+.ts-fade { position: absolute; inset: 0; z-index: 50; background: #f6efe0; opacity: 0; transition: opacity .6s ease-in; pointer-events: all; }
 .ts-fade.in { opacity: 1; }
-.ts-fade.in.out { opacity: 0; transition: opacity 1.8s ease-out .4s; }
+.ts-fade.in.out { opacity: 0; transition: opacity 1s ease-out .2s; } /* Ver.5.1 で短く（それまでは かすむ1.2秒・晴れる1.8秒） */
 #screen .footer.ts-wait { opacity: 0; } /* ロビーに戻りきるまで吹き出しを隠す */
 #screen .footer.ts-appear { animation: tsAppear .35s ease both; }
 @keyframes tsAppear { from { opacity: 0; } to { opacity: 1; } }
@@ -926,6 +926,21 @@ p { line-height: 1.7; margin: 0.4em 0; }
 .call-badge.ended { background: rgba(120, 40, 40, .9); }
 /* 回想の通話中：スマホの通話画面（津波編。Ver.4.9〜） */
 .ts-call-talk .talk-extra { display: flex; flex-direction: column; align-items: center; overflow: hidden; padding-bottom: 18px; }
+/* ワタルさんが見せてくれたスマホの画面（SNSの写真①。Ver.5.1〜） */
+.sns-phone { position: relative; flex: 0 1 auto; width: min(66%, 250px, calc((100dvh - 300px) * 9 / 16 + 20px)); min-width: 170px; box-sizing: border-box; display: flex; flex-direction: column; gap: 6px; background: #1c2421; color: #fff; border: 6px solid #0b0f11; border-radius: 30px; padding: 26px 8px 12px; box-shadow: 0 10px 30px rgba(0,0,0,.45); }
+.sns-phone .cp-island { top: 7px; height: 12px; }
+.sns-phone .story-top { font-size: .72rem; gap: 6px; min-width: 0; overflow: hidden; }
+.sns-phone .story-head { color: #fff; flex: 1 1 auto; }
+.sns-phone .story-head small { font-size: .58rem; }
+.sns-phone .sns-icon { width: 26px; height: 26px; font-size: .8rem; }
+.sns-phone .story-count { font-size: .62rem; padding: 1px 6px; }
+.sp-photo { border-radius: 8px; overflow: hidden; line-height: 0; background: #fff; }
+.sp-photo .snap { display: block; width: 100%; height: auto; }
+/* 写真を1.5秒ずつ切り替える（Ver.5.1〜）。3枚を重ねて、今の1枚だけ見せる */
+.sp-slides { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; } /* 中身の幅でスマホの枠を広げない */
+.sp-slide { grid-area: 1 / 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; } /* 見せる写真・重なり具合は tsunami.js が時刻から決める */
+.sns-phone .story-bars .sb { position: relative; overflow: hidden; }
+.sns-phone .story-bars .sb i { position: absolute; inset: 0; background: #fff; transform-origin: left; }
 .call-phone { position: relative; flex: 0 1 auto; min-height: 0; width: min(68%, 240px); aspect-ratio: 9 / 17; max-height: 100%; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; background: linear-gradient(#26343a, #121a1d); color: #fff; border: 6px solid #0b0f11; border-radius: 34px; padding: 34px 14px 20px; box-shadow: 0 10px 30px rgba(0,0,0,.45); }
 .cp-island { position: absolute; top: 9px; left: 50%; transform: translateX(-50%); width: 34%; height: 14px; border-radius: 10px; background: #000; }
 .cp-avatar { width: 64px; height: 64px; border-radius: 50%; background: #5d6b70; display: flex; align-items: center; justify-content: center; font-size: 1.8rem; margin-top: 8%; }
@@ -1684,3 +1699,6 @@ p { line-height: 1.7; margin: 0.4em 0; }
 .ts-road-btn.tried { opacity: .7; }
 .ts-fork-photos .ts-photo-btns { position: static; display: flex; gap: 8px; }
 .ts-go-locked { margin: 6px 0 0; color: #666; }
+
+/* 今だけ（画面の確認用。Ver.5.1〜）：前の画面へ戻るボタン（script.js の TEMP_BACK） */
+.temp-back { position: absolute; left: 8px; top: 58px; z-index: 45; padding: 4px 10px; border: 1px solid rgba(255,255,255,.7); border-radius: 999px; background: rgba(0,0,0,.55); color: #fff; font-size: .72rem; cursor: pointer; }
