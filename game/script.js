@@ -931,13 +931,62 @@
       syncBtn();
       // 場面の曲が小さくなって止まりきるまで待ってから流す（曲が重ならないように。Ver.5.5〜）
       const wait = musicFadeEnd - Date.now();
-      if (wait > 0) setTimeout(tryPlay, wait);
+      if (wait > 0 && !muted && !document.hidden) playLater(audio, wait, () => want && !muted && !document.hidden, retryLater);
       else tryPlay();
+    }
+    function retryLater() {
+      document.addEventListener("pointerdown", retry, { once: true, capture: true });
+      document.addEventListener("keydown", retry, { once: true, capture: true });
     }
     // 曲が小さくなって止まりきる時刻（Ver.5.5〜）。次の曲は、前の曲が止まりきってから流す
     const FADE_MS = 850;
     let bgmFadeEnd = 0;
     let musicFadeEnd = 0;
+    // 少し待ってから鳴らす（Ver.5.5〜 スマホ対応）。
+    // スマホ（特に iPhone）は、タップから時間がたってからの再生を止めてしまうので、タップのうちに音を消した状態で鳴らし始め、
+    // 前の曲が止まりきったら、鳴らし始めた位置に戻して音を出す。ok() が false なら鳴らさない
+    function playLater(a, wait, ok, onFail) {
+      if (wait <= 0) {
+        const p = a.play();
+        if (p && p.catch) p.catch(() => onFail && onFail());
+        return;
+      }
+      const pos = a.currentTime || 0;
+      a.muted = true;
+      const p = a.play();
+      if (p && p.catch) p.catch(() => {});
+      setTimeout(() => {
+        if (!ok()) {
+          a.pause();
+          a.muted = false;
+          return;
+        }
+        try {
+          a.currentTime = pos;
+        } catch (err) {}
+        a.muted = false;
+        if (a.paused) {
+          const q = a.play();
+          if (q && q.catch) q.catch(() => onFail && onFail());
+        }
+      }, wait);
+    }
+    // 少しずつ音を小さくして止める（約0.8秒）。iPhone は音量を変えられないので、時間がたったら必ず止める（Ver.5.5〜）
+    function fadeOut(a, from, done) {
+      let k = 0;
+      const t = setInterval(() => {
+        k++;
+        if (k >= 10 || (done && done.cancel)) {
+          clearInterval(t);
+          if (!(done && done.cancel)) {
+            a.pause();
+            a.volume = from;
+          }
+          if (done && done.end) done.end();
+        } else a.volume = Math.max(0, from * (1 - k / 10));
+      }, 80);
+      return t;
+    }
     // 少しずつ音を小さくして止める（約0.8秒）
     function off() {
       want = false;
@@ -945,15 +994,7 @@
       if (!audio || audio.paused) return;
       clearInterval(fadeT);
       bgmFadeEnd = Date.now() + FADE_MS;
-      fadeT = setInterval(() => {
-        const v = audio.volume - vol() / 10;
-        if (v <= 0.01) {
-          clearInterval(fadeT);
-          bgmFadeEnd = 0;
-          audio.pause();
-          audio.volume = vol();
-        } else audio.volume = v;
-      }, 80);
+      fadeT = fadeOut(audio, vol(), { end: () => (bgmFadeEnd = 0) });
     }
     // ほかのアプリやタブに切り替えたら止め、戻ったら続きから
     document.addEventListener("visibilitychange", () => {
@@ -1007,14 +1048,16 @@
       a.volume = typeof volume === "number" ? volume : vol();
       syncBtn();
       // 前の曲（タイトルからの曲・場面の曲）が止まりきってから流す（曲が重ならないように。Ver.5.5〜）
-      const start = () => {
-        if (musicA !== a || muted || document.hidden) return;
-        const p = a.play();
-        if (p && p.catch) p.catch(() => {});
-      };
+      if (muted || document.hidden) return;
       const wait = Math.max(bgmFadeEnd, musicFadeEnd) - Date.now();
-      if (wait > 0) setTimeout(start, wait);
-      else start();
+      // 鳴らせなかったとき（スマホでタップの前など）は、次のタップで流し始める
+      const fail = () => {
+        const go = () => {
+          if (musicA === a && !muted && !document.hidden) a.play().catch(() => {});
+        };
+        document.addEventListener("pointerdown", go, { once: true, capture: true });
+      };
+      playLater(a, wait, () => musicA === a && !muted && !document.hidden, fail);
     }
     function musicOff(now) {
       const a = musicA;
@@ -1032,15 +1075,7 @@
       if (a.paused) return a.pause();
       fading.add(a);
       musicFadeEnd = Date.now() + FADE_MS;
-      const step = a.volume / 10;
-      const t = setInterval(() => {
-        const v = a.volume - step;
-        if (v <= 0.01 || !fading.has(a)) {
-          clearInterval(t);
-          fading.delete(a);
-          a.pause();
-        } else a.volume = v;
-      }, 80);
+      fadeOut(a, a.volume, { end: () => fading.delete(a) });
     }
     return { on, off, se, loop, stopLoop, music, musicOff };
   })();
