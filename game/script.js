@@ -654,6 +654,8 @@
       const speaking = who === "think" ? "me" : who;
       // { face: "happy" } の行は、話している人をその表情の絵にする（Ver.5.5〜）
       const cast = (opts.cast || ["mom"]).map((w) => portrait(w, w === speaking, w === speaking && lineOpt ? lineOpt.face : null)).join("");
+      // 前の画面に出ていた人物（新しく出てくる人物を見分けるため。Ver.5.8〜）
+      const before = new Set(Array.from(screenEl.querySelectorAll(".cast [data-who]")).map((el) => el.dataset.who));
       const cls = who === "sys" ? "narration" : who === "think" ? "think" : "";
       const chars = Array.from(String(raw));
       // まだ出ていない文字は見えない状態で置いておき、文字が増えても枠の高さ（＝立ち絵の位置）が変わらないようにする
@@ -706,7 +708,17 @@
       // 人物が出きってから吹き出しを出す（人物のあと LINE_GAP ミリ秒）
       const LINE_GAP = 400;
       const waitMs = (lineOpt && lineOpt.wait) || 0;
-      const boxMs = waitMs ? waitMs + LINE_GAP : 0;
+      // 新しく人物が出てくる行（会話の始まりなど）：人物が出きってから吹き出しを出す（全部の会話。Ver.5.8〜）
+      const newcomers = waitMs ? [] : Array.from(screenEl.querySelectorAll(".cast [data-who]")).filter((el) => !before.has(el.dataset.who));
+      const boxMs = waitMs ? waitMs + LINE_GAP : newcomers.length ? LINE_GAP : 0;
+      if (newcomers.length) {
+        const footEl = screenEl.querySelector(".footer");
+        newcomers.forEach((el) => el.classList.add("line-appear"));
+        if (footEl) {
+          footEl.classList.add("line-wait");
+          setTimeout(() => footEl.classList.replace("line-wait", "line-appear"), LINE_GAP);
+        }
+      }
       if (waitMs) {
         const castEl = screenEl.querySelector(".cast");
         const footEl = screenEl.querySelector(".footer");

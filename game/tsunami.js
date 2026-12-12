@@ -1164,7 +1164,10 @@
   const BGD = T.backgrounds;
   // 画像があるか確かめる（起動時。置いていない画像は仮の絵のまま）
   PHOTOS.forEach((p) => K.probeImage(p.image));
-  Object.values(T.characters).forEach((c) => K.probeImage(c.portrait));
+  Object.values(T.characters).forEach((c) => {
+    K.probeImage(c.portrait);
+    Object.values(c.faces || {}).forEach(K.probeImage); // 表情の画像（先に読み込んでおく）
+  });
   ["fork", "bench"].forEach((k) => K.probeImage(BGD.dir + BGD[k].file));
 
   /* ---------- 標識の図記号（JIS Z 8210 を参考にした簡略化したイメージ） ---------- */

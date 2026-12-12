@@ -24,8 +24,16 @@ window.TSUNAMI_DATA = {
   },
 
   characters: {
-    wataru: { name: "ワタル", color: "#4a9468", icon: "ワ", portrait: "assets/chara/wataru.png" },
-    koki: { name: "コウキ", color: "#4f8fb0", icon: "コ", portrait: "assets/chara/kouki.png" },
+    wataru: {
+      name: "ワタル", color: "#4a9468", icon: "ワ", portrait: "assets/chara/wataru.png",
+      // 表情（Ver.5.8〜）：会話の行の3つ目に { face: "sad" } などと書くと、その行だけこの絵になる
+      faces: { sad: "assets/chara/wataru-sad.png", happy: "assets/chara/wataru-happy.png" },
+    },
+    koki: {
+      name: "コウキ", color: "#4f8fb0", icon: "コ", portrait: "assets/chara/kouki.png",
+      // 表情（Ver.5.8〜）：会話の行の3つ目に { face: "sad" } などと書くと、その行だけこの絵になる
+      faces: { sad: "assets/chara/kouki-sad.png", happy: "assets/chara/kouki-happy.png", surprised: "assets/chara/kouki-surprised.png" },
+    },
   },
 
   scenes: {
@@ -53,7 +61,7 @@ window.TSUNAMI_DATA = {
     ["wataru", "こんにちは、今日宿泊で予約しているカイベです。", { se: "assets/se/引き戸を開ける2.mp3", wait: 2000 }], // ドアを開ける音（Ver.5.3〜。Ver.5.4〜「（ドアが開く音）」の行はなくし、この行で鳴らす）。音（約2秒）が鳴り始めて2秒たってから、ワタルと吹き出しを出す（wait。Ver.5.5〜）
     ["me", "カイベ様…カイベワタル様ですね、お待ちしておりました。"],
     ["me", "ええと…本日泊まられるのは2名様でお間違いないですか。"],
-    ["wataru", "はい。でも実は今、その友達と会えずに困っていて…。"], // タイトルからのBGMは、回想に入るときに止める（Ver.5.3〜。tsunami.js の fadeBack）
+    ["wataru", "はい。でも実は今、その友達と会えずに困っていて…。", { face: "sad" }], // タイトルからのBGMは、回想に入るときに止める（Ver.5.3〜。tsunami.js の fadeBack）
     ["me", "なにかあったんですか。"],
     ["wataru", "それが、さっき電話があったのですが…"],
   ],
@@ -94,8 +102,8 @@ window.TSUNAMI_DATA = {
     ["wataru", "…という感じで"],
     ["me", "なるほど…それは困りましたね"],
     ["wataru", "公衆電話からの着信だったので、こっちからは連絡できなくて。"],
-    ["wataru", "もう一度かけてくれるかと思って待っていたんですが。"],
-    ["wataru", "切れたことに気づいてないのかなぁ"],
+    ["wataru", "もう一度かけてくれるかと思って待っていたんですが。", { face: "sad" }],
+    ["wataru", "切れたことに気づいてないのかなぁ", { face: "sad" }],
     ["me", "大体の場所でも分かれば、探せるかもしれませんが。"],
     // 回想からの曲（dokoitta）をこの行ですぐ止めて効果音を鳴らし、次の行からタイトルからの曲に戻す（Ver.5.5〜。それまではこの行で曲を戻していた）
     ["wataru", "あ、それなら！", { music: "stop", se: "assets/se/Inspiration11-1(Low).mp3" }],
@@ -105,7 +113,7 @@ window.TSUNAMI_DATA = {
     ["wataru", "わかるのは、この辺りを通っていた、ってことくらいでしょうか。"],
     ["me", "そこに行ってみれば、何か手がかりが見つかるかもしれませんね。"],
     ["me", "一緒に探してみましょうか"],
-    ["wataru", "本当ですか？ ありがとうございます！"],
+    ["wataru", "本当ですか？ ありがとうございます！", { face: "happy" }],
   ],
   // 本日のおしごとのカード（仮の文案。Ver.5.5〜 見出しは「依頼開始」から「本日のおしごと」に）
   mission: {
@@ -187,7 +195,7 @@ window.TSUNAMI_DATA = {
         imgOverlay: { sign: { kind: "area", x: 50.1, y: 47, w: 41.5 } }, // 写真の標識の上に、ゲームの「避難場所」の標識を重ねる
         clues: [
           { id: "p1_sign", label: "塀の標識", x: 47, y: 45, w: 46, h: 37 },
-          { id: "p1_cat", label: "塀の上の猫", x: 10, y: 16, w: 60, h: 28 },
+          { id: "p1_cat", label: "塀の上の猫", x: 9, y: 5, w: 66, h: 38 },
         ],
       },
       {
@@ -196,7 +204,7 @@ window.TSUNAMI_DATA = {
         text: "まだ追いかけてる 🐾",
         image: "assets/tsunami/sns-2.jpg",
         overlay: { plate: { value: "3.2", x: 33, y: 44, w: 20 } },
-        imgOverlay: { plate: { value: "3.2", x: 59, y: 36, w: 16 } }, // 電柱の上に、ゲームの海抜表示を重ねる（Ver.4.9〜）
+        imgOverlay: { plate: { value: "3.2", x: 61.5, y: 36, w: 16 } }, // 電柱の上に、ゲームの海抜表示を重ねる（Ver.4.9〜）
         clues: [{ id: "p2_elev", label: "電柱の海抜表示", x: 54, y: 30, w: 28, h: 28 }],
       },
       {
@@ -205,10 +213,10 @@ window.TSUNAMI_DATA = {
         text: "どこ行くの〜",
         image: "assets/tsunami/sns-3.jpg",
         overlay: { guide: { x: 56, y: 26, w: 38 } },
-        // 絵の標識（矢印なし）の上に、ゲームの誘導標識（右向きの矢印つき）を板ごと重ねて隠す（Ver.4.7〜）
-        imgOverlay: { guide: { x: 0, y: 39.5, w: 34, h: 17, board: true } },
+        // ゲームの誘導標識（右向きの矢印つき）を、右の電柱に付けたように重ねる（Ver.5.8 で写真を差し替え。絵に標識がないので、だいたいの位置）
+        imgOverlay: { guide: { x: 49, y: 30, w: 34 } },
         clues: [
-          { id: "p3_sign", label: "誘導標識", x: 0, y: 37, w: 36, h: 22 },
+          { id: "p3_sign", label: "誘導標識", x: 46, y: 27, w: 40, h: 14 },
           { id: "p3_cat", label: "道を歩く猫", x: 51, y: 45, w: 22, h: 18 },
         ],
       },
@@ -228,8 +236,8 @@ window.TSUNAMI_DATA = {
     p1_cat: {
       photo: 1,
       title: "塀の上の猫",
-      text: "茶色と白の猫。コウキさんは、この猫を追いかけていたみたい。",
-      memo: "写真①：塀の上に、茶色と白の猫",
+      text: "白い猫。コウキさんは、この猫を追いかけていたみたい。",
+      memo: "写真①：塀の上に、白い猫",
     },
     p2_elev: {
       photo: 2,
@@ -487,7 +495,7 @@ window.TSUNAMI_DATA = {
     name: "道Aを進んだ先",
     right: [
       ["me", "あっ、この景色……写真と同じですね！"],
-      ["wataru", "じゃあ、コウキもこの道を通ったんですね！"],
+      ["wataru", "じゃあ、コウキもこの道を通ったんですね！", { face: "happy" }],
     ],
     toBench: "道の先に、緑道が見えてきた。",
   },
@@ -495,7 +503,7 @@ window.TSUNAMI_DATA = {
     name: "道Bを進んだ先",
     wrong: [
       ["me", "……あれ？ 写真に写っていた景色とは違うみたいです。"],
-      ["wataru", "そうですね……。コウキは別の道へ行ったのかもしれません。"],
+      ["wataru", "そうですね……。コウキは別の道へ行ったのかもしれません。", { face: "sad" }],
     ],
     back: "分かれ道へ戻った。",
   },
@@ -506,28 +514,28 @@ window.TSUNAMI_DATA = {
   found: [
     ["me", "あっ、あのベンチ……！"],
     ["wataru", "……コウキ！"],
-    ["koki", "えっ、ワタル！？"],
+    ["koki", "えっ、ワタル！？", { face: "surprised" }],
   ],
   // 自力で見つけた（GOOD）。spec 以外のセリフは仮の文案
   reunionGood: [
-    ["koki", "えっ！？ どうしてここがわかったの！？"],
+    ["koki", "えっ！？ どうしてここがわかったの！？", { face: "surprised" }],
     ["wataru", "お前の写真を見ながら探したんだよ！"],
     ["wataru", "電話、場所を言う前に切れてたんだからな"],
-    ["koki", "えっ、そうだったの！？ 全然気づかなかった……ごめん！"],
+    ["koki", "えっ、そうだったの！？ 全然気づかなかった……ごめん！", { face: "sad" }],
     ["koki", "こいつを追いかけてたら、いつの間にかこんなところまで来ちゃってさ"],
     ["sys", "ベンチの横で、猫が「にゃあ」と鳴いた。"],
-    ["wataru", "まったく……。でも、早く見つかってよかったよ"],
+    ["wataru", "まったく……。でも、早く見つかってよかったよ", { face: "happy" }],
     ["me", "無事に会えてよかったです"],
-    ["koki", "一緒に探してくれたんですね。本当にありがとうございます！"],
+    ["koki", "一緒に探してくれたんですね。本当にありがとうございます！", { face: "happy" }],
   ],
   // 電話で場所がわかった（NORMAL）。spec 以外のセリフは仮の文案
   reunionNormal: [
-    ["koki", "いやー、もう一回電話してよかった！"],
+    ["koki", "いやー、もう一回電話してよかった！", { face: "happy" }],
     ["wataru", "こっちがどれだけ探したと思ってるんだよ！"],
-    ["koki", "ごめんごめん。こいつを追いかけてたら、道がわからなくなっちゃって"],
+    ["koki", "ごめんごめん。こいつを追いかけてたら、道がわからなくなっちゃって", { face: "sad" }],
     ["sys", "ベンチの横で、猫が「にゃあ」と鳴いた。"],
     ["me", "無事に会えてよかったです"],
-    ["koki", "一緒に探してくれたんですね。本当にありがとうございます！"],
+    ["koki", "一緒に探してくれたんですね。本当にありがとうございます！", { face: "happy" }],
   ],
 
   // 電話がかかってくるまちがいの回数（Ver.4.8〜：道Bの1回）。
