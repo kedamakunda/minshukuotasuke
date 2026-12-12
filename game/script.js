@@ -153,6 +153,7 @@
   [D.assets.cover, D.assets.signs].forEach(probeImage);
 
   // 立ち絵（画像がなければ仮の立ち絵）
+  // 立ち絵は、会話でタップするたびに描き直すので decoding="sync"（Ver.5.6〜。async だとスマホで一瞬消えてチカチカする）
   // face：表情（Ver.5.5〜。characters.○○.faces = { sad: "画像", happy: "画像" }。会話の行の3つ目に { face: "happy" }）
   function portrait(who, speaking, face) {
     const c = CHARS[who];
@@ -160,8 +161,8 @@
     const cls = `portrait ${speaking ? "speaking" : ""}`;
     const fit = portraitFit(c);
     const fp = face && c.faces && c.faces[face];
-    if (fp && imgOk.get(fp) !== false) return `<img class="${cls}" src="${esc(fp)}" alt="${esc(c.name)}" decoding="async" data-who="${esc(who)}" style="${fit}">`;
-    if (c.portrait && imgOk.get(c.portrait) !== false) return `<img class="${cls}" src="${esc(c.portrait)}" alt="${esc(c.name)}" decoding="async" data-who="${esc(who)}" style="${fit}">`;
+    if (fp && imgOk.get(fp) !== false) return `<img class="${cls}" src="${esc(fp)}" alt="${esc(c.name)}" decoding="sync" data-who="${esc(who)}" style="${fit}">`;
+    if (c.portrait && imgOk.get(c.portrait) !== false) return `<img class="${cls}" src="${esc(c.portrait)}" alt="${esc(c.name)}" decoding="sync" data-who="${esc(who)}" style="${fit}">`;
     return `<div class="${cls} ph" data-who="${esc(who)}" style="--c:${c.color};${fit}" aria-label="${esc(c.name)}（仮の立ち絵）">
         <span class="ph-head"></span><span class="ph-body"></span>
         <span class="ph-name">${esc(c.name)}</span><span class="ph-tag">立ち絵（仮）</span>
@@ -336,7 +337,7 @@
       .map((h) =>
         h.figures
           ? `<button class="hot hot-figures ${h.cls || ""}" data-act="hot" data-arg="${h.id}" aria-label="${esc(h.label)}" style="left:${h.x}%;top:${h.y}%;width:${h.w}%;--fig-gap:${h.gap || 0}%">
-                ${h.figures.map((src) => `<img src="${esc(src)}" alt="" decoding="async" draggable="false">`).join("")}</button>`
+                ${h.figures.map((src) => `<img src="${esc(src)}" alt="" decoding="sync" draggable="false">`).join("")}</button>`
           : `<button class="hot ${h.cls || ""}" data-act="hot" data-arg="${h.id}" style="left:${h.x}%;top:${h.y}%;--ax:${h.ax === undefined ? 0.5 : h.ax}">
                 <span class="hot-ring" aria-hidden="true"></span><span class="hot-label">${esc(h.label)}</span><span class="hot-check" aria-hidden="true">✓</span></button>`
       )

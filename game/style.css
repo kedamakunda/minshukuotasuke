@@ -1802,3 +1802,5 @@ p { line-height: 1.7; margin: 0.4em 0; }
 /* SNSの写真の画面（Ver.5.5〜 上に「やること」の欄があるとき）：BGM のボタンと「◀ 前の画面」は、投稿者の段に重ならないように、その下（写真の横）へ */
 #app:has(.story-view .taskbar) .bgm-btn,
 #app:has(.story-view .taskbar) .temp-back { top: var(--story-float, 112px); }
+/* スマホでタッチしたときに出る灰色の四角（タップのハイライト）を出さない（Ver.5.6〜。会話でタップするたびにチカチカして見えるため） */
+html, body, button, a, [data-act] { -webkit-tap-highlight-color: transparent; }
