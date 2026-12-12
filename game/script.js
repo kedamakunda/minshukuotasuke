@@ -145,20 +145,33 @@
   function spotPhotoPath(spot, index) {
     return D.assets.spotPhoto.replace("{id}", spot).replace("{n}", index);
   }
-  Object.values(D.characters).forEach((c) => probeImage(c.portrait));
+  Object.values(D.characters).forEach((c) => {
+    probeImage(c.portrait);
+    Object.values(c.faces || {}).forEach(probeImage); // 表情の画像（Ver.5.5〜）
+  });
   Object.keys(D.spots).forEach((id) => [0, 1].forEach((n) => probeImage(spotPhotoPath(id, n)))); // 0：パンフレット用／1：口コミ用（Ver.4.8〜 2枚）
   [D.assets.cover, D.assets.signs].forEach(probeImage);
 
   // 立ち絵（画像がなければ仮の立ち絵）
-  function portrait(who, speaking) {
+  // face：表情（Ver.5.5〜。characters.○○.faces = { sad: "画像", happy: "画像" }。会話の行の3つ目に { face: "happy" }）
+  function portrait(who, speaking, face) {
     const c = CHARS[who];
     if (!c) return "";
     const cls = `portrait ${speaking ? "speaking" : ""}`;
-    if (c.portrait && imgOk.get(c.portrait) !== false) return `<img class="${cls}" src="${esc(c.portrait)}" alt="${esc(c.name)}" decoding="async">`;
-    return `<div class="${cls} ph" style="--c:${c.color}" aria-label="${esc(c.name)}（仮の立ち絵）">
+    const fit = portraitFit(c);
+    const fp = face && c.faces && c.faces[face];
+    if (fp && imgOk.get(fp) !== false) return `<img class="${cls}" src="${esc(fp)}" alt="${esc(c.name)}" decoding="async" data-who="${esc(who)}" style="${fit}">`;
+    if (c.portrait && imgOk.get(c.portrait) !== false) return `<img class="${cls}" src="${esc(c.portrait)}" alt="${esc(c.name)}" decoding="async" data-who="${esc(who)}" style="${fit}">`;
+    return `<div class="${cls} ph" data-who="${esc(who)}" style="--c:${c.color};${fit}" aria-label="${esc(c.name)}（仮の立ち絵）">
         <span class="ph-head"></span><span class="ph-body"></span>
         <span class="ph-name">${esc(c.name)}</span><span class="ph-tag">立ち絵（仮）</span>
       </div>`;
+  }
+  // 立ち絵の人ごとの微調整（Ver.5.5〜。characters.○○.adjust = { scale, x, y }。x・y は立ち絵の幅・高さに対する％。位置合わせモードで数値を確かめる）
+  // 書いていない値は、style.css の .portrait の共通の値（全員の会話中の位置）のまま
+  function portraitFit(c) {
+    const a = c.adjust || {};
+    return [a.scale !== undefined ? `--ps:${a.scale}` : "", a.x !== undefined ? `--px:${a.x}%` : "", a.y !== undefined ? `--py:${a.y}%` : ""].filter(Boolean).join(";");
   }
   function planEntries(p) {
     return SLOT_KEYS.filter((s) => p[s]).map((s) => [s, p[s]]);
@@ -322,7 +335,7 @@
     return list
       .map((h) =>
         h.figures
-          ? `<button class="hot hot-figures ${h.cls || ""}" data-act="hot" data-arg="${h.id}" aria-label="${esc(h.label)}" style="left:${h.x}%;top:${h.y}%;width:${h.w}%">
+          ? `<button class="hot hot-figures ${h.cls || ""}" data-act="hot" data-arg="${h.id}" aria-label="${esc(h.label)}" style="left:${h.x}%;top:${h.y}%;width:${h.w}%;--fig-gap:${h.gap || 0}%">
                 ${h.figures.map((src) => `<img src="${esc(src)}" alt="" decoding="async" draggable="false">`).join("")}</button>`
           : `<button class="hot ${h.cls || ""}" data-act="hot" data-arg="${h.id}" style="left:${h.x}%;top:${h.y}%;--ax:${h.ax === undefined ? 0.5 : h.ax}">
                 <span class="hot-ring" aria-hidden="true"></span><span class="hot-label">${esc(h.label)}</span><span class="hot-check" aria-hidden="true">✓</span></button>`
@@ -396,7 +409,7 @@
     if (backCur) backCur.actions = actions;
   }
   function goPrev() {
-    document.querySelectorAll(".modal, .ts-fade").forEach((el) => el.remove());
+    document.querySelectorAll(".modal, .ts-fade, .ts-xfade").forEach((el) => el.remove());
     if (!viewerEl.hidden) closeViewer();
     const prev = backStack.pop();
     if (!prev) return toast("これ以上は戻れません", true);
@@ -630,6 +643,7 @@
       if (lineOpt && lineOpt.bgm === "off") bgm.off();
       // この行から場面の曲を流す（[話す人, 文章, { music: "曲のファイル" }]）。music: "off" で少しずつ止める（Ver.5.2〜）
       if (lineOpt && lineOpt.music === "off") bgm.musicOff();
+      else if (lineOpt && lineOpt.music === "stop") bgm.musicOff(true); // すぐ止める（Ver.5.5〜）
       else if (lineOpt && lineOpt.music) bgm.music(lineOpt.music);
       // bgm: "on" で、タイトルからの曲（止めたところの続き）に戻す
       if (lineOpt && lineOpt.bgm === "on") bgm.on();
@@ -637,7 +651,8 @@
       if (lineOpt && lineOpt.se) bgm.se(lineOpt.se);
       const ch = CHARS[who];
       const speaking = who === "think" ? "me" : who;
-      const cast = (opts.cast || ["mom"]).map((w) => portrait(w, w === speaking)).join("");
+      // { face: "happy" } の行は、話している人をその表情の絵にする（Ver.5.5〜）
+      const cast = (opts.cast || ["mom"]).map((w) => portrait(w, w === speaking, w === speaking && lineOpt ? lineOpt.face : null)).join("");
       const cls = who === "sys" ? "narration" : who === "think" ? "think" : "";
       const chars = Array.from(String(raw));
       // まだ出ていない文字は見えない状態で置いておき、文字が増えても枠の高さ（＝立ち絵の位置）が変わらないようにする
@@ -686,15 +701,29 @@
           tb.focus({ preventScroll: true });
         }
       };
-      if (typeOn && typedEl) {
+      // { wait: ミリ秒 } の行は、その時間だけ人物と吹き出しを隠してから出す（ドアの音のあとに間を置くなど。Ver.5.5〜）
+      // 人物が出きってから吹き出しを出す（人物のあと LINE_GAP ミリ秒）
+      const LINE_GAP = 400;
+      const waitMs = (lineOpt && lineOpt.wait) || 0;
+      const boxMs = waitMs ? waitMs + LINE_GAP : 0;
+      if (waitMs) {
+        const castEl = screenEl.querySelector(".cast");
+        const footEl = screenEl.querySelector(".footer");
+        [castEl, footEl].forEach((el) => el && el.classList.add("line-wait"));
+        setTimeout(() => castEl && castEl.classList.replace("line-wait", "line-appear"), waitMs);
+        setTimeout(() => footEl && footEl.classList.replace("line-wait", "line-appear"), boxMs);
+      }
+      if (typeOn && typedEl) setTimeout(() => {
+        if (!typedEl.isConnected) return;
         timer = setInterval(() => {
           if (!typedEl.isConnected) return clearInterval(timer); // 途中で別の画面に変わったとき
+          if (box.closest(".ts-wait, .line-wait")) return; // 吹き出しを隠しているあいだは文字を進めない（Ver.5.5〜）
           n++;
           if (n >= chars.length) return finish();
           typedEl.textContent = chars.slice(0, n).join("");
           untypedEl.textContent = chars.slice(n).join("");
         }, 45);
-      }
+      }, boxMs);
       const go = () => {
         clearInterval(timer);
         timer = null;
@@ -728,6 +757,16 @@
         if (timer) return finish();
         go();
       };
+      // { auto: ミリ秒 } の行は、その時間がたつと自動で次へ進む（タップでは進まない。Ver.5.5〜）
+      if (lineOpt && lineOpt.auto) {
+        actions.next = () => {};
+        if (box) box.classList.add("auto-line");
+        // { nobox: true } なら吹き出しを出さない（電話が切れた「―――」の行など）
+        if (lineOpt.nobox && box) box.closest(".footer").classList.add("line-nobox");
+        setTimeout(() => {
+          if (box && box.isConnected) go();
+        }, lineOpt.auto);
+      }
     };
     show();
   }
@@ -885,22 +924,32 @@
         audio.preload = "auto";
       }
       clearInterval(fadeT);
+      bgmFadeEnd = 0;
       audio.volume = vol();
       if (want && !audio.paused) return syncBtn();
       want = true;
       syncBtn();
-      tryPlay();
+      // 場面の曲が小さくなって止まりきるまで待ってから流す（曲が重ならないように。Ver.5.5〜）
+      const wait = musicFadeEnd - Date.now();
+      if (wait > 0) setTimeout(tryPlay, wait);
+      else tryPlay();
     }
+    // 曲が小さくなって止まりきる時刻（Ver.5.5〜）。次の曲は、前の曲が止まりきってから流す
+    const FADE_MS = 850;
+    let bgmFadeEnd = 0;
+    let musicFadeEnd = 0;
     // 少しずつ音を小さくして止める（約0.8秒）
     function off() {
       want = false;
       syncBtn();
       if (!audio || audio.paused) return;
       clearInterval(fadeT);
+      bgmFadeEnd = Date.now() + FADE_MS;
       fadeT = setInterval(() => {
         const v = audio.volume - vol() / 10;
         if (v <= 0.01) {
           clearInterval(fadeT);
+          bgmFadeEnd = 0;
           audio.pause();
           audio.volume = vol();
         } else audio.volume = v;
@@ -946,30 +995,49 @@
     }
     // 場面の曲（回想の途中など。Ver.5.2〜）。会話の行の3つ目に { music: "曲のファイル" } で流し始め、musicOff で少しずつ止める
     let musicA = null;
-    let musicT = null;
+    const fading = new Set(); // 小さくしている途中の場面の曲
     function music(src, volume) {
-      musicOff(true);
-      if (!src) return;
-      musicA = new Audio(src);
-      musicA.loop = true;
-      musicA.volume = typeof volume === "number" ? volume : vol();
+      // 流している場面の曲はすぐ止める（小さくしている途中の曲は、そのまま止まりきるのを待つ）
+      if (musicA) musicA.pause();
+      musicA = null;
+      if (!src) return syncBtn();
+      const a = new Audio(src);
+      musicA = a;
+      a.loop = true;
+      a.volume = typeof volume === "number" ? volume : vol();
       syncBtn();
-      if (muted || document.hidden) return;
-      const p = musicA.play();
-      if (p && p.catch) p.catch(() => {});
+      // 前の曲（タイトルからの曲・場面の曲）が止まりきってから流す（曲が重ならないように。Ver.5.5〜）
+      const start = () => {
+        if (musicA !== a || muted || document.hidden) return;
+        const p = a.play();
+        if (p && p.catch) p.catch(() => {});
+      };
+      const wait = Math.max(bgmFadeEnd, musicFadeEnd) - Date.now();
+      if (wait > 0) setTimeout(start, wait);
+      else start();
     }
     function musicOff(now) {
-      clearInterval(musicT);
       const a = musicA;
       musicA = null;
       syncBtn();
+      if (now) {
+        // すぐ止める（小さくしている途中の曲も）
+        fading.forEach((f) => f.pause());
+        fading.clear();
+        musicFadeEnd = 0;
+        if (a) a.pause();
+        return;
+      }
       if (!a) return;
-      if (now || a.paused) return a.pause();
+      if (a.paused) return a.pause();
+      fading.add(a);
+      musicFadeEnd = Date.now() + FADE_MS;
       const step = a.volume / 10;
-      musicT = setInterval(() => {
+      const t = setInterval(() => {
         const v = a.volume - step;
-        if (v <= 0.01) {
-          clearInterval(musicT);
+        if (v <= 0.01 || !fading.has(a)) {
+          clearInterval(t);
+          fading.delete(a);
           a.pause();
         } else a.volume = v;
       }, 80);
@@ -1075,6 +1143,14 @@
         <div class="title-wrap">
           <button class="menu-back" data-act="back">${esc(G.menuBack)}</button>
           <div class="case-list">
+            ${
+              // 名前を書き換える（Ver.5.5〜。依頼一覧のいちばん上。scenarios.js の renameBtn）
+              G.renameBtn
+                ? `<button class="case-card rename-card" data-act="rename"><span class="case-no" aria-hidden="true">✎</span><span class="case-body"><b class="case-title">${esc(G.renameBtn)}</b>${
+                    playerName ? `<span class="case-lock">${esc((G.renameNow || "").replace("{name}", playerName))}</span>` : ""
+                  }</span></button>`
+                : ""
+            }
             ${G.scenarios
               .map((c, i) => {
                 const soon = !!c.soon; // 準備中（Ver.4.6〜）
@@ -1104,6 +1180,7 @@
     };
     actions.back = title;
     actions.replay = beginFirstPlay;
+    actions.rename = () => nameScreen({ rename: true });
   }
 
   let withIntro = false; // 名前の入力の前に、はじめの物語を流すか
@@ -1118,6 +1195,8 @@
     trapHistory();
     updateHotspots();
     if (withIntro) gameIntro();
+    // 続きから（Ver.5.5〜）：名前がもう決まっていれば名札の画面は出さない（書き換えは依頼一覧から）
+    else if (playerName) scene1();
     else nameScreen();
   }
 
@@ -1145,9 +1224,12 @@
   }
 
   // 名前の入力（最初の会話の前）。Ver.4.3 から、お手伝い用の名札に名前を書く形
-  function nameScreen() {
+  // opts.rename：依頼一覧の「名前を書き換える」から（Ver.5.5〜）。つけたら依頼一覧へ戻る
+  function nameScreen(opts) {
+    const rename = !!(opts && opts.rename);
     const P = D.player;
     render({
+      noTop: rename,
       scene: D.scenes.s1,
       bg: "lobby-dim",
       cls: "name-screen",
@@ -1161,8 +1243,11 @@
           </div>
           <p class="name-note">${esc(P.note)}</p>
         </form>`,
-      footer: `<button class="btn primary" data-act="go">${esc(P.button)}</button>`,
+      footer: `<button class="btn primary" data-act="go">${esc(P.button)}</button>${
+        rename ? `<button class="btn" data-act="cancel">${esc(P.cancel || "もどる")}</button>` : ""
+      }`,
     });
+    if (rename) actions.cancel = scenarioMenu;
     const input = screenEl.querySelector("#playerName");
     const btn = screenEl.querySelector('[data-act="go"]');
     const tag = screenEl.querySelector(".name-tag");
@@ -1178,7 +1263,7 @@
       if (!v || done) return;
       done = true;
       playerName = v;
-      gameState.playerName = v;
+      if (gameState) gameState.playerName = v;
       try {
         localStorage.setItem(NAME_KEY, v);
       } catch (err) {}
@@ -1189,7 +1274,7 @@
       tag.classList.add("pinned");
       if (P.sound) bgm.se(P.sound); // 名札をつけた音（Ver.5.4〜。data.js の player.sound）
       const reduce = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
-      setTimeout(() => (withIntro ? afterNameTalk() : scene1()), reduce ? 0 : 750);
+      setTimeout(() => (rename ? scenarioMenu() : withIntro ? afterNameTalk() : scene1()), reduce ? 0 : 750);
     };
     screenEl.querySelector("[data-name-form]").addEventListener("submit", (e) => {
       e.preventDefault();
@@ -1219,7 +1304,9 @@
   // ミッションと遊び方を1つの枠にまとめた画面（Ver.3.6〜）。
   // 上にミッションの見出し、その下に遊び方を数ページ。ミッションの希望の一覧（D.mission.items）は表示しない。
   function missionScreen() {
+    ui.howSeen = false; // 遊び方を最後のページまで見たか（Ver.5.5〜）
     howtoScreen(0);
+    bgm.se((window.INN_GAME || {}).missionSe); // 依頼開始のカードが出たときの音（Ver.5.5〜。scenarios.js の missionSe）
   }
 
   function howtoScreen(i) {
@@ -1227,6 +1314,7 @@
     const H = D.howto;
     const st = H.steps[i];
     const last = i === H.steps.length - 1;
+    if (last) ui.howSeen = true;
     render({
       scene: D.scenes.s1,
       bg: "lobby-dim",
@@ -1243,15 +1331,14 @@
           <p class="howto-text">${esc(st.text)}</p>
           <div class="howto-dots" aria-hidden="true">${H.steps.map((_, k) => `<span class="${k === i ? "on" : ""}"></span>`).join("")}</div>
         </div>`,
-      footer: i === 0
-        ? `<button class="btn primary" data-act="howNext" data-autofocus>${esc(H.next)}</button>`
-        : `<div class="howto-btns">
-          <button class="btn" data-act="howBack">${esc(H.back)}</button>
-          <button class="btn primary" data-act="howNext" data-autofocus>${esc(last ? H.start : H.next)}</button>
-        </div>`,
+      // 下のボタン（Ver.5.5〜 津波編とそろえた）：いちばん下に「調査をはじめる」、その上にページの「次へ」（最後のページでは「もどる」）。
+      // 「調査をはじめる」は、遊び方を最後のページまで見るまで押せない
+      footer: `${H.steps.length > 1 ? (last ? `<button class="btn how-page" data-act="howBack">${esc(H.back)}</button>` : `<button class="btn how-page" data-act="howNext" data-autofocus>${esc(H.next)}</button>`) : ""}
+        <button class="btn primary" data-act="howStart"${ui.howSeen ? " data-autofocus" : " disabled"}>${esc(H.start)}</button>`,
     });
     actions.howBack = () => howtoScreen(Math.max(0, i - 1));
-    actions.howNext = () => (last ? lobby() : howtoScreen(i + 1));
+    actions.howNext = () => howtoScreen(i + 1);
+    actions.howStart = () => lobby();
   }
 
   /* ---------------- ② 資料調査（ロビー探索） ---------------- */
@@ -2878,9 +2965,101 @@
     });
   }
 
-  // 位置合わせモード（開発用。?dev=1 のときだけ DEV パネルから開ける）
-  // ロビー・町の調べられる場所をドラッグで動かし、data.js に書く x・y・w の数値を表示する。
-  // 動かした結果は画面上だけの仮のもの。再読み込みすると data.js の値に戻る。
+  // 位置合わせモード（開発用。?dev=1 のときだけ DEV パネルから開ける。Ver.3.0〜、Ver.5.5〜 動かせるものを追加）
+  // 画面の上のものをドラッグ（とスライダー）で動かし、データに書く数値を表示する。
+  // 動かした結果はデータを画面の上で書きかえただけの仮のもの。再読み込みするとファイルの値に戻る。
+  // 動かせるもの（posTargets）：ロビー・町の調べられる場所／会話の立ち絵（ここ）、施設マップのピン・SNSの写真（津波編が InnKit.posTargets に足す）。
+  // 1つの target は { area: CSS セレクタ（押しても画面を進めない範囲）, pick(e): 押した場所から session を返す }。
+  // session は { key, title, code(), note, begin(), drag(dx, dy)〈ドラッグ開始からの画面上の px〉, sliders, items, select(on), refresh? }
+  const posTargets = [];
+  const r1 = (v) => Math.round(v * 10) / 10;
+  posTargets.push({
+    area: "#bg .hot",
+    pick(e) {
+      const b = e.target.closest("#bg .hot");
+      if (!b) return null;
+      const num = (k) => parseFloat(b.style[k]) || 0;
+      const fig = b.classList.contains("hot-figures");
+      const round = (v) => Math.round(v * 2) / 2;
+      let st = null;
+      return {
+        key: b,
+        title: b.dataset.arg,
+        code: () => `x: ${num("left")}, y: ${num("top")}` + (fig ? `, w: ${num("width")}` : ""),
+        note: `data.js の「${b.dataset.arg}」の行の数値を書きかえてください。`,
+        begin() {
+          const r = b.parentElement.getBoundingClientRect();
+          st = { x: num("left"), y: num("top"), w: r.width, h: r.height };
+        },
+        drag(dx, dy) {
+          b.style.left = round(st.x + (dx / st.w) * 100) + "%";
+          b.style.top = round(st.y + (dy / st.h) * 100) + "%";
+        },
+        sliders: fig ? [{ label: "大きさ", min: 10, max: 60, step: 0.5, get: () => num("width"), set: (v) => (b.style.width = v + "%") }] : [],
+        select(on) {
+          b.classList.toggle("pos-sel", on);
+        },
+      };
+    },
+  });
+  // 会話の立ち絵：全員の大きさ（吹き出しの裏に入れる量）と、人ごとの大きさ・位置
+  const TALK_LIFT = 96; // style.css の --talk-lift の初めの値と同じ
+  posTargets.push({
+    area: "#screen .cast .portrait",
+    pick(e) {
+      const el = e.target.closest("#screen .cast .portrait[data-who]");
+      if (!el) return null;
+      const who = el.dataset.who;
+      const c = CHARS[who];
+      const app = document.getElementById("app");
+      const lift = () => parseFloat(app.style.getPropertyValue("--talk-lift")) || TALK_LIFT;
+      const base = (k, d) => parseFloat(getComputedStyle(el).getPropertyValue(k)) || d; // 共通の値（style.css）
+      const adj = () => (c.adjust = c.adjust || { scale: base("--ps", 1), x: base("--px", 0), y: base("--py", 0) });
+      const apply = () => {
+        document.querySelectorAll(`#screen .portrait[data-who="${who}"]`).forEach((p) => p.setAttribute("style", (p.classList.contains("ph") ? `--c:${c.color};` : "") + portraitFit(c)));
+      };
+      const file = D.characters[who] ? "data.js" : "data-tsunami.js";
+      let st = null;
+      return {
+        key: "portrait:" + who,
+        title: `立ち絵：${c.name}`,
+        code: () => {
+          const a = adj();
+          return `adjust: { scale: ${r1(a.scale)}, x: ${r1(a.x)}, y: ${r1(a.y)} }`;
+        },
+        extra: () => `全員の大きさ：style.css の --talk-lift: ${lift()}px`,
+        note: `${c.name}だけの調整は ${file} の characters.${who} に adjust の行を足して（書きかえて）ください。全員の大きさは style.css の --talk-lift を書きかえてください（大きいほど大きく、下半身が吹き出しの裏に入る）。`,
+        begin() {
+          const r = el.getBoundingClientRect();
+          const a = adj();
+          st = { x: a.x, y: a.y, w: r.width / (a.scale || 1), h: r.height / (a.scale || 1) };
+        },
+        drag(dx, dy) {
+          const a = adj();
+          a.x = r1(st.x + (dx / st.w) * 100);
+          a.y = r1(st.y + (dy / st.h) * 100);
+          apply();
+        },
+        sliders: [
+          { label: "全員の大きさ", min: 0, max: 300, step: 2, get: lift, set: (v) => app.style.setProperty("--talk-lift", v + "px") },
+          {
+            label: `${c.name}の大きさ`,
+            min: 0.5,
+            max: 1.6,
+            step: 0.01,
+            get: () => adj().scale,
+            set: (v) => {
+              adj().scale = v;
+              apply();
+            },
+          },
+        ],
+        select(on) {
+          document.querySelectorAll(`#screen .portrait[data-who="${who}"]`).forEach((p) => p.classList.toggle("pos-sel", on));
+        },
+      };
+    },
+  });
   let posPanel = null;
   function posAdjust() {
     if (posPanel) return;
@@ -2888,47 +3067,66 @@
     posPanel = document.createElement("div");
     posPanel.className = "pos-panel";
     document.body.appendChild(posPanel);
-    let sel = null; // 選んでいる場所のボタン
+    let sel = null;
     let drag = null;
-    const round = (v) => Math.round(v * 2) / 2;
-    const num = (b, k) => parseFloat(b.style[k]) || 0;
-    const text = (b) => `x: ${num(b, "left")}, y: ${num(b, "top")}` + (b.classList.contains("hot-figures") ? `, w: ${num(b, "width")}` : "");
+    const codeText = () => (sel ? sel.code() : "");
+    const updateCode = () => {
+      const code = posPanel.querySelector("code.pos-code");
+      if (code) code.textContent = codeText();
+      const ex = posPanel.querySelector(".pos-extra");
+      if (ex && sel.extra) ex.textContent = sel.extra();
+      posPanel.querySelectorAll("input[data-s]").forEach((inp) => {
+        const sl = sel.sliders[inp.dataset.s];
+        if (document.activeElement !== inp) inp.value = sl.get();
+        inp.nextElementSibling.textContent = r1(sl.get());
+      });
+    };
     const draw = () => {
       if (!sel) {
-        posPanel.innerHTML = `<p><b>位置合わせモード</b>：ロビー（調べる画面）で、動かしたい場所をドラッグしてください。</p>
-          <div class="row"><button class="btn" data-p="end">終了</button></div>`;
+        posPanel.innerHTML = `<p><b>位置合わせモード</b>：動かしたいものをドラッグしてください。</p>
+          <p class="small">ロビー・町の調べられる場所／会話の立ち絵／施設マップのピンと名前の札（津波編）／SNSの写真の調べる範囲と重ねた絵（津波編）</p>
+          <div class="row"><button class="btn" data-p="flip">パネルを上下に</button><button class="btn" data-p="end">終了</button></div>`;
         return;
       }
-      const fig = sel.classList.contains("hot-figures");
-      posPanel.innerHTML = `<p><b>${esc(sel.dataset.arg)}</b>　<code>${text(sel)}</code></p>
-        ${fig ? `<label class="pos-size">大きさ <input type="range" min="10" max="60" step="0.5" value="${num(sel, "width")}" data-p="w"></label>` : ""}
-        <div class="row"><button class="btn primary" data-p="copy">数値をコピー</button><button class="btn" data-p="end">終了</button></div>
-        <p class="small">data.js の「${esc(sel.dataset.arg)}」の行の数値を書きかえてください。再読み込みすると元に戻ります。</p>`;
+      const sliders = (sel.sliders || [])
+        .map((sl, i) => `<label class="pos-size">${esc(sl.label)} <input type="range" min="${sl.min}" max="${sl.max}" step="${sl.step}" value="${sl.get()}" data-s="${i}"><span class="pos-val">${r1(sl.get())}</span></label>`)
+        .join("");
+      const items = (sel.items || []).length
+        ? `<div class="row pos-items">${sel.items.map((it, i) => `<button class="btn ${it.on ? "primary" : ""}" data-it="${i}">${esc(it.label)}</button>`).join("")}</div>`
+        : "";
+      posPanel.innerHTML = `<p><b>${esc(sel.title)}</b></p>${items}<p><code class="pos-code">${esc(codeText())}</code></p>
+        ${sel.extra ? `<p class="pos-extra small">${esc(sel.extra())}</p>` : ""}${sliders}
+        <div class="row"><button class="btn primary" data-p="copy">数値をコピー</button><button class="btn" data-p="flip">パネルを上下に</button><button class="btn" data-p="end">終了</button></div>
+        <p class="small">${esc(sel.note || "")} 再読み込みすると元に戻ります。</p>`;
     };
-    const onDown = (e) => {
-      const b = e.target.closest("#bg .hot");
-      if (!b) return;
-      e.preventDefault();
-      e.stopPropagation();
-      if (sel) sel.classList.remove("pos-sel");
-      sel = b;
-      sel.classList.add("pos-sel");
-      const r = b.parentElement.getBoundingClientRect();
-      drag = { b, sx: e.clientX, sy: e.clientY, x: num(b, "left"), y: num(b, "top"), w: r.width, h: r.height };
+    const choose = (s) => {
+      if (sel && sel.key !== s.key) sel.select(false);
+      sel = s;
+      sel.select(true);
       draw();
     };
-    const onMove = (e) => {
-      if (!drag) return;
+    const onDown = (e) => {
+      if (e.target.closest(".pos-panel")) return;
+      let s = null;
+      for (const t of posTargets) if ((s = t.pick(e, sel))) break;
+      if (!s) return;
       e.preventDefault();
-      drag.b.style.left = round(drag.x + ((e.clientX - drag.sx) / drag.w) * 100) + "%";
-      drag.b.style.top = round(drag.y + ((e.clientY - drag.sy) / drag.h) * 100) + "%";
-      const code = posPanel.querySelector("code");
-      if (code) code.textContent = text(drag.b);
+      e.stopPropagation();
+      if (!sel || sel.key !== s.key) choose(s);
+      sel.begin();
+      drag = { sx: e.clientX, sy: e.clientY };
+    };
+    const onMove = (e) => {
+      if (!drag || !sel) return;
+      e.preventDefault();
+      sel.drag(e.clientX - drag.sx, e.clientY - drag.sy);
+      updateCode();
     };
     const onUp = () => (drag = null);
-    // 位置合わせ中は、調べられる場所を押しても画面を開かない
+    // 位置合わせ中は、動かせるものを押しても画面を進めない
     const onClick = (e) => {
-      if (e.target.closest("#bg .hot")) {
+      if (e.target.closest(".pos-panel")) return;
+      if (posTargets.some((t) => e.target.closest(t.area))) {
         e.preventDefault();
         e.stopPropagation();
       }
@@ -2938,27 +3136,34 @@
     window.addEventListener("pointerup", onUp, true);
     window.addEventListener("click", onClick, true);
     posPanel.addEventListener("input", (e) => {
-      if (e.target.dataset.p !== "w" || !sel) return;
-      sel.style.width = e.target.value + "%";
-      posPanel.querySelector("code").textContent = text(sel);
+      const i = e.target.dataset.s;
+      if (i === undefined || !sel) return;
+      sel.sliders[i].set(parseFloat(e.target.value));
+      updateCode();
     });
     posPanel.addEventListener("click", (e) => {
+      const it = e.target.closest("[data-it]");
+      if (it && sel) {
+        const s = sel.items[it.dataset.it].pick();
+        if (s) choose(s);
+        return;
+      }
       const p = e.target.closest("[data-p]");
       if (!p) return;
       if (p.dataset.p === "copy" && sel) {
-        const s = text(sel);
         const done = () => {
           p.textContent = "コピーしました";
           setTimeout(() => (p.textContent = "数値をコピー"), 1500);
         };
-        if (navigator.clipboard) navigator.clipboard.writeText(s).then(done, () => {});
+        if (navigator.clipboard) navigator.clipboard.writeText(codeText()).then(done, () => {});
       }
+      if (p.dataset.p === "flip") posPanel.classList.toggle("pos-bottom"); // 動かしたいものがパネルに隠れるとき
       if (p.dataset.p === "end") {
         window.removeEventListener("pointerdown", onDown, true);
         window.removeEventListener("pointermove", onMove, true);
         window.removeEventListener("pointerup", onUp, true);
         window.removeEventListener("click", onClick, true);
-        if (sel) sel.classList.remove("pos-sel");
+        if (sel) sel.select(false);
         document.body.classList.remove("pos-adjust");
         posPanel.remove();
         posPanel = null;
@@ -2973,6 +3178,8 @@
   window.InnKit = {
     D,
     DEV,
+    posTargets, // 位置合わせモードで動かせるもの（Ver.5.5〜。津波編が施設マップ・SNSの写真を足す）
+    openPosAdjust: posAdjust,
     probeImage, // 本番の画像があるか確かめる（Ver.4.5〜。津波編の背景で使用）
     hasImage,
     esc,
@@ -2983,10 +3190,11 @@
     get actions() {
       return actions;
     },
-    // ほかの編の会話は今までどおり全文を一度に出す（1文字ずつ出すのは土砂災害編のみ。Ver.3.6〜）
+    // ほかの編の会話は、ふだんは全文を一度に出す（洪水編）。津波編は { instant: false } で1文字ずつ出す（Ver.5.5〜）
     dialogue: (lines, done, opts) => dialogue(lines, done, Object.assign({ instant: true }, opts)),
     dialogueSegments: (segments, done, opts) => dialogueSegments(segments, done, Object.assign({ instant: true }, opts)),
     transition,
+    typeVoice, // 枠の中の文章を1文字ずつ出す（.typed・.untyped の枠。Ver.5.5〜 津波編の sayOver で使用）
     toast: (text) => toast(text, true),
     confirmModal,
     innReview,

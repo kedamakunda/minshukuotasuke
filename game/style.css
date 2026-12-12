@@ -740,13 +740,22 @@ p { line-height: 1.7; margin: 0.4em 0; }
 .talk-screen .content { display: flex; flex-direction: column; justify-content: flex-end; padding: 8px 10px 0; overflow: hidden; }
 .talk-extra { flex: 0 1 auto; min-height: 0; overflow-y: auto; margin-bottom: auto; }
 .cast { display: flex; justify-content: center; align-items: flex-end; gap: 6px; flex: none; }
-.portrait { height: min(60vh, 500px); width: auto; transition: filter .25s ease, transform .25s ease; filter: brightness(.72) saturate(.85); transform: scale(.96); transform-origin: bottom center; }
-.portrait.speaking { opacity: 1; filter: none; transform: none; position: relative; z-index: 1; } /* 重なるときは話している人を手前に */
+/* 会話の立ち絵の大きさ（Ver.5.5〜 全員・全シナリオでそろえて大きく。話していない人も縮めず、暗くするだけ）。
+   会話の画面では、吹き出しの上の空き＋吹き出しの裏（.talk-screen .footer の margin-top の分）いっぱいの高さにする（下の .talk-screen .cast） */
+.portrait { height: min(68vh, 580px); width: auto; transition: filter .25s ease; filter: brightness(.72) saturate(.85); transform-origin: bottom center;
+  --ps: 1; --px: 0%; --py: 22.4%; /* 全員の会話中の大きさ・位置（Ver.5.5〜 ユーザーが位置合わせモードで決めた値。左右はまん中） */
+  transform: translate(var(--px), var(--py)) scale(var(--ps)); } /* 人ごとに変えるときは characters.○○.adjust（--ps・--px・--py を上書き） */
+.portrait.speaking { opacity: 1; filter: none; position: relative; z-index: 1; } /* 重なるときは話している人を手前に */
 /* 画像の立ち絵（左右の透明な余白を切る）。Ver.3.5〜 全体に大きくし、3人並ぶときは少し重ねて横に収める */
-.cast img.portrait { width: min(46%, 200px); object-fit: cover; object-position: center bottom; }
+.cast img.portrait { width: min(50%, 300px); object-fit: cover; object-position: center bottom; }
+.cast img.portrait:only-child { width: min(86%, 420px); } /* 1人のときは横を切らない */
+#app { --talk-lift: 96px; } /* 会話の立ち絵の全員の大きさ（大きいほど大きく。位置合わせモードで試せる） */
+.talk-screen .footer { margin-top: calc(-1 * var(--talk-lift)); } /* 立ち絵の下半身を吹き出しの裏に入れて、そのぶん大きく出す */
+.talk-screen .cast { flex: 1 1 0; min-height: 0; }
+.talk-screen .cast .portrait { height: 100%; }
 .cast:has(> :nth-child(3)) { gap: 0; }
 .cast:has(> :nth-child(3)) > .portrait { margin: 0 -3.5%; }
-.cast:has(> :nth-child(3)) img.portrait { width: min(38%, 170px); }
+.cast:has(> :nth-child(3)) img.portrait { width: min(40%, 200px); }
 .portrait.ph { position: relative; width: min(40%, 170px); display: flex; flex-direction: column; align-items: center; justify-content: flex-end; }
 .cast:has(> :nth-child(3)) .portrait.ph { width: min(34%, 150px); }
 .ph-head { width: 46%; aspect-ratio: 1; border-radius: 50%; background: var(--c); border: 3px solid rgba(255,255,255,.85); }
@@ -807,6 +816,11 @@ p { line-height: 1.7; margin: 0.4em 0; }
 .case-dis { font-size: .72rem; font-weight: bold; color: #2363c9; display: flex; gap: 6px; align-items: center; }
 .case-tag { font-size: .62rem; background: var(--orange); color: #fff; border-radius: 6px; padding: 0 6px; }
 .case-title { font-size: 1rem; }
+/* 名前を書き換える（Ver.5.5〜。依頼一覧のいちばん上。依頼のカードより小さく） */
+.case-card.rename-card { min-height: 0; padding: 8px 12px; border-style: dashed; background: rgba(255,255,255,.88); }
+.rename-card .case-no { width: 28px; height: 28px; background: var(--orange); font-size: .9rem; }
+.rename-card .case-title { font-size: .9rem; }
+.rename-card .case-lock { font-size: .72rem; color: #555; }
 /* まだ遊べない依頼（Ver.4.5〜。前の依頼を終えると解放） */
 .case-card.locked { background: rgba(235,235,235,.92); border-color: #9aa3aa; color: #777; cursor: not-allowed; box-shadow: none; }
 .case-card.locked:active { transform: none; }
@@ -905,7 +919,12 @@ p { line-height: 1.7; margin: 0.4em 0; }
  * 標識の図は JIS の図記号を参考にした簡略化したイメージ（tsunami.js の pictoInner）
  * ========================================================= */
 .ts-mission { text-align: center; margin-top: 3vh; }
-.ts-mission .mission-tag { align-self: center; }
+.mission.big.ts-mission .mission-tag { align-self: center; } /* 見出しの札もまん中に（Ver.5.5〜） */
+/* 津波編の本日のおしごと：見出しも中央揃え（Ver.5.5〜。土砂災害編は左揃えのまま） */
+.ts-mission .howto-mission { align-items: center; text-align: center; }
+.howto.ts-mission .howto-mission .mission-tag { align-self: center; }
+/* 本日のおしごとの下のボタン：上にページの「次へ／もどる」、下に「調査を始める」（Ver.5.5〜） */
+.howto-screen .footer .ts-how-page, .howto-screen .footer .how-page { width: 100%; margin-bottom: 10px; }
 .ts-note-light { text-align: center; color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,.6); }
 .doc-view .ts-note-light { color: #555; text-shadow: none; }
 
@@ -913,13 +932,23 @@ p { line-height: 1.7; margin: 0.4em 0; }
 .screen.flashback { background: rgba(110, 80, 36, .5); }
 .screen.flashback .textbox { background: #f6ecd6; }
 .screen.flashback .topbar .scene-label { background: #6b4a1f; color: #fff; }
+.screen.flashback .topbar .scene-label:empty { visibility: hidden; } /* 回想の札を出さないとき（Ver.5.5〜） */
 /* 回想から現実に戻るときのフェード（津波編。Ver.4.9〜）：白くかすんで（1.2秒）→ 少し間をおいてゆっくり晴れる */
 .ts-fade { position: absolute; inset: 0; z-index: 50; background: #f6efe0; opacity: 0; transition: opacity .6s ease-in; pointer-events: all; }
 .ts-fade.in { opacity: 1; }
 .ts-fade.in.out { opacity: 0; transition: opacity 1s ease-out .2s; } /* Ver.5.1 で短く（それまでは かすむ1.2秒・晴れる1.8秒） */
-#screen .footer.ts-wait { opacity: 0; } /* ロビーに戻りきるまで吹き出しを隠す */
+/* 場面を重ねて切り替える（津波編のマップと SNSの写真。Ver.5.5〜）：前の画面の写しをゆっくり消す */
+.ts-xfade { position: absolute; inset: 0; z-index: 50; background: var(--paper); opacity: 1; transition: opacity .85s ease-in-out; pointer-events: all; }
+.ts-xfade.out { opacity: 0; }
+.ts-xfade * { pointer-events: none !important; animation: none !important; }
+#screen .footer.ts-wait { opacity: 0; pointer-events: none; } /* ロビーに戻りきるまで吹き出しを隠す */
 #screen .footer.ts-appear { animation: tsAppear .35s ease both; }
 @keyframes tsAppear { from { opacity: 0; } to { opacity: 1; } }
+/* 会話の行の { wait: ミリ秒 }：その時間だけ人物と吹き出しを隠し、ふわっと出す（Ver.5.5〜） */
+#screen .line-wait { opacity: 0; pointer-events: none; }
+#screen .line-appear { animation: tsAppear .35s ease both; }
+#screen .footer.line-nobox { visibility: hidden; } /* 吹き出しを出さない行（{ auto, nobox }。Ver.5.5〜） */
+.textbox.auto-line .tap { visibility: hidden; } /* 自動で進む行は「タップで次へ」を出さない（Ver.5.5〜） */
 .fb-label { text-align: center; color: #fff; font-weight: bold; letter-spacing: .3em; text-shadow: 0 1px 3px rgba(0,0,0,.6); margin: 4px 0 8px; }
 .call-card { margin: 6vh auto 0; width: min(80%, 260px); background: rgba(20, 30, 28, .92); color: #fff; border-radius: 26px; padding: 28px 16px; text-align: center; box-shadow: 0 10px 30px rgba(0,0,0,.4); }
 .call-icon { font-size: 2.6rem; display: inline-block; }
@@ -1099,7 +1128,7 @@ p { line-height: 1.7; margin: 0.4em 0; }
 
 /* ---------- ロビーの宿泊客（文字のラベルの代わりに立ち絵を置く。Ver.3.0〜） ---------- */
 .hot.hot-figures {
-  transform: translate(-50%, -100%); display: flex; align-items: flex-end; gap: 0;
+  transform: translate(-50%, -100%); display: flex; align-items: flex-end; justify-content: center; gap: 0;
   background: none; border: 0; border-radius: 0; padding: 0; box-shadow: none;
 }
 .hot.hot-figures:active { transform: translate(-50%, -100%) scale(.98); }
@@ -1108,6 +1137,8 @@ p { line-height: 1.7; margin: 0.4em 0; }
   pointer-events: none; user-select: none; -webkit-user-drag: none;
   filter: drop-shadow(0 6px 6px rgba(60, 40, 20, .35));
 }
+/* 2人の間隔（Ver.5.5〜。data.js の gap。マイナスで重ねて近づける） */
+.hot-figures img + img { margin-left: var(--fig-gap, 0%); }
 /* まだ話を聞いていないときは、ふちをほんのり光らせてタップできることを示す */
 .hot-figures:not(.done) img { animation: figureGlow 2.4s ease-in-out infinite; }
 @keyframes figureGlow { 50% { filter: drop-shadow(0 0 6px rgba(255, 211, 107, .95)) drop-shadow(0 6px 6px rgba(60, 40, 20, .35)); } }
@@ -1126,10 +1157,22 @@ p { line-height: 1.7; margin: 0.4em 0; }
   border: 2px solid #ff3b6b; border-radius: 12px; padding: 8px 10px; font-size: .8rem;
   box-shadow: 0 6px 18px rgba(0, 0, 0, .3);
 }
+.pos-panel.pos-bottom { top: auto; bottom: 8px; }
 .pos-panel p { margin: 0 0 6px; }
 .pos-panel code { font-size: .85rem; background: #f4f4f4; padding: 1px 4px; border-radius: 4px; }
 .pos-panel .pos-size { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
 .pos-panel .pos-size input { flex: 1; }
+.pos-panel .pos-val { width: 3.2em; text-align: right; font-variant-numeric: tabular-nums; }
+.pos-panel .pos-items { margin-bottom: 6px; }
+.pos-panel .pos-items .btn { padding: 4px 10px; }
+/* Ver.5.5〜 会話の立ち絵・施設マップのピン・SNSの写真も動かせる */
+.pos-adjust #screen .cast .portrait { pointer-events: auto; cursor: move; touch-action: none; }
+.pos-adjust #screen .portrait.pos-sel { outline: 2px dashed #ff3b6b; outline-offset: -2px; }
+.pos-adjust #screen .ts-map-img .ts-pin, .pos-adjust #storyPhoto { cursor: move; touch-action: none; }
+.pos-adjust #screen .ts-pin.pos-sel .tp-label, .pos-adjust #screen .ts-pin.pos-sel .tp-drop { stroke: #ff3b6b; stroke-width: 8; stroke-dasharray: 16 10; }
+.pos-adjust #storyPhoto .clue-spot { opacity: 1 !important; outline: 1px dashed rgba(255, 59, 107, .6); }
+.pos-adjust #storyPhoto .clue-spot.pos-sel { outline: 3px dashed #ff3b6b; }
+.pos-adjust #storyPhoto [data-ov].pos-sel { outline: 3px dashed #ff3b6b; filter: drop-shadow(0 0 4px #ff3b6b); }
 .pos-panel .row { display: flex; gap: 6px; flex-wrap: wrap; }
 .pos-panel .btn { width: auto; flex: 0 0 auto; min-height: 0; padding: 6px 14px; font-size: .8rem; }
 
@@ -1445,6 +1488,7 @@ p { line-height: 1.7; margin: 0.4em 0; }
 /* ---------- スキップのボタン（上の帯。Ver.3.7〜） ---------- */
 .icon-btn.skip-btn { width: auto; padding: 0 10px; font-size: .75rem; font-weight: bold; white-space: nowrap; }
 .topbar .scene-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.topbar .scene-label { visibility: hidden; } /* 左上の場面の名前（「宿泊客からの相談」など）は出さない（Ver.5.5〜 ユーザーの指示。場所だけ取っておく） */
 
 /* ---------- プランの組み方の説明（Ver.3.8〜） ---------- */
 .plan-view .content { position: relative; } /* 心の声の枠を、下のボタンの上に出す */
@@ -1497,7 +1541,7 @@ p { line-height: 1.7; margin: 0.4em 0; }
 .name-tag-wrap { display: flex; flex-direction: column; align-items: center; gap: 16px; padding: 12px 0 24px; }
 .name-lead { margin: 0; padding: 8px 16px; border-radius: 999px; background: rgba(255,255,255,.92); color: #2f4f3a; font-weight: bold; font-size: .95rem; box-shadow: 0 2px 8px rgba(0,0,0,.15); text-align: center; }
 .name-tag {
-  position: relative; width: min(86%, 300px); aspect-ratio: 3 / 2; /* 横長 2:3（Ver.5.0〜） */ display: flex; flex-direction: column; justify-content: center; box-sizing: border-box; padding: 22px 20px 16px; text-align: center;
+  position: relative; width: min(86%, 300px); aspect-ratio: 5 / 3; /* 横長 縦3:横5（Ver.5.5〜。Ver.5.0〜5.4 は 縦2:横3） */ display: flex; flex-direction: column; justify-content: center; box-sizing: border-box; padding: 22px 20px 16px; text-align: center;
   background: linear-gradient(#fffaf0, #f6ecd8); border: 3px solid #8a6a45; border-radius: 14px;
   box-shadow: 0 10px 24px rgba(0,0,0,.35), inset 0 0 0 4px #fffaf0, inset 0 0 0 5px #d9c3a1;
   transition: transform .45s cubic-bezier(.2,.9,.3,1.2), box-shadow .45s ease;
@@ -1544,6 +1588,15 @@ p { line-height: 1.7; margin: 0.4em 0; }
 /* ストーリー形式の写真 */
 .story-view .content { padding: 6px 10px; display: flex; flex-direction: column; gap: 6px; overflow-y: auto; }
 .story-bars { display: flex; gap: 4px; }
+/* SNSの写真：スワイプで切り替えたときのすべりこみ（Ver.5.5〜） */
+.story-stage { touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+.story-stage img, .story-stage image { -webkit-user-drag: none; }
+.story-stage.zoomed { touch-action: auto; }
+.story-photo.slide-next { animation: storySlideNext .28s ease-out; }
+.story-photo.slide-prev { animation: storySlidePrev .28s ease-out; }
+@keyframes storySlideNext { from { transform: translateX(28%); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes storySlidePrev { from { transform: translateX(-28%); opacity: 0; } to { transform: none; opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .story-photo.slide-next, .story-photo.slide-prev { animation: none; } }
 .story-bars .sb { flex: 1; height: 4px; border-radius: 2px; background: rgba(255,255,255,.3); }
 .story-bars .sb.done { background: rgba(255,255,255,.75); }
 .story-bars .sb.on { background: #fff; }
@@ -1614,8 +1667,11 @@ p { line-height: 1.7; margin: 0.4em 0; }
 .end-time { font-size: .85rem; color: #555; margin: 6px 0 0; }
 .reflect .ts-signs.pair { display: flex; }
 .ts-talk .talk-extra { flex: 0 1 auto; max-height: 52%; }
-.ts-talk .cast { flex: 0 1 auto; min-height: 0; }
-.ts-talk .portrait { height: min(36vh, 320px); }
+/* 町の会話の場所の名前（placeTop）は立ち絵の上に重ねて、立ち絵をほかの会話（ワタルの最初の会話・土砂災害編）と同じ大きさにする（Ver.5.5〜） */
+.ts-talk:not(.ts-sign-talk) .content { position: relative; }
+.ts-talk:not(.ts-sign-talk) .talk-extra { position: absolute; top: 8px; left: 10px; right: 10px; z-index: 1; max-height: none; pointer-events: none; }
+.ts-sign-talk .cast { flex: 0 1 auto; min-height: 0; }
+.talk-screen.ts-sign-talk .cast .portrait { height: min(36vh, 320px); } /* 標識の拡大と一緒に出す会話だけ小さく（Ver.5.5〜。それまでは津波編の会話すべて） */
 .ts-talk .talk-extra .compare-grid { margin-top: 0; }
 .ts-look { margin: 6px 0 0; background: rgba(255,255,255,.92); border-radius: 10px; padding: 6px 10px; font-size: .8rem; line-height: 1.5; }
 /* 津波編：はじめてのマップ（ひとことのあと自動でSNSの写真へ。その間は操作できない） */
@@ -1673,16 +1729,22 @@ p { line-height: 1.7; margin: 0.4em 0; }
 .tf-step .hz-cell svg { max-width: 26px; }
 .ts-filter .tf-chip { margin-top: 4px; }
 .ts-demo .tf-step { animation: fadeUp .45s ease both; }
-.ts-demo .tf-step.s1 { animation-delay: .5s; }
-.ts-demo .tf-step.s2 { animation-delay: 1.5s; }
+/* Ver.5.5〜：クイズのあと、まずピンと施設名が出てきて（約1.6秒。tsunami.js の PIN_IN_MS）、そのあと絞り込む。下の遅れはその分ずらしてある */
+.ts-demo .tf-step.s1 { animation-delay: 2.1s; }
+.ts-demo .tf-step.s2 { animation-delay: 3.1s; }
 .ts-demo .tf-check { animation: tsPop .35s ease both; }
-.ts-demo .s1 .tf-check { animation-delay: .9s; }
-.ts-demo .s2 .tf-check { animation-delay: 1.9s; }
+.ts-demo .s1 .tf-check { animation-delay: 2.5s; }
+.ts-demo .s2 .tf-check { animation-delay: 3.5s; }
 @keyframes tsPop { from { opacity: 0; transform: scale(2); } to { opacity: 1; transform: none; } }
-.ts-demo-sheet .ts-fac.dim-new, .ts-demo-sheet .ts-pin.dim-new { animation-delay: 2.4s; }
+.ts-demo-sheet .ts-fac.dim-new, .ts-demo-sheet .ts-pin.dim-new { animation-delay: 4s; }
+.ts-demo-sheet .ts-fac-list, .ts-demo-sheet .ts-filter.ts-demo { animation: fadeUp .45s ease 1.7s both; }
+.ts-demo-sheet .ts-map-head .map-title { animation: tsAppear .45s ease both; }
+.ts-demo-sheet .ts-pin > * { transform-box: fill-box; transform-origin: 50% 100%; animation: tsPinIn .45s cubic-bezier(.3, 1.4, .6, 1) var(--d, .3s) both; }
+@keyframes tsPinIn { from { opacity: 0; transform: translateY(-30%) scale(.6); } to { opacity: 1; transform: none; } }
 .ts-block { position: absolute; inset: 0; z-index: 29; }
 @media (prefers-reduced-motion: reduce) {
-  .ts-demo .tf-step, .ts-demo .tf-check, .ts-demo-sheet .ts-fac.dim-new, .ts-demo-sheet .ts-pin.dim-new { animation: none; }
+  .ts-demo .tf-step, .ts-demo .tf-check, .ts-demo-sheet .ts-fac.dim-new, .ts-demo-sheet .ts-pin.dim-new,
+  .ts-demo-sheet .ts-fac-list, .ts-demo-sheet .ts-filter.ts-demo, .ts-demo-sheet .ts-map-head .map-title, .ts-demo-sheet .ts-pin > * { animation: none; }
 }
 
 /* --- 津波編：分かれ道の地図（Ver.4.7〜） --- */
@@ -1737,3 +1799,6 @@ p { line-height: 1.7; margin: 0.4em 0; }
 /* タイトルロゴ（Ver.5.4〜）：画面の横幅の約9割（最大 380px）。後ろの白い板は出さない */
 .title-logo { margin: 0; line-height: 0; width: min(90%, 380px); }
 .title-logo img { width: 100%; height: auto; display: block; filter: drop-shadow(0 3px 6px rgba(0,0,0,.18)); }
+/* SNSの写真の画面（Ver.5.5〜 上に「やること」の欄があるとき）：BGM のボタンと「◀ 前の画面」は、投稿者の段に重ならないように、その下（写真の横）へ */
+#app:has(.story-view .taskbar) .bgm-btn,
+#app:has(.story-view .taskbar) .temp-back { top: var(--story-float, 112px); }

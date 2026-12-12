@@ -24,9 +24,13 @@ window.INN_GAME = {
   restartYes: "はじめから",
   restartNo: "もどる",
   menuBack: "‹ もどる",
+  renameBtn: "名前を書き換える", // 依頼一覧のいちばん上（Ver.5.5〜）。空にすると出さない
+  renameNow: "いまの名前：{name}",
   firstScenario: "tsunami",
   // BGM（Ver.5.2〜）：タイトルから依頼が始まるまで（平和な場面）に流す曲。volume は 0〜1
   bgm: { peaceful: "assets/bgm/MusMus-BGM-130.mp3", volume: 0.5 },
+  // 依頼開始（と津波編の依頼更新）のカードが出たときの効果音（Ver.5.5〜）
+  missionSe: "assets/se/決定ボタンを押す29.mp3",
   introScene: "はじめの物語",
   // 会話の書き方は data.js の intro と同じ（[話す人, 文章]。{なまえ} は主人公の名前に置きかわる）
   intro: [

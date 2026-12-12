@@ -19,7 +19,7 @@ window.GAME_DATA = {
     title: "雨の日の観光プランナー",
     subtitle: "エピソード：土砂災害",
     scenarioId: "landslide", // 将来：flood（洪水）／tsunami（津波）
-    version: "5.4",
+    version: "5.5",
     town: "花守町",
     inn: "花守荘",
     disclaimer:
@@ -32,7 +32,11 @@ window.GAME_DATA = {
     think: { name: "わたし（心の声）", color: "#4a7bd0", icon: "" },
     // 母の立ち絵は assets/chara/mom.png を置くと表示される（ないあいだは仮の立ち絵。Ver.4.3〜）
     mom: { name: "母", color: "#d07a4a", icon: "母", portrait: "assets/chara/mom.png" },
-    misaki: { name: "美咲", color: "#3f9a6b", icon: "美", portrait: "assets/chara/misaki.png" },
+    misaki: {
+      name: "美咲", color: "#3f9a6b", icon: "美", portrait: "assets/chara/misaki.png",
+      // 表情（Ver.5.5〜）：会話の行の3つ目に { face: "sad" } などと書くと、その行だけこの絵になる
+      faces: { sad: "assets/chara/misaki-sad.png", happy: "assets/chara/misaki-happy.png" },
+    },
     yui: { name: "結衣", color: "#c25a8a", icon: "結", portrait: "assets/chara/yui.png" },
     // 近所のおじいさん（Ver.4.4〜）。assets/chara/neighbor.png を置くと表示される（ないあいだは仮の立ち絵）
     neighbor: { name: "近所のおじいさん", color: "#7a6a4f", icon: "近", portrait: "assets/chara/neighbor.png" },
@@ -267,6 +271,7 @@ window.GAME_DATA = {
     maxLength: 8,
     sound: "assets/se/パッ.mp3", // 「名札をつける」を押したときの音（Ver.5.4〜）
     button: "名札をつける",
+    cancel: "書き換えずにもどる", // 依頼一覧の「名前を書き換える」から来たときだけ出る（Ver.5.5〜）
   },
 
   /* ---------- ① 宿泊客からの相談 ---------- */
@@ -276,15 +281,15 @@ window.GAME_DATA = {
       lines: [
         ["sys", "民宿「花守荘」のロビー。夕方。"],
         ["sys", "ソファに座った2人の宿泊客が、観光ガイドブックを広げている。"],
-        ["misaki", "うーん……どうしよう"],
+        ["misaki", "うーん……どうしよう", { face: "sad" }],
         ["yui", "明日、雨なんだよね……"],
-        ["misaki", "せっかく自然がきれいなところに来たのに〜！"],
+        ["misaki", "せっかく自然がきれいなところに来たのに〜！", { face: "sad" }],
         ["yui", "行きたいところはいっぱいあるんだけど、雨でも楽しめるのかな……"],
         ["sys", "2人は顔を見合わせ、小さくため息をついた。"],
         ["think", "あのお客さん、なんだか困ってるみたい……。", { button: "話しかける" }],
         ["me", "あの、何かお困りですか？"],
         ["yui", "あっ、実は明日の予定のことで困っていて"],
-        ["misaki", "明日も雨みたいなんです。"],
+        ["misaki", "明日も雨みたいなんです。", { face: "sad" }],
         ["yui", "私たち、晴れのつもりで予定を立ててしまったから、予定を組み直さないといけないんですけど"],
         ["misaki", "どこか、おすすめの場所ってありますか？"],
         ["me", "雨の日でも楽しめる場所ですか…"],
@@ -297,14 +302,14 @@ window.GAME_DATA = {
         ["mom", "お待たせしました。よろしければお茶でもどうぞ。"],
         ["yui", "ありがとうございます！"],
         ["mom", "こんなに雨が続くとは思いませんよね。予定を組み直すの、大変ですよね"],
-        ["misaki", "そうなんです……"],
+        ["misaki", "そうなんです……", { face: "sad" }],
         ["yui", "晴れのつもりで予定を立ててしまったから"],
-        ["misaki", "考えるにもここまでの移動でへとへとで、2人とも頭が回らなくて……"],
+        ["misaki", "考えるにもここまでの移動でへとへとで、2人とも頭が回らなくて……", { face: "sad" }],
         ["mom", "{なまえ}、代わりにプランを考えてみたら"],
         ["me", "えっ、プランを！？"],
         ["me", "おすすめの場所は知ってるけど、人の旅行プランを考えるなんて初めてだし……"],
         ["mom", "大丈夫。観光ガイドブックも地図もあるし、調べながら考えてみればいいよ"],
-        ["misaki", "ありがとうございます！地元の人のおすすめなら安心ですね"],
+        ["misaki", "ありがとうございます！地元の人のおすすめなら安心ですね", { face: "happy" }],
         ["yui", "楽しみにしてます！"],
         ["sys", "2人はほっとして笑った。"],
         ["mom", "お2人にも、どんなことがしたいか聞いてみて、提案してあげてね"],
@@ -315,7 +320,7 @@ window.GAME_DATA = {
     },
   ],
   mission: {
-    tag: "MISSION",
+    tag: "本日のおしごと", // Ver.5.5〜（それまでは「MISSION」。津波編とそろえた）
     title: "2人の希望に合う、明日の観光プランを作ろう！",
     // items と button は Ver.3.6 から画面に出していない（ミッションは遊び方の上に見出しだけ表示）。残しておく
     items: [
@@ -390,7 +395,8 @@ window.GAME_DATA = {
       // cls: "hot-hidden" … ラベルを表示せず、その場所をタッチすると開く（Ver.3.1〜）
       { id: "notice", label: "地域のお知らせ", x: 84.5, y: 36.5, cls: "hot-hidden" },
       // figures：文字のラベルの代わりに立ち絵を置く（x・y は足元の中央、w は2人分の幅。背景画像に対する％）
-      { id: "guests", label: "宿泊客の2人", x: 57.5, y: 70, w: 42, figures: ["assets/chara/misaki.png", "assets/chara/yui.png"] },
+      // gap：2人の間隔（w に対する％。マイナスで近づける。Ver.5.5〜）
+      { id: "guests", label: "宿泊客の2人", x: 57, y: 66, w: 43.5, gap: -8, figures: ["assets/chara/misaki.png", "assets/chara/yui.png"] },
       { id: "ledger", label: "予約台帳", x: 102.5, y: 52, ax: 1, cls: "hot-hidden" },
       { id: "pamphlet", label: "ガイドブック（テーブルの上）", x: 30, y: 57, ax: 0.5, cls: "hot-hidden" },
     ],
@@ -885,10 +891,10 @@ window.GAME_DATA = {
       ["misaki", "植物園なら、雨の日でも植物の写真がたくさん撮れますね！ ゆっくり見て回れそう"],
       ["yui", "神社で、お守り袋を自分で作れるなんて知らなかったです！ 形に残るし、すっごく思い出になる"],
       ["me", "はい！ お2人の話を聞いて、選んでみました"],
-      ["misaki", "雨だからどうしようかと思ってたけど、楽しみになってきた！"],
+      ["misaki", "雨だからどうしようかと思ってたけど、楽しみになってきた！", { face: "happy" }],
       ["yui", "私たちの話、ちゃんと聞いてくれてありがとうございます！"],
       ["sys", "2人はうれしそうに顔を見合わせた。"],
-      ["misaki", "じゃあ、明日は朝ごはんを食べたら出発しよう！"],
+      ["misaki", "じゃあ、明日は朝ごはんを食べたら出発しよう！", { face: "happy" }],
       ["yui", "うん！"],
       ["mom", "ふふ、喜んでもらえてよかったね"],
       ["me", "うん！ ちょっと緊張したけど、うまくいってよかった！"],
@@ -902,7 +908,7 @@ window.GAME_DATA = {
   /* ---------- NORMAL END ---------- */
   normal: {
     unsatisfied: {
-      misaki: [["misaki", "ありがとうございます。……写真を撮れる自然の場所があったら、もっとうれしかったかも"]],
+      misaki: [["misaki", "ありがとうございます。……写真を撮れる自然の場所があったら、もっとうれしかったかも", { face: "sad" }]],
       yui: [["yui", "ありがとうございます！ 何か形に残る思い出があったらよかったけど"]],
     },
     after: [

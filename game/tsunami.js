@@ -15,6 +15,9 @@
   const T = window.TSUNAMI_DATA;
   if (!K || !T) return;
   const esc = K.esc;
+  // 会話は土砂災害編と同じように1文字ずつ出す（Ver.5.5〜。それまでは全文を一度に）
+  const talk = (lines, done, opts) => K.dialogue(lines, done, Object.assign({}, opts, { instant: false }));
+  const talkSegments = (segs, done, opts) => K.dialogueSegments(segs, done, Object.assign({}, opts, { instant: false }));
   const FAC = Object.keys(T.facilities);
   const PHOTOS = T.sns.photos;
   const CAST = ["wataru"];
@@ -98,7 +101,7 @@
     logScene("intro");
     // ワタルは、はじめて話すところから出す（Ver.4.9〜）。ドアの音はその行で鳴らす（Ver.5.4〜「（ドアが開く音）」の行はなくした）
     const enter = Math.max(0, T.intro.findIndex((l) => l[0] === "wataru"));
-    K.dialogueSegments(
+    talkSegments(
       [
         { cast: [], lines: T.intro.slice(0, enter) },
         { cast: CAST, lines: T.intro.slice(enter) },
@@ -170,7 +173,7 @@
     const o = (text, ended) => sk({ scene: T.scenes.flashback, bg: "lobby-dim", cls: "flashback ts-call-talk", cast: [], extra: callPhone(C, text, ended) });
     K.actions.go = () => {
       K.stopLoopSe();
-      K.dialogue(C.lines, () => K.dialogue(C.after, () => fadeBack(afterCall, T.sounds.flashOut), o(C.ended, true)), o(C.talking));
+      talk(C.lines, () => talk(C.after, () => fadeBack(afterCall, T.sounds.flashOut), o(C.ended, true)), o(C.talking));
     };
   }
   // 回想から現実に戻る（Ver.5.1〜 回想に入るときも）：画面がやわらかく白くかすんで、次の場面がにじみ出る。
@@ -179,9 +182,26 @@
   function fadeBack(next, se) {
     K.bgmOff(); // 会話のデータで止めていなくても、回想に入るときには止める
     if (se) K.playSe(se);
+    let foot = null;
+    haze(
+      () => {
+        next();
+        foot = document.querySelector("#screen .footer");
+        if (foot) foot.classList.add("ts-wait");
+      },
+      () => foot && foot.classList.replace("ts-wait", "ts-appear")
+    );
+  }
+  // 場面をやわらかく切り替える（白くかすんで、次の場面がにじみ出る。合計 約1.8秒）。回想の出入り（fadeBack）に使う。
+  // next：かすみきったところで次の場面を描く。done：かすみが晴れきったら呼ぶ
+  function haze(next, done) {
     const app = document.getElementById("app");
     const reduce = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
-    if (!app || reduce) return next();
+    if (!app || reduce) {
+      next();
+      if (done) done();
+      return;
+    }
     const f = document.createElement("div");
     f.className = "ts-fade";
     f.setAttribute("aria-hidden", "true");
@@ -190,24 +210,74 @@
     f.classList.add("in");
     setTimeout(() => {
       next();
-      const foot = document.querySelector("#screen .footer");
-      if (foot) foot.classList.add("ts-wait");
       f.classList.add("out");
       setTimeout(() => {
         f.remove();
-        if (foot) foot.classList.replace("ts-wait", "ts-appear");
+        if (done) done();
       }, 1300);
     }, 650);
+  }
+  // 場面を重ねて切り替える（Ver.5.5〜）：今の画面の写しを上に重ね、下に次の場面を描いてから、
+  // 写しをゆっくり消す。画面全体が白く明るくなることはない。マップと SNSの写真の行き来に使う（回想の出入りは haze）。
+  // next：次の場面を描く。done：切り替わりきったら呼ぶ
+  function crossfade(next, done) {
+    const app = document.getElementById("app");
+    const reduce = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (!app || reduce) {
+      next();
+      if (done) done();
+      return;
+    }
+    const f = document.createElement("div");
+    f.className = "ts-xfade";
+    f.setAttribute("aria-hidden", "true");
+    const pairs = [];
+    ["bg", "screen"].forEach((id) => {
+      const orig = document.getElementById(id);
+      if (!orig) return;
+      const c = orig.cloneNode(true);
+      pairs.push([orig, c]);
+      f.appendChild(c);
+    });
+    // スクロールの位置は写しにも移す。写しの id は見た目（#bg・#screen の CSS）のために残す。
+    // 写しは #app のいちばん後ろに置くので、getElementById などは今までどおり本物の画面を見つける
+    const scrolls = [];
+    pairs.forEach(([o, c]) => {
+      const os = [o, ...o.querySelectorAll("*")];
+      const cs = [c, ...c.querySelectorAll("*")];
+      os.forEach((el, k) => {
+        if (el.scrollTop || el.scrollLeft) scrolls.push([cs[k], el.scrollTop, el.scrollLeft]);
+      });
+    });
+    app.appendChild(f);
+    scrolls.forEach(([el, t, l]) => {
+      el.scrollTop = t;
+      el.scrollLeft = l;
+    });
+    next();
+    void f.offsetWidth;
+    f.classList.add("out");
+    setTimeout(() => {
+      f.remove();
+      if (done) done();
+    }, 900);
   }
   function afterCall() {
     logScene("lobby");
     const o = sk({ scene: T.scenes.intro, bg: "lobby", cast: CAST });
     // ワタルさんがスマホの画面を見せるところは、立ち絵の代わりにスマホの画面（SNSの写真①）を出す（Ver.5.1〜）
-    K.dialogue(
+    talk(
       T.afterCall,
       () => {
         startSlides();
-        K.dialogue(T.showPost, mission, Object.assign({}, o, { cls: "ts-call-talk", cast: [], extra: postPreview() }));
+        talk(T.showPost, mission, Object.assign({}, o, { cls: "ts-call-talk", cast: [], extra: postPreview() }));
+        // スマホを取り出す音（衣擦れ）を鳴らし、鳴り終わってから吹き出しを出す（Ver.5.5〜）
+        K.playSe(T.sounds.phoneOut);
+        const foot = document.querySelector("#screen .footer");
+        if (foot) {
+          foot.classList.add("ts-wait");
+          setTimeout(() => foot.classList.replace("ts-wait", "ts-appear"), T.sounds.phoneOutMs || 800);
+        }
       },
       o
     );
@@ -270,19 +340,47 @@
         <div class="sp-slides">${slides}</div>
       </div>`;
   }
-  function mission() {
+  // 本日のおしごとのカード（Ver.5.5〜。それまでは「依頼開始」）。土砂災害編と同じように、
+  // 上におしごとの見出し、まん中に遊び方（T.howto.steps。ページ数はそのまま steps の数）を出す
+  function mission(page) {
     stopSlides();
     const M = T.mission;
+    const H = T.howto || { steps: [] };
+    const n = H.steps.length;
+    const i = Math.min(page || 0, Math.max(0, n - 1));
+    const st = H.steps[i];
+    const last = i >= n - 1;
+    if (page === undefined) U.howSeen = false; // カードをはじめて出したとき（ページをめくったときは page が数字）
+    if (last) U.howSeen = true; // 最後のページまで見た
     U.viewKey = "mission";
     K.render({
       scene: T.scenes.intro,
       bg: "lobby-dim",
-      body: `<div class="mission big ts-mission">
+      cls: n ? "howto-screen" : "",
+      body: n
+        ? `<div class="mission big howto ts-mission">
+          <div class="howto-mission">
+            <span class="mission-tag">${esc(M.tag)}</span>
+            <p class="mission-title">${esc(M.title)}</p>
+          </div>
+          <span class="mission-tag">${esc(H.tag)} ${i + 1} / ${n}</span>
+          <div class="howto-icon" aria-hidden="true">${esc(st.icon)}</div>
+          <p class="mission-title">${esc(st.title)}</p>
+          <p class="howto-text">${esc(st.text)}</p>
+          <div class="howto-dots" aria-hidden="true">${H.steps.map((_, k) => `<span class="${k === i ? "on" : ""}"></span>`).join("")}</div>
+        </div>`
+        : `<div class="mission big ts-mission">
           <span class="mission-tag">${esc(M.tag)}</span>
           <p class="mission-title">${esc(M.title)}</p>
         </div>`,
-      footer: `<button class="btn primary" data-act="go" data-autofocus>${esc(M.button)}</button>`,
+      // 下のボタン（Ver.5.5〜）：いちばん下に「調査を始める」、その上にページの「次へ」（最後のページでは「もどる」）。
+      // 「調査を始める」は、遊び方を最後のページまで見るまで押せない
+      footer: `${n > 1 ? (last ? `<button class="btn ts-how-page" data-act="howBack">${esc(H.back)}</button>` : `<button class="btn ts-how-page" data-act="howNext" data-autofocus>${esc(H.next)}</button>`) : ""}
+        <button class="btn primary" data-act="go"${U.howSeen ? " data-autofocus" : " disabled"}>${esc(M.button)}</button>`,
     });
+    if (page === undefined) K.playSe((window.INN_GAME || {}).missionSe); // カードが出たときの音（Ver.5.5〜）。ページをめくったときは鳴らさない
+    K.actions.howBack = () => mission(i - 1);
+    K.actions.howNext = () => mission(i + 1);
     K.actions.go = () => {
       // 調査の曲に切り替える（タイトルからの曲は少しずつ止める。Ver.5.3〜）
       K.bgmOff();
@@ -295,8 +393,7 @@
       mapView();
       sayOver(T.mapUi.introLead, () => {
         U.mapIntro = false;
-        openStory(mapView, 0);
-        sayOver(T.mapUi.snsLead);
+        openStory(mapView, 0, () => sayOver(T.mapUi.snsLead)); // 写真に切り替わりきってから、調べ方のひとこと
       });
     };
   }
@@ -304,6 +401,13 @@
   // 今の画面の上に、会話と同じ形の枠（心の声）を出す。画面のどこをタッチしても次へ。出ている間はほかの操作はできない
   // who：話す人（省くと心の声）。主人公が声に出して言うときは "me"
   function sayOver(text, done, who) {
+    // 文を [ ] で並べると、タッチごとに1つずつ出す（Ver.5.5〜）。1つだけのときは今までどおり
+    if (Array.isArray(text)) {
+      const rest = text.filter((t) => t);
+      if (!rest.length) return done && done();
+      if (rest.length === 1) return sayOver(rest[0], done, who);
+      return sayOver(rest[0], () => sayOver(rest.slice(1), done, who), who);
+    }
     const scr = document.getElementById("screen");
     if (!scr) return done && done();
     const old = scr.querySelector(".ts-voice");
@@ -313,15 +417,18 @@
       "beforeend",
       `<div class="ts-voice" role="dialog" aria-label="${esc(text)}"><button class="textbox ${ch ? "" : "think"} ts-voice-box" data-autofocus>
         ${ch ? `<span class="speaker" style="--c:${ch.color}">${esc(ch.name)}</span>` : ""}
-        <span class="line">${esc(text)}</span><span class="tap">タップで次へ ▼</span></button></div>`
+        <span class="line" aria-label="${esc(text)}"><span class="typed"></span><span class="untyped" aria-hidden="true">${esc(text)}</span></span><span class="tap">タップで次へ ▼</span></button></div>`
     );
     const el = scr.querySelector(".ts-voice");
     const btn = el.querySelector("button");
+    btn.classList.add("typing");
     btn.focus({ preventScroll: true });
+    const typing = K.typeVoice(btn, text); // 1文字ずつ出す（Ver.5.5〜）。途中でタッチしたら、まず全文を出す
     let closed = false;
     el.addEventListener("click", (e) => {
       e.stopPropagation();
       if (closed) return;
+      if (typing.running()) return typing.finish();
       closed = true;
       el.remove();
       if (done) done();
@@ -376,12 +483,13 @@
   function storyHead(p) {
     return `<div class="story-head"><span class="sns-icon" aria-hidden="true">コ</span><span><b>${esc(T.sns.user)}</b><small>${esc(T.sns.handle)}・${esc(p.time)}</small></span><span class="sns-app">${esc(T.sns.app)}</span></div>`;
   }
-  function openStory(ret, index) {
+  // SNSの写真を開く。前の画面からゆっくり重ねて切り替える（Ver.5.5〜 crossfade）。after：切り替わりきったら呼ぶ
+  function openStory(ret, index, after) {
     recordOpen("sns");
     U.storyRet = ret || U.current;
     if (index !== undefined) U.story = index;
     U.zoom = false;
-    storyView();
+    crossfade(storyView, after);
   }
   function storyView() {
     const P = T.sns;
@@ -397,6 +505,8 @@
       .join("");
     U.viewKey = "sns";
     K.render({
+      // やること（Ver.5.5〜。マップの画面と同じ、いちばん上の欄。data-tsunami.js の sns.task。空にすると出さない）
+      task: P.task || "",
       noTop: true,
       bg: "dark",
       cls: "story-view",
@@ -424,36 +534,70 @@
       storyView();
     };
     a.clue = clueView;
-    a.back = () => {
-      U.viewKey = null;
-      (U.storyRet || mapView)();
-    };
-    bindSwipe(document.getElementById("storyPhoto"));
+    // 「マップへ」：開くときと同じように、重ねて切り替えて戻る（Ver.5.5〜 crossfade）
+    a.back = () =>
+      crossfade(() => {
+        U.viewKey = null;
+        (U.storyRet || mapView)();
+      });
+    bindSwipe(document.querySelector("#screen .story-stage"));
+    placeFloatBtns();
+    // スワイプで切り替えたときは、写真を横からすべりこませる（Ver.5.5〜）
+    const ph = document.getElementById("storyPhoto");
+    if (ph && U.slide) ph.classList.add(U.slide > 0 ? "slide-next" : "slide-prev");
+    U.slide = 0;
   }
-  function goStory(d) {
+  // BGM のボタンと「◀ 前の画面」を、投稿者の段のすぐ下に置く（Ver.5.5〜。「やること」が2行になっても重ならない）
+  function placeFloatBtns() {
+    const app = document.getElementById("app");
+    const top = document.querySelector("#screen .story-view .story-top");
+    if (!app || !top) return;
+    app.style.setProperty("--story-float", Math.round(top.getBoundingClientRect().bottom - app.getBoundingClientRect().top + 6) + "px");
+  }
+  window.addEventListener("resize", placeFloatBtns);
+  function goStory(d, swiped) {
     const n = U.story + d;
     if (n < 0 || n >= PHOTOS.length) return;
     U.story = n;
     U.zoom = false;
+    U.slide = swiped ? d : 0;
     storyView();
   }
-  // 左右のスワイプで写真を切り替える（拡大中は使わない）
+  // 左右のスワイプで写真を切り替える（拡大中は使わない）。
+  // Ver.5.5〜：写真のまわりも含めて、指でもマウスでもスワイプできる。スワイプしたときは、写真の手がかりのタップにしない
   function bindSwipe(el) {
     if (!el) return;
     let x0 = null;
     let y0 = null;
-    el.addEventListener("touchstart", (e) => {
-      if (U.zoom || e.touches.length !== 1) return;
-      x0 = e.touches[0].clientX;
-      y0 = e.touches[0].clientY;
-    }, { passive: true });
-    el.addEventListener("touchend", (e) => {
-      if (x0 === null) return;
-      const dx = e.changedTouches[0].clientX - x0;
-      const dy = e.changedTouches[0].clientY - y0;
+    let swiped = false;
+    el.addEventListener("pointerdown", (e) => {
+      swiped = false;
+      if (U.zoom || !e.isPrimary || (e.pointerType === "mouse" && e.button !== 0)) return;
+      x0 = e.clientX;
+      y0 = e.clientY;
+      // 写真の外で指を離しても数える
+      window.addEventListener("pointerup", end, { once: true });
+    });
+    const end = (e) => {
+      if (x0 === null || !el.isConnected) return (x0 = null);
+      const dx = e.clientX - x0;
+      const dy = e.clientY - y0;
       x0 = null;
-      if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) goStory(dx < 0 ? 1 : -1);
-    }, { passive: true });
+      if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy) * 1.3) {
+        swiped = true;
+        const d = dx < 0 ? 1 : -1;
+        const n = U.story + d;
+        if (n >= 0 && n < PHOTOS.length) setTimeout(() => goStory(d, true), 0);
+      }
+    };
+    el.addEventListener("pointercancel", () => (x0 = null));
+    // スワイプのあとに来るクリックは、手がかりを開かないように止める
+    el.addEventListener("click", (e) => {
+      if (!swiped) return;
+      swiped = false;
+      e.stopPropagation();
+      e.preventDefault();
+    }, true);
   }
   // 手がかりを拡大して見る → 調査メモに書く
   function clueView(id) {
@@ -511,27 +655,27 @@
     U.viewKey = "signTalk";
     K.toast(T.sns.added);
     const common = () =>
-      K.dialogue(ST.common, () => {
+      talk(ST.common, () => {
         U.viewKey = null;
         U.demo = true;
         mapView();
       }, opts);
     const quiz = (n) => {
-      if (n >= ST.quiz.length) return K.dialogue(ST.know, common, opts);
+      if (n >= ST.quiz.length) return talk(ST.know, common, opts);
       const q = ST.quiz[n];
       pickScreen(q.blank, "me", q.options, (i) => {
         const right = i === q.answer;
         S.signTalk.quiz.push({ q: n, pick: q.options[i], right, at: now() });
-        K.dialogue(right ? q.right : q.wrong, () => quiz(n + 1), opts);
+        talk(right ? q.right : q.wrong, () => quiz(n + 1), opts);
       }, opts);
     };
-    K.dialogue(ST.ask, () =>
+    talk(ST.ask, () =>
       pickScreen(ST.prompt, "think", ST.choices.map((x) => x.label), (i) => {
         const ch = ST.choices[i];
         S.signTalk.choice = ch.id;
         logScene("signTalk:" + ch.id);
         if (ch.id === "know") return quiz(0);
-        K.dialogue(ST.unknown, () => signExplain(zoom, () => K.dialogue(ST.explained, common, opts)), opts);
+        talk(ST.unknown, () => signExplain(zoom, () => talk(ST.explained, common, opts)), opts);
       }, opts), opts);
   }
   // 会話の中で選ぶ画面（下の枠に問いかけ、その上に選択肢）。who：枠の話し手（think は心の声）
@@ -628,7 +772,9 @@
   // 施設の防災標識（と「施設の種類」の（津波避難ビル）などの注記）は、写真の標識（p1_sign）を調べてから見られる（Ver.4.6〜）
   const signsKnown = () => hasClue(T.mapUi.filters.sign.clue);
   // 施設の一覧と照らし合わせは、写真の手がかりを1つ見つけてから出す（Ver.4.6〜）
-  const listShown = () => Object.values(T.mapUi.filters).some((f) => hasClue(f.clue));
+  // 施設マップの題・ピン・施設の一覧は、写真①の標識を調べてクイズ（signTalk）を終えるまで出さない（Ver.5.5〜）
+  const pinsShown = () => signsKnown();
+  const listShown = () => pinsShown() && Object.values(T.mapUi.filters).some((f) => hasClue(f.clue));
   // 行けるのは、写真の手がかりで1つに絞りこめた施設（正解の浜通り公民館）だけ（Ver.4.8〜）
   const canGo = (k) => matchCount() === 1 && !misses(k).length;
   function facCard(k) {
@@ -689,13 +835,15 @@
     const t = setTimeout(fin, reduce ? 0 : ms);
     blk.addEventListener("click", fin);
   }
+  const PIN_IN_MS = 1600; // 絞り込みの前に、ピンと施設名が出てくる時間（style.css の .ts-demo-sheet の遅れと合わせる）
   function mapView() {
     S.place = "map";
     const M = T.mapUi;
     const demo = !!U.demo;
     U.demo = false;
     // 新しく使えるようになった条件だけ、候補が薄くなる動きを見せる
-    const fresh = Object.entries(M.filters).filter(([key, f]) => hasClue(f.clue) && !U.dimShown[key]);
+    // ピンを出す前（標識のクイズの前）に見つけた手がかりは、ピンが出てから一緒に絞り込む
+    const fresh = pinsShown() ? Object.entries(M.filters).filter(([key, f]) => hasClue(f.clue) && !U.dimShown[key]) : [];
     const animate = fresh.length > 0 && U.viewKey !== "map";
     fresh.forEach(([key]) => (U.dimShown[key] = true));
     const list = FAC.map((k) => {
@@ -711,7 +859,7 @@
     exRender(
       "map",
       `<div class="map-sheet ts-map-sheet">
-         <div class="ts-map-head"><p class="map-title">${esc(M.title)}</p>${timeChip()}</div>
+         <div class="ts-map-head"><p class="map-title">${pinsShown() ? esc(M.title) : ""}</p>${timeChip()}</div>
          <div class="map-box">${townMap(animate)}</div>
          ${listShown() ? `${filterBox(demo)}
          <div class="ts-fac-list" role="group" aria-label="施設">${list}</div>` : ""}
@@ -725,10 +873,13 @@
     if (demo || (animate && sayOne)) {
       if (n === 1) U.oneShown = true;
       if (demo) {
-        const box = document.querySelector("#screen .ts-filter");
-        if (box) box.scrollIntoView({ block: "start" });
+        // ピンと施設名が出きってから、照らし合わせの欄までスクロールして絞り込みを見せる（Ver.5.5〜）
+        setTimeout(() => {
+          const box = document.querySelector("#screen .ts-demo-sheet .ts-filter");
+          if (box) box.scrollIntoView({ block: "start", behavior: "smooth" });
+        }, PIN_IN_MS);
       }
-      afterDemo(demo ? 3600 : 1500, n === 1 ? M.demo.one : fill(M.demo.some, { n }));
+      afterDemo(demo ? 3600 + PIN_IN_MS : 1500, n === 1 ? M.demo.one : fill(M.demo.some, { n }));
     } else if (!U.mapIntro && !U.leadSaid) {
       // ガイドの文は、はじめてマップに戻ったときに1回だけセリフで出し、そのあとはヒントボタン（💡）から見る（Ver.5.3〜）
       U.leadSaid = true;
@@ -757,7 +908,7 @@
     logScene("fac:" + k);
     U.viewKey = null;
     setScene("ts-fac", "", []);
-    K.dialogue(T.arrive.right, () => K.transition(T.arrive.toFork, forkStart), talkOpts(placeTop(f.name, "")));
+    talk(T.arrive.right, () => K.transition(T.arrive.toFork, forkStart), talkOpts(placeTop(f.name, "")));
   }
   /* ---------------- 分かれ道（2択） ---------------- */
   function forkStart() {
@@ -833,13 +984,13 @@
       // 道A（正解）：写真④はなくしたので、景色の背景と見比べは出さない（Ver.4.9〜）
       setScene("ts-road-a", "", []);
       const extra = placeTop(T.straight.name, "");
-      return K.dialogue(T.straight.right, () => K.transition(T.straight.toBench, toGreenway), talkOpts(extra));
+      return talk(T.straight.right, () => K.transition(T.straight.toBench, toGreenway), talkOpts(extra));
     }
     // 道B（まちがい）：景色の背景と写真④との見比べは出さない（Ver.4.8〜）
     setScene("ts-road-b", "", []);
     const extra = placeTop(T.tower.name, "");
     addWrong("road:tower");
-    K.dialogue(T.tower.wrong, () => (needRescue() ? rescue() : K.transition(T.tower.back, forkView)), talkOpts(extra));
+    talk(T.tower.wrong, () => (needRescue() ? rescue() : K.transition(T.tower.back, forkView)), talkOpts(extra));
   }
 
   /* ---------------- 浜通り緑道 ---------------- */
@@ -858,7 +1009,7 @@
     logScene("rescue");
     U.viewKey = null;
     K.loopSe(T.sounds.ring); // 「（着信音）」から、電話に出るまでバイブの音（Ver.5.2〜）
-    K.dialogue(
+    talk(
       [["sys", "（着信音）"], ["wataru", R.ring]],
       () => {
         K.render({
@@ -870,7 +1021,7 @@
         });
         K.actions.go = () => {
           K.stopLoopSe();
-          K.dialogue(
+          talk(
             R.lines,
             () => {
               K.render({
@@ -879,6 +1030,7 @@
                 body: `<div class="mission big ts-mission"><span class="mission-tag">依頼更新</span><p class="mission-title">${esc(T.tasks.called)}</p></div>`,
                 footer: `<button class="btn primary" data-act="go" data-autofocus>${esc(R.go)}</button>`,
               });
+              K.playSe((window.INN_GAME || {}).missionSe); // 依頼更新のカードも同じ音（Ver.5.5〜）
               K.actions.go = () =>
                 K.transition(R.move, () => {
                   S.time += T.timeCost.move;
@@ -902,7 +1054,7 @@
     U.viewKey = null;
     setScene("ts-bench-koki", sceneArt("bench", true), []);
     const lines = [...T.found, ...(S.ending === "good" ? T.reunionGood : T.reunionNormal)];
-    K.dialogue(lines, endCard, { scene: T.scenes.ending, bg: "town", cast: ["wataru", "koki"] });
+    talk(lines, endCard, { scene: T.scenes.ending, bg: "town", cast: ["wataru", "koki"] });
   }
   function endCard() {
     const E = T.endings;
@@ -987,6 +1139,7 @@
         <div class="row wrap">
           <button class="btn" data-d="cur">現在のログJSON</button>
           <button class="btn" data-d="all">全ログJSON</button>
+          <button class="btn" data-d="pos">位置合わせモード</button>
           <button class="btn primary" data-d="close" data-m="no">閉じる</button>
         </div>
       </div>`;
@@ -994,6 +1147,10 @@
     ov.addEventListener("click", (e) => {
       const d = e.target.closest("[data-d]");
       if (!d) return;
+      if (d.dataset.d === "pos") {
+        ov.remove();
+        K.openPosAdjust();
+      }
       if (d.dataset.d === "cur" && S) K.download(S, `amePlanner_tsunami_${S.playId}.json`);
       if (d.dataset.d === "all") K.download(loadLogs(), "amePlanner_tsunami_all_logs.json");
       if (d.dataset.d === "close") ov.remove();
@@ -1174,16 +1331,16 @@
     const X = (v) => (v / 100) * 360;
     const Y = (v) => (v / 100) * 640;
     let s = "";
-    if (o.sign) s += signInScene(o.sign.kind, X(o.sign.x), Y(o.sign.y), X(o.sign.w), answerHz());
-    if (o.plate) s += plateInScene(o.plate.value, X(o.plate.x), Y(o.plate.y), X(o.plate.w));
+    if (o.sign) s += `<g data-ov="sign">${signInScene(o.sign.kind, X(o.sign.x), Y(o.sign.y), X(o.sign.w), answerHz())}</g>`;
+    if (o.plate) s += `<g data-ov="plate">${plateInScene(o.plate.value, X(o.plate.x), Y(o.plate.y), X(o.plate.w))}</g>`;
     if (o.guide && o.guide.board) {
       // 絵の標識を板ごと隠して、その中に誘導標識を置く
       const g = o.guide;
       const gw = X(g.w) * 0.94;
       const gh = (gw * 100) / 260;
-      s += `<rect x="${X(g.x)}" y="${Y(g.y)}" width="${X(g.w)}" height="${Y(g.h)}" rx="4" fill="#f2f1ec" stroke="#c9c6bd" stroke-width="1.5"/>`;
-      s += guideInScene("right", X(g.x) + (X(g.w) - gw) / 2, Y(g.y) + (Y(g.h) - gh) / 2, gw);
-    } else if (o.guide) s += guideInScene("right", X(o.guide.x), Y(o.guide.y), X(o.guide.w));
+      s += `<g data-ov="guide"><rect x="${X(g.x)}" y="${Y(g.y)}" width="${X(g.w)}" height="${Y(g.h)}" rx="4" fill="#f2f1ec" stroke="#c9c6bd" stroke-width="1.5"/>`;
+      s += guideInScene("right", X(g.x) + (X(g.w) - gw) / 2, Y(g.y) + (Y(g.h) - gh) / 2, gw) + `</g>`;
+    } else if (o.guide) s += `<g data-ov="guide">${guideInScene("right", X(o.guide.x), Y(o.guide.y), X(o.guide.w))}</g>`;
     return s;
   }
   function photoArt(n) {
@@ -1259,23 +1416,149 @@
   /* ---------- 施設マップ（Ver.5.2〜：ユーザーの地図の絵の上に、ピンと名前の札を重ねる。1000×1000） ---------- */
   function townMap(animate) {
     const M = T.mapUi;
-    const pins = FAC.map((k) => {
+    if (!pinsShown()) return mapSvg("");
+    const pins = FAC.map((k, idx) => {
       const f = T.facilities[k];
       const ms = misses(k);
       const v = visitOf(k);
-      const w = 260;
-      const h = 86;
-      return `<g class="ts-pin ${U.mapSel === k ? "sel" : ""} ${ms.length ? "dim" : "match"} ${animate && ms.length ? "dim-new" : ""} ${v ? "visited" : ""}" data-act="sel" data-arg="${k}" role="button" tabindex="0" aria-label="${esc(f.name)}">
-        <rect class="tp-hit" x="${f.lx - w / 2}" y="${f.ly - h / 2}" width="${w}" height="${h}"/><circle class="tp-hit" cx="${f.x}" cy="${f.y - 70}" r="64"/>
+      return `<g class="ts-pin ${U.mapSel === k ? "sel" : ""} ${ms.length ? "dim" : "match"} ${animate && ms.length ? "dim-new" : ""} ${v ? "visited" : ""}" data-act="sel" data-arg="${k}" role="button" tabindex="0" aria-label="${esc(f.name)}" style="--d:${(0.3 + idx * 0.12).toFixed(2)}s">${pinInner(k)}</g>`;
+    }).join("");
+    return mapSvg(pins);
+  }
+  // ピン1つの中身（施設の x・y＝ピンの先、lx・ly＝札の中心。位置合わせモードでも描き直す）
+  function pinInner(k) {
+    const f = T.facilities[k];
+    const v = visitOf(k);
+    const w = 260;
+    const h = 86;
+    return `<rect class="tp-hit" x="${f.lx - w / 2}" y="${f.ly - h / 2}" width="${w}" height="${h}"/><circle class="tp-hit tp-hit-pin" cx="${f.x}" cy="${f.y - 70}" r="64"/>
         <path class="tp-drop" transform="translate(${f.x} ${f.y})" d="M0 0 L-33 -50 A40 40 0 1 1 33 -50 Z"/>
         ${v ? `<text class="tp-check" x="${f.x}" y="${f.y - 60}" text-anchor="middle">✓</text>` : `<circle class="tp-dot" cx="${f.x}" cy="${f.y - 74}" r="19"/>`}
         <rect class="tp-label" x="${f.lx - w / 2}" y="${f.ly - h / 2}" width="${w}" height="${h}" rx="34"/>
-        <text class="tp-name" x="${f.lx}" y="${f.ly + 10}" text-anchor="middle">${esc(f.name)}</text></g>`;
-    }).join("");
+        <text class="tp-name" x="${f.lx}" y="${f.ly + 10}" text-anchor="middle">${esc(f.name)}</text>`;
+  }
+  function mapSvg(pins) {
     return `<svg class="map-svg ts-map ts-map-img" viewBox="0 0 1000 1000" role="img" aria-label="花守駅の南側の避難施設マップ（架空の地図）">
-      <image href="${esc(M.image)}" x="0" y="0" width="1000" height="1000"/>
+      <image href="${esc(T.mapUi.image)}" x="0" y="0" width="1000" height="1000"/>
       ${pins}
     </svg>`;
+  }
+
+  /* ---------------- 位置合わせモード（開発用。Ver.5.5〜。script.js の posAdjust に、施設マップと SNSの写真を足す） ---------------- */
+  if (K.posTargets) {
+    const r1 = (v) => Math.round(v * 10) / 10;
+    // 施設マップ：ピンを押すとピンの先（x・y）、名前の札を押すと札（lx・ly）を動かす
+    K.posTargets.push({
+      area: "#screen .ts-map-img .ts-pin",
+      pick(e) {
+        const g = e.target.closest("#screen .ts-map-img .ts-pin");
+        if (!g) return null;
+        const k = g.dataset.arg;
+        const f = T.facilities[k];
+        const label = !!e.target.closest(".tp-label, .tp-name, rect.tp-hit:not(.tp-hit-pin)");
+        const kx = label ? "lx" : "x";
+        const ky = label ? "ly" : "y";
+        let st = null;
+        const redraw = () => document.querySelectorAll(`#screen .ts-pin[data-arg="${k}"]`).forEach((el) => (el.innerHTML = pinInner(k)));
+        return {
+          key: "pin:" + k + ":" + kx,
+          title: `施設マップ：${f.name}（${label ? "名前の札" : "ピンの先"}）`,
+          code: () => `x: ${f.x}, y: ${f.y}, lx: ${f.lx}, ly: ${f.ly}`,
+          note: `data-tsunami.js の facilities.${k} の x・y（ピンの先）と lx・ly（札の中心）を書きかえてください（1000×1000 に対する数値）。ピンを押すとピン、札を押すと札が動きます。`,
+          begin() {
+            const svg = g.ownerSVGElement.getBoundingClientRect();
+            st = { x: f[kx], y: f[ky], s: 1000 / svg.width };
+          },
+          drag(dx, dy) {
+            f[kx] = Math.round(st.x + dx * st.s);
+            f[ky] = Math.round(st.y + dy * st.s);
+            redraw();
+          },
+          sliders: [],
+          select(on) {
+            document.querySelectorAll(`#screen .ts-pin[data-arg="${k}"]`).forEach((el) => el.classList.toggle("pos-sel", on));
+          },
+        };
+      },
+    });
+    // SNSの写真：調べる範囲（clues の x・y・w・h）と、重ねた絵（標識・海抜表示・誘導標識）。写真の上ならどこをドラッグしても、選んでいるものが動く
+    const snsItem = (p, kind, id) => {
+      const photo = document.getElementById("storyPhoto");
+      const img = K.hasImage(p.image);
+      const setName = img ? "imgOverlay" : "overlay";
+      const o = kind === "ov" ? (p[setName] || {})[id] : p.clues.find((c) => c.id === id);
+      if (!o) return null;
+      const keys = ["x", "y", "w"].concat(o.h !== undefined ? ["h"] : []);
+      const redraw = () => {
+        if (kind === "clue") {
+          const b = photo && photo.querySelector(`.clue-spot[data-arg="${id}"]`);
+          if (b) Object.assign(b.style, { left: o.x + "%", top: o.y + "%", width: o.w + "%", height: o.h + "%" });
+        } else if (photo) {
+          const svg = photo.querySelector("svg.story-svg");
+          if (svg) svg.outerHTML = photoSvg(p);
+          photo.querySelector(`[data-ov="${id}"]`)?.classList.add("pos-sel");
+        }
+      };
+      const ovName = { sign: "避難場所の標識", plate: "海抜表示", guide: "誘導標識" };
+      let st = null;
+      const sess = {
+        key: `sns:${p.id}:${kind}:${id}`,
+        title: `写真${"①②③④⑤"[p.id - 1]}：${kind === "clue" ? `調べる範囲「${o.label}」` : `重ねた絵「${ovName[id] || id}」`}`,
+        code: () => `{ ${keys.map((k) => `${k}: ${o[k]}`).join(", ")} }`,
+        note:
+          kind === "clue"
+            ? `data-tsunami.js の sns.photos（写真${p.id}）の clues の「${o.id}」の x・y・w・h を書きかえてください（写真の幅・高さに対する％）。`
+            : `data-tsunami.js の sns.photos（写真${p.id}）の ${setName}.${id} の数値を書きかえてください（写真の幅・高さに対する％。${img ? "画像があるとき" : "仮の絵のとき"}の重ね絵）。`,
+        begin() {
+          const r = photo.getBoundingClientRect();
+          st = { x: o.x, y: o.y, w: r.width, h: r.height };
+        },
+        drag(dx, dy) {
+          o.x = r1(st.x + (dx / st.w) * 100);
+          o.y = r1(st.y + (dy / st.h) * 100);
+          redraw();
+        },
+        sliders: keys
+          .filter((k) => k === "w" || k === "h")
+          .map((k) => ({
+            label: k === "w" ? "幅" : "高さ",
+            min: 2,
+            max: 100,
+            step: 0.5,
+            get: () => o[k],
+            set: (v) => {
+              o[k] = v;
+              redraw();
+            },
+          })),
+        select(on) {
+          if (!photo) return;
+          const el = kind === "clue" ? photo.querySelector(`.clue-spot[data-arg="${id}"]`) : photo.querySelector(`[data-ov="${id}"]`);
+          if (el) el.classList.toggle("pos-sel", on);
+        },
+      };
+      // 同じ写真の中の、ほかに動かせるもの（パネルのボタンで選びなおす）
+      const ovs = Object.keys(p[setName] || {});
+      sess.items = p.clues
+        .map((c) => ({ label: "範囲：" + c.label, on: kind === "clue" && c.id === id, pick: () => snsItem(p, "clue", c.id) }))
+        .concat(ovs.map((n) => ({ label: "絵：" + (ovName[n] || n), on: kind === "ov" && n === id, pick: () => snsItem(p, "ov", n) })));
+      return sess;
+    };
+    K.posTargets.push({
+      area: "#storyPhoto",
+      pick(e, cur) {
+        const photo = e.target.closest("#storyPhoto");
+        if (!photo) return null;
+        const p = PHOTOS[U.story];
+        // 今選んでいるものが同じ写真のものなら、そのまま動かす
+        if (cur && String(cur.key).startsWith(`sns:${p.id}:`)) return cur;
+        const spot = e.target.closest(".clue-spot");
+        if (spot) return snsItem(p, "clue", spot.dataset.arg);
+        const ov = e.target.closest("[data-ov]");
+        if (ov) return snsItem(p, "ov", ov.dataset.ov);
+        return p.clues[0] ? snsItem(p, "clue", p.clues[0].id) : null;
+      },
+    });
   }
 
   /* ---------------- 登録 ---------------- */
