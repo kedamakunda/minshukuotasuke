@@ -430,7 +430,11 @@
       const one = (t, next) => {
         if (!Array.isArray(t)) return sayOver(t, next, who);
         if (t[2] && t[2].areaOnly) areaOnly(); // [話し手, 文, { areaOnly: true }]（Ver.6.0 のあとで）
-        return sayOver(t[1], next, t[0]);
+        const had = !!document.querySelector("#screen .ts-voice-sign");
+        sayOver(t[1], next, t[0]);
+        // [話し手, 文, { sign: true }]：写真①の標識をもう一度出し、災害の種類のマークをオレンジの枠で囲む（Ver.6.1 のあとで）
+        const v = t[2] && t[2].sign && document.querySelector("#screen .ts-voice");
+        if (v) v.insertAdjacentHTML("afterbegin", `<div class="ts-hz-card ts-voice-sign${had ? " stay" : ""}" aria-hidden="true">${signPlates(["area"], "big", answerHz())}</div>`);
       };
       if (rest.length === 1) return one(rest[0], done);
       return one(rest[0], () => sayOver(rest.slice(1), done, who));
@@ -811,7 +815,7 @@
       body: `<div class="clue-sheet">
           <p class="sheet-tag">${esc(ST.explainTag)}</p>
           ${signPlates(["area"], "big", answerHz())}
-          ${ST.explain.map((t) => `<p class="clue-text">${esc(t)}</p>`).join("")}
+          ${ST.explain.map((t) => `<p class="clue-text">${esc(t).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>")}</p>`).join("")}
           ${T.signNote ? `<p class="small">${esc(T.signNote)}</p>` : ""}
         </div>`,
       footer: `<button class="btn primary" data-act="explained" data-autofocus>${esc(ST.explainNext)}</button>`,

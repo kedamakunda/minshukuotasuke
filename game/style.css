@@ -1837,8 +1837,7 @@ html, body, button, a, [data-act] { -webkit-tap-highlight-color: transparent; }
 .ts-hz-btns { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin: 10px 0; }
 .ts-hz-btn { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 6px 2px; border: 2px solid #c9c6bd; border-radius: 10px; background: #fff; font: inherit; font-size: .68rem; line-height: 1.2; color: #333; cursor: pointer; }
 .ts-hz-btn svg { width: 100%; max-width: 44px; height: auto; display: block; }
-.ts-hz-btn[aria-pressed="true"] { border-color: #38883c; background: #e6f4ea; box-shadow: inset 0 0 0 2px #38883c; }
-.ts-hz-btn[aria-pressed="true"]::after { content: "○ 選んだ"; font-size: .62rem; color: #38883c; font-weight: bold; }
+.ts-hz-btn[aria-pressed="true"] { border-color: var(--orange); background: color-mix(in srgb, var(--orange) 18%, #fff); box-shadow: inset 0 0 0 2px var(--orange); font-weight: bold; } /* 選んでいるものはオレンジで見せる（Ver.6.1 のあとで。「○ 選んだ」の文字はなくした） */
 .ts-hz-ok { width: 100%; }
 .ts-hz-ok:disabled { opacity: .45; }
 .ts-hz-prompt { animation: fadeUp .25s ease; }
@@ -1929,3 +1928,16 @@ html, body, button, a, [data-act] { -webkit-tap-highlight-color: transparent; }
 .ts-explore .taskbar .icon-btn, .story-view .taskbar .icon-btn { margin-top: 2px; }
 .ts-explore .taskbar .task, .story-view .taskbar .task { min-height: calc(2 * 1.4em + 16px); } /* 文が1行でも2行分の高さにして、画面を切り替えても段の高さを変えない */
 .pill.sns-note { white-space: nowrap; padding-left: 8px; padding-right: 8px; letter-spacing: 0; font-size: clamp(.9rem, 4.4vw, 1.05rem); } /* 狭い画面でも1行に収め、下のバーの高さを変えない */
+/* 津波編の施設マップ：オレンジのピン（としずくの中の白い丸・✓・ピンを押す範囲）を出さない（Ver.6.1 のあとで。試し。名前の札と標識はそのまま。また出すときはこの行を消す） */
+.ts-map-img .tp-drop, .ts-map-img .tp-dot, .ts-map-img .tp-check, .ts-map-img .tp-hit-pin { display: none; }
+/* 防災標識の説明（「わからない」）は画面の上下のまん中に（Ver.6.1 のあとで。長いときは上からスクロール） */
+.ts-sign-explain .clue-sheet { margin: auto 0; }
+.ts-sign-explain .clue-text b { font-weight: bold; color: var(--ink); }
+/* マップの説明のセリフで、写真①の標識をもう一度出し、災害の種類のマークをオレンジの枠で囲む（{ sign: true }。Ver.6.1 のあとで） */
+.ts-voice:has(.ts-voice-sign) { gap: 8px; background: rgba(0, 0, 0, .45); }
+.ts-voice-sign { margin: auto; width: min(100%, 360px); }
+.ts-voice-sign.stay { animation: none; }
+.ts-voice-sign .ts-sign.with-hz { width: min(80%, 260px) !important; }
+.ts-voice-sign .hz-table { border-radius: 8px; box-shadow: 0 0 0 4px var(--orange); padding: 3px; animation: hzFrame 1s ease .3s both; }
+.ts-voice-sign.stay .hz-table { animation: none; }
+@keyframes hzFrame { from { box-shadow: 0 0 0 4px rgba(235,162,45,0); } to { box-shadow: 0 0 0 4px var(--orange); } }
