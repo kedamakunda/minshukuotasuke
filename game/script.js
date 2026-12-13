@@ -460,7 +460,9 @@
     app.appendChild(b);
   }
 
-  function render({ scene, task, bg, body, footer, noTop, keepScroll, cls }) {
+  let menuExtra = []; // メニューの上に足す項目（{ label, act }。画面ごと。Ver.6.2 のあとで。依頼一覧の「名前を書き換える」）
+  function render({ scene, task, bg, body, footer, noTop, keepScroll, cls, topLeft, menu }) {
+    menuExtra = menu || [];
     backRemember(bg || "paper");
     actions = {};
     // スクロール位置を保つ（同じ画面の中での操作のとき）
@@ -473,7 +475,7 @@
     if (task) {
       top = `<header class="taskbar"><div class="task"><b>${esc(D.explore.taskLabel)}</b>${esc(task)}</div>${tools}</header>`;
     } else if (!noTop) {
-      top = `<header class="topbar"><span class="scene-label">${esc(scene || "")}</span>${tools}</header>`;
+      top = `<header class="topbar">${topLeft || `<span class="scene-label">${esc(scene || "")}</span>`}${tools}</header>`;
     }
     screenEl.innerHTML = `
       <div class="screen ${cls || ""}">
@@ -1200,21 +1202,15 @@
     resetTop();
     bgm.on();
     const G = window.INN_GAME;
+    // 「‹ もどる」の段の右に、ほかの画面と同じ位置でメニュー（☰）。「名前を書き換える」はメニューの中（Ver.6.2 のあとで。それまでは依頼一覧のいちばん上のカード）
     render({
-      noTop: true,
       bg: "title",
+      cls: "menu-screen",
+      topLeft: `<button class="menu-back" data-act="back">${esc(G.menuBack)}</button>`,
+      menu: G.renameBtn ? [{ label: G.renameBtn, act: "rename" }] : [],
       body: `
         <div class="title-wrap">
-          <button class="menu-back" data-act="back">${esc(G.menuBack)}</button>
           <div class="case-list">
-            ${
-              // 名前を書き換える（Ver.5.5〜。依頼一覧のいちばん上。scenarios.js の renameBtn）
-              G.renameBtn
-                ? `<button class="case-card rename-card" data-act="rename"><span class="case-no" aria-hidden="true">✎</span><span class="case-body"><b class="case-title">${esc(G.renameBtn)}</b>${
-                    playerName ? `<span class="case-lock">${esc((G.renameNow || "").replace("{name}", playerName))}</span>` : ""
-                  }</span></button>`
-                : ""
-            }
             ${G.scenarios
               .map((c, i) => {
                 const soon = !!c.soon; // 準備中（Ver.4.6〜）
@@ -1365,6 +1361,7 @@
       `<div class="top-menu">
         <button class="top-menu-shade" data-act="menuClose" aria-label="${esc(M.close)}"></button>
         <div class="top-menu-list" role="menu">
+          ${menuExtra.map((m) => `<button role="menuitem" data-act="menuExtra" data-arg="${esc(m.act)}">${esc(m.label)}</button>`).join("")}
           <button role="menuitem" data-act="menuTitle">${esc(M.restart)}</button>
           <button role="menuitem" data-act="menuMute">${esc(bgm.isMuted() ? M.unmute : M.mute)}</button>
           ${DEV ? `<button role="menuitem" data-act="menuDev">${esc(M.dev)}</button>` : ""}
@@ -1373,6 +1370,10 @@
     );
     const dev = actions.dev;
     actions.menuClose = closeMenu;
+    actions.menuExtra = (act) => {
+      closeMenu();
+      if (actions[act]) actions[act]();
+    };
     actions.menuTitle = () => {
       closeMenu();
       askTitle();

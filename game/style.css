@@ -1941,3 +1941,12 @@ html, body, button, a, [data-act] { -webkit-tap-highlight-color: transparent; }
 .ts-voice-sign .hz-table { border-radius: 8px; box-shadow: 0 0 0 4px var(--orange); padding: 3px; animation: hzFrame 1s ease .3s both; }
 .ts-voice-sign.stay .hz-table { animation: none; }
 @keyframes hzFrame { from { box-shadow: 0 0 0 4px rgba(235,162,45,0); } to { box-shadow: 0 0 0 4px var(--orange); } }
+/* 依頼一覧の「‹ もどる」を緑のボタンに（Ver.6.2 のあとで） */
+.menu-back { display: block; width: fit-content; margin-right: auto; background: var(--primary); color: var(--primary-ink); text-shadow: none; border-radius: 999px; padding: 6px 16px; box-shadow: 0 2px 6px rgba(0,0,0,.2); }
+/* 依頼一覧：「‹ もどる」とメニュー（☰）を上の段に（Ver.6.2 のあとで） */
+.menu-screen .topbar .menu-back { margin: 0; padding-top: 4px; padding-bottom: 4px; } /* ☰ の高さ以下にして、☰ の位置をほかの画面とそろえる */
+/* 写真③の誘導標識のあと、マップで港町マリンビルの名前の札をオレンジで強調する（Ver.6.2 のあとで。そのあともずっと。絞り込みで外れても灰色にしない） */
+.ts-map-img .ts-pin.ts-bldg-mark .tp-label { stroke: var(--orange); stroke-width: 12; fill: #fff3d9; }
+.ts-map-img .ts-pin.ts-bldg-mark .tp-name { font-weight: bold; }
+.ts-pin.ts-bldg-mark.dim { opacity: .85; filter: none; }
+.ts-guide-zoom svg { width: min(92%, 380px); height: auto; display: block; }

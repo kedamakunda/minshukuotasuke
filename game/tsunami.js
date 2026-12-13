@@ -670,13 +670,17 @@
     // 写真①の標識をはじめて見つけたとき：拡大だけ見せて、その画面でワタルさんとの会話になる（説明の注釈は出さない。Ver.4.7〜）
     // 写真①の標識をはじめて見つけたとき：拡大だけ見せて、その画面でワタルさんとのクイズ（signTalk）→ マップで災害を選んで絞り込む（Ver.5.8 のあとで作り直し）
     if (added && S.stage === "choose" && id === T.mapUi.filters.sign.clue) return signTalk(id);
+    // 写真③の誘導標識をはじめて調べたとき：標識の拡大で会話 → マップで港町マリンビルを強調（Ver.6.2 のあとで）
+    if (added && c.guide && T.guideTalk) return guideTalk(id);
     // 拡大しない手がかり（inline。猫など。Ver.6.0 のあとで）：写真の画面のまま、その場所を丸で囲んで心の声で注釈を出す
     if (c.inline) return clueInline(id, added);
     const toMap = added && S.stage === "choose" && Object.values(T.mapUi.filters).some((f) => f.clue === id);
+    // 写真②の海抜をはじめて調べたときは、心の声（mapUi.elevFound）を出して、タッチでマップへ（Ver.6.2 のあとで）
+    const elevFound = toMap && id === T.mapUi.filters.elev.clue && T.mapUi.elevFound && T.mapUi.elevFound.length;
     let detail = "";
     if (c.sign) detail = signPlates([c.sign], "big", answerHz());
     else if (c.plate) detail = `<div class="ts-plate-big">${plateFigure(c.plate)}</div>`;
-    else if (c.guide) detail = `<div class="ts-guide-big">${guideFigure("right")}</div>`;
+    else if (c.guide) detail = `<div class="ts-guide-big">${guideFigure(GDIR())}</div>`;
     U.viewKey = "clue";
     K.render({
       noTop: true,
@@ -693,7 +697,9 @@
           <p class="clue-memo ${added ? "new" : ""}">📒 ${esc(added ? T.sns.added : T.sns.again)}</p>
         </div>`,
       // マップに使う手がかり：ボタンは出さず、説明を読み終えて下の会話の枠をタッチすると、そのままマップへ戻って反映する
-      footer: toMap
+      footer: elevFound
+        ? ""
+        : toMap
         ? `<button class="textbox ts-read-next" data-act="toMap" data-autofocus><span class="line">${esc(T.sns.reflect)}</span><span class="tap" aria-hidden="true">▼</span></button>`
         : `<button class="btn primary" data-act="back" data-autofocus>写真にもどる</button>`,
     });
@@ -704,6 +710,7 @@
       U.viewKey = null;
       mapView();
     };
+    if (elevFound) sayOver(T.mapUi.elevFound, K.actions.toMap);
   }
   // 写真の画面のまま、タッチしたところに小さな丸（タッチの残像）を出して、心の声で注釈（c.text）を出す。注釈を閉じると丸も消える
   function clueInline(id, added) {
@@ -767,6 +774,27 @@
         if (ch.id === "know") return quiz(0);
         talk(ST.unknown, () => signExplain(zoom, () => talk(ST.explained, common, opts)), opts);
       }, opts), opts);
+  }
+  // 写真③の誘導標識をはじめて調べたとき（Ver.6.2 のあとで）：signTalk と同じ形（平らな標識の拡大＋後ろにSNSの画面を暗くして）で会話。
+  // マップの場面（stage choose）なら、マップに戻って港町マリンビルを強調し（U.bldgMark。そのあともずっと）、mapLines を出す。ほかの場面では写真に戻る
+  function guideTalk(id) {
+    const GT = T.guideTalk;
+    const c = T.clues[id];
+    const zoom = `<div class="ts-sign-zoom ts-guide-zoom">${guideFigure(GDIR())}</div>`;
+    snsBackdrop();
+    const opts = { scene: T.scenes.search, bg: "snsback", cls: "ts-talk ts-sign-talk", cast: [], extra: zoom };
+    logScene("guideTalk");
+    U.viewKey = "guideTalk";
+    if (c.memo) K.toast(T.sns.added);
+    talk(GT.lines, () => {
+      snsBackdrop(false);
+      U.viewKey = null;
+      if (S.stage !== "choose") return storyView();
+      U.bldgMark = true;
+      U.bldgTalk = true;
+      U.leadSaid = true; // ガイドのセリフは重ねない
+      mapView();
+    }, opts);
   }
   // SNSの写真の画面の写しを背景の層に置く（off：false で消す）。写しは押せず、id と data-act は消す
   function snsBackdrop(on = true) {
@@ -1055,7 +1083,9 @@
     // 絞り込んだ結果のひとこと（写真①の標識のアニメーションのあと。または候補が1つになったとき。1つになったときは1回だけ）
     const n = matchCount();
     const sayOne = n === 1 && !U.oneShown;
-    if (demo || (animate && sayOne)) {
+    // 標識で絞り込んだあとに、写真②の海抜で絞り込んだとき（Ver.6.2 のあとで）：「3.0mって書いてあるから…」→ 1つなら「…！場所が一つに絞られたぞ」…
+    const elevNow = !demo && animate && fresh.some(([key]) => key === "elev");
+    if (demo || (animate && (sayOne || elevNow))) {
       if (n === 1) U.oneShown = true;
       if (demo) {
         // ピンと施設名が出きってから、照らし合わせの欄までスクロールして絞り込みを見せる（Ver.5.5〜）
@@ -1074,7 +1104,19 @@
           U.mapSel = FAC.find((k) => !misses(k).length);
           mapView();
         }, "me");
-      afterDemo(demo ? 3600 + PIN_IN_MS : 1500, n === 1 ? M.demo.one : n === 0 ? M.demo.none : fill(M.demo.some, { n }), n === 1 ? ready : n > 1 ? more : null);
+      // 海抜のときは「よし、行ってみよう」を言わずに、すぐ「ここへ行く」を出す
+      const goNow = () => {
+        U.goReady = true;
+        U.leadSaid = true;
+        U.mapSel = FAC.find((k) => !misses(k).length);
+        mapView();
+      };
+      if (elevNow) afterDemo(1500, [["me", M.elevVoice], ...(n === 1 ? M.elevOne || [] : [])], n === 1 ? goNow : n > 1 ? more : null);
+      else afterDemo(demo ? 3600 + PIN_IN_MS : 1500, n === 1 ? M.demo.one : n === 0 ? M.demo.none : fill(M.demo.some, { n }), n === 1 ? ready : n > 1 ? more : null);
+    } else if (U.bldgTalk && !animate) {
+      // 写真③の誘導標識のあと（Ver.6.2 のあとで）：港町マリンビルを強調したマップで、ひとこと
+      U.bldgTalk = false;
+      sayOver(T.guideTalk.mapLines);
     } else if (signHold() && U.hzIntro && !U.hzAsked) {
       // クイズのあとマップに移ったら（Ver.5.8 のあとで）：ピンが出てから説明のセリフ → 写真①の標識の場所が対応する災害を選ぶ → 選んだとおりに絞り込む
       U.hzAsked = true;
@@ -1087,7 +1129,7 @@
       // 標識より先に海抜を見つけてマップに戻ったとき（Ver.5.8 のあとで）：海抜の地図でひとこと。ガイドの文は出さない
       U.elevSaid = true;
       U.leadSaid = true;
-      sayOver(M.elevVoice, moreVoice);
+      sayOver([["me", M.elevVoice]], moreVoice);
     } else if (!U.mapIntro && !U.leadSaid) {
       // ガイドの文は、はじめてマップに戻ったときに1回だけセリフで出し、そのあとはヒントボタン（💡）から見る（Ver.5.3〜）
       U.leadSaid = true;
@@ -1314,7 +1356,7 @@
             let fig = "";
             if (s.visual) fig = signPlates(s.visual, s.hz ? "big" : "pair", s.hz ? answerHz() : null);
             else if (s.plate) fig = `<div class="ts-plate-big small">${plateFigure(s.plate)}</div>`;
-            else if (s.guide) fig = `<div class="ts-guide-big small">${guideFigure("right")}</div>`;
+            else if (s.guide) fig = `<div class="ts-guide-big small">${guideFigure(GDIR())}</div>`;
             return `<section class="reflect"><h3>${esc(s.head)}</h3>${fig}${s.body.map((p) => `<p>${esc(p)}</p>`).join("")}</section>`;
           })
           .join("")}
@@ -1502,13 +1544,17 @@
   function plateInScene(value, x, y, w) {
     return `<g transform="translate(${x} ${y}) scale(${w / 100})">${plateInner(value)}</g>`;
   }
-  // 津波避難ビル（Ver.5.8 のあとで。それまではタワー）への誘導標識（図記号＋名称＋矢印＋距離）。dir：right / up
+  // 写真③の誘導標識の矢印の向き（data-tsunami.js の guideSign.arrow。Ver.6.2 のあとで左に）
+  const GDIR = () => T.guideSign.arrow || "right";
+  // 津波避難ビル（Ver.5.8 のあとで。それまではタワー）への誘導標識（図記号＋名称＋矢印＋距離）。dir：right / left / up
   function guideInner(dir) {
     const G = T.guideSign;
     const arrow =
       dir === "up"
         ? `<path d="M226 70 V30 M212 44 L226 28 L240 44" stroke="#fff" stroke-width="9" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`
-        : `<path d="M204 50 H244 M230 36 L246 50 L230 64" stroke="#fff" stroke-width="9" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`;
+        : dir === "left"
+          ? `<path d="M246 50 H206 M220 36 L204 50 L220 64" stroke="#fff" stroke-width="9" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`
+          : `<path d="M204 50 H244 M230 36 L246 50 L230 64" stroke="#fff" stroke-width="9" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`;
     return `<rect width="260" height="100" rx="6" fill="${GREEN}"/>
       <g transform="translate(8 8) scale(.84)"><rect x="-3" y="-3" width="106" height="106" rx="4" fill="#fff"/>${pictoInner(G.picto || "tsunami")}</g>
       <text x="150" y="44" text-anchor="middle" font-size="20" font-weight="bold" fill="#fff" textLength="${Math.min(100, G.name.length * 20)}" lengthAdjust="spacingAndGlyphs">${esc(G.name)}</text>
@@ -1516,7 +1562,7 @@
       <text x="148" y="88" text-anchor="middle" font-size="18" font-weight="bold" fill="#fff">${esc(dir === "up" ? "150m" : G.dist)}</text>${arrow}`;
   }
   function guideFigure(dir) {
-    return `<svg viewBox="-4 -4 268 108" role="img" aria-label="${esc(T.guideSign.name)}への誘導標識（矢印は${dir === "up" ? "まっすぐ" : "右"}）">${guideInner(dir)}</svg>`;
+    return `<svg viewBox="-4 -4 268 108" role="img" aria-label="${esc(T.guideSign.name)}への誘導標識（矢印は${dir === "up" ? "まっすぐ" : dir === "left" ? "左" : "右"}）">${guideInner(dir)}</svg>`;
   }
   function guideInScene(dir, x, y, w) {
     return `<g transform="translate(${x} ${y}) scale(${w / 260})">${guideInner(dir)}</g>`;
@@ -1660,8 +1706,8 @@
       const gw = X(g.w) * 0.94;
       const gh = (gw * 100) / 260;
       s += `<g data-ov="guide"><rect x="${X(g.x)}" y="${Y(g.y)}" width="${X(g.w)}" height="${Y(g.h)}" rx="4" fill="#f2f1ec" stroke="#c9c6bd" stroke-width="1.5"/>`;
-      s += guideInScene("right", X(g.x) + (X(g.w) - gw) / 2, Y(g.y) + (Y(g.h) - gh) / 2, gw) + `</g>`;
-    } else if (o.guide) s += `<g data-ov="guide">${guideInScene("right", X(o.guide.x), Y(o.guide.y), X(o.guide.w))}</g>`;
+      s += guideInScene(GDIR(), X(g.x) + (X(g.w) - gw) / 2, Y(g.y) + (Y(g.h) - gh) / 2, gw) + `</g>`;
+    } else if (o.guide) s += `<g data-ov="guide">${guideInScene(GDIR(), X(o.guide.x), Y(o.guide.y), X(o.guide.w))}</g>`;
     return s;
   }
   function photoArt(n) {
@@ -1710,7 +1756,7 @@
     if (key === "fork") {
       if (!img) art = photoArt(3).replace(cat(178, 420, 0.8, "walk"), "");
       const g = BGD.fork.guide;
-      over = guideInScene("right", AX(g.x), AY(g.y), AX(g.w));
+      over = guideInScene(GDIR(), AX(g.x), AY(g.y), AX(g.w));
     } else if (key === "bench") {
       if (!img)
         art = `<rect y="-50" width="360" height="740" fill="#cfe6f2"/><rect y="200" width="360" height="490" fill="#a3c98e"/><path d="M120 690 Q170 400 200 200 H230 Q240 400 300 690 Z" fill="#d9ccb4"/>
@@ -1744,13 +1790,16 @@
       const fadePre = pre && U.elevFade !== true;
       if (fadePre) U.elevFade = true;
       U.elevFadeNow = fadePre;
-      return mapSvg("", pre, fadePre);
+      // 写真③の誘導標識を先に調べたときは、強調する施設（港町マリンビル）の札だけ出す（Ver.6.2 のあとで）
+      const mk = U.bldgMark && T.guideTalk && T.guideTalk.mark;
+      const only = mk ? `<g class="ts-pin ts-bldg-mark match" aria-label="${esc(T.facilities[mk].name)}">${pinInner(mk)}</g>` : "";
+      return mapSvg(only, pre, fadePre);
     }
     const pins = FAC.map((k, idx) => {
       const f = T.facilities[k];
       const ms = misses(k);
       const v = visitOf(k);
-      return `<g class="ts-pin ${U.mapSel === k ? "sel" : ""} ${ms.length ? "dim" : "match"} ${animate && ms.length ? "dim-new" : ""} ${v ? "visited" : ""}" data-act="sel" data-arg="${k}" role="button" tabindex="0" aria-label="${esc(f.name)}" style="--d:${(0.3 + idx * 0.12).toFixed(2)}s">${pinInner(k)}</g>`;
+      return `<g class="ts-pin ${U.bldgMark && k === T.guideTalk.mark ? "ts-bldg-mark" : ""} ${U.mapSel === k ? "sel" : ""} ${ms.length ? "dim" : "match"} ${animate && ms.length ? "dim-new" : ""} ${v ? "visited" : ""}" data-act="sel" data-arg="${k}" role="button" tabindex="0" aria-label="${esc(f.name)}" style="--d:${(0.3 + idx * 0.12).toFixed(2)}s">${pinInner(k)}</g>`;
     }).join("");
     // 写真②の海抜で絞り込むときから、海抜で色分けした地図に変える（Ver.5.8 のあとで。絞り込む動きのときは、ふわっと切り替える）
     const elev = useClue(M.filters.elev.clue);
@@ -1797,7 +1846,7 @@
   }
   function mapSvg(pins, elev, fade) {
     const E = T.mapUi.elevImage;
-    return `<svg class="map-svg ts-map ts-map-img" viewBox="0 0 1000 1000" role="img" aria-label="花守駅の南側の避難施設マップ（架空の地図）">
+    return `<svg class="map-svg ts-map ts-map-img" viewBox="0 0 1000 1000" role="img" aria-label="花守町の避難施設マップ（架空の地図）">
       <image href="${esc((U.mapIntro && T.mapUi.rangeImage) || T.mapUi.image)}" x="0" y="0" width="1000" height="1000"/>
       ${elev && E ? `<image class="ts-elev-map ${fade ? "fade-in" : ""}" href="${esc(E)}" x="0" y="0" width="1000" height="1000"/>` : ""}
       ${pins}
