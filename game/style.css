@@ -1845,7 +1845,7 @@ html, body, button, a, [data-act] { -webkit-tap-highlight-color: transparent; }
 .ts-hz-cancel { width: 100%; margin-top: 6px; }
 /* 分かれ道の地図（Ver.5.8 のあとで、ユーザーの道の地図の絵に差し替え。1000×1000 の座標） */
 .ts-fork-img .ts-road .rd { stroke: transparent; stroke-width: 40; stroke-linecap: round; }
-.ts-fork-img .ts-road:hover .rd, .ts-fork-img .ts-road:focus .rd { stroke: rgba(255, 214, 110, .75); }
+.ts-fork-img .ts-road:hover .rd-blink, .ts-fork-img .ts-road:focus .rd-blink { stroke: rgba(255, 214, 110, .75); } /* 光らせるのは曲がり角まで（blink の部分。Ver.6.3 のあとで） */
 .ts-fork-img .ts-road .hit { stroke-width: 110; }
 .ts-fork-img .rd-label text { font-size: 36px; }
 .ts-fork-img .ts-fk-place rect.box { fill: #fff; stroke: #6d6a60; stroke-width: 2; }
@@ -1950,3 +1950,128 @@ html, body, button, a, [data-act] { -webkit-tap-highlight-color: transparent; }
 .ts-map-img .ts-pin.ts-bldg-mark .tp-name { font-weight: bold; }
 .ts-pin.ts-bldg-mark.dim { opacity: .85; filter: none; }
 .ts-guide-zoom svg { width: min(92%, 380px); height: auto; display: block; }
+/* 津波編：手がかりを見つけるまで「マップ」「調査メモ」は押せない見た目（押すと心の声。Ver.6.3 のあとで） */
+.pill.nav-locked { opacity: .45; filter: grayscale(.6); }
+/* 津波編：並べた心の声の2つ目からは、吹き出しをふわっと出さない（切り替わりでチカッとしないように。Ver.6.3 のあとで） */
+.ts-voice.no-anim .ts-voice-box { animation: none; }
+/* 災害を選ぶカード（Ver.6.3 のあとで）：上の標識は図記号と○×だけ（名前を出さない）、下のボタンは名前の文字だけ */
+.ts-hz-pick .ts-hz-card .hz-cell small { display: none; }
+.ts-hz-pick .ts-hz-btn { justify-content: center; min-height: 52px; padding: 6px 1px; font-size: clamp(.62rem, 2.9vw, .78rem); font-weight: bold; letter-spacing: 0; }
+.ts-hz-pick .ts-hz-btns { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.ts-hz-pick .ts-hz-btn span { word-break: keep-all; overflow-wrap: anywhere; } /* 「がけ崩れ・地すべり」などは「・」のあとで折り返す */
+
+/* ヒントボタン（💡）で知らせる（Ver.6.3 のあとで。tsunami.js の showNudge）：点滅させて、下から矢印で示す */
+.taskbar .ts-hint-btn { position: relative; }
+.taskbar .ts-hint-btn.hint-nudge { animation: hintBlink 1s ease-in-out infinite; z-index: 5; }
+.taskbar .ts-hint-btn.hint-nudge::after {
+  content: ""; position: absolute; left: 50%; top: calc(100% + 4px); width: 22px; height: 26px; margin-left: -11px;
+  background: var(--orange);
+  clip-path: polygon(50% 0, 100% 50%, 68% 50%, 68% 100%, 32% 100%, 32% 50%, 0 50%);
+  filter: drop-shadow(0 1px 2px rgba(0,0,0,.4));
+  animation: hintArrow .8s ease-in-out infinite; pointer-events: none;
+}
+@keyframes hintBlink {
+  0%, 100% { background: rgba(0,0,0,.55); box-shadow: 0 0 0 0 rgba(255,200,60,0); }
+  50% { background: #ffd54a; box-shadow: 0 0 0 4px rgba(255,213,74,.55), 0 0 16px 4px rgba(255,213,74,.8); }
+}
+@keyframes hintArrow { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(6px); } }
+@media (prefers-reduced-motion: reduce) {
+  .taskbar .ts-hint-btn.hint-nudge { animation: none; background: #ffd54a; }
+  .taskbar .ts-hint-btn.hint-nudge::after { animation: none; }
+}
+
+/* 右上のメニュー（☰）の外枠はなくす（Ver.6.3 のあとで） */
+.icon-btn.menu-btn { border-color: transparent; }
+/* ヒントボタン：電球の絵（assets/ui/hint.svg）を白い丸のボタンに（Ver.6.3 のあとで） */
+.taskbar .ts-hint-btn { width: 34px; height: 34px; border-radius: 50%; padding: 0; display: grid; place-items: center; background: #fff; border: 0; box-shadow: 0 1px 3px rgba(0,0,0,.35); }
+.taskbar .ts-hint-btn img { width: 20px; height: 20px; display: block; }
+@keyframes hintBlink {
+  0%, 100% { background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.35); }
+  50% { background: #ffd54a; box-shadow: 0 0 0 4px rgba(255,213,74,.55), 0 0 16px 4px rgba(255,213,74,.8); }
+}
+
+/* 標識の拡大と一緒に出す会話（.ts-sign-talk）：選ぶ画面と会話の画面で、標識の大きさと位置を変えない（Ver.6.3 のあとで）。
+   まん中にそろえると選択肢の分だけ標識が上下に動くので、上にそろえて大きさを決めておく */
+.ts-sign-talk .talk-extra { justify-content: flex-start; padding-top: 14px; }
+.ts-sign-talk .ts-sign-zoom { height: auto; max-height: 100%; }
+.ts-sign-talk .ts-sign-zoom .ts-sign-flat { height: min(48vh, 360px); max-height: 100%; }
+/* 本日のおしごとの見出しの下のひとこと（T.mission.lead） */
+.ts-mission .mission-lead { margin: 6px 0 0; font-size: .88rem; line-height: 1.6; font-weight: normal; text-wrap: balance; word-break: auto-phrase; }
+
+/* 会話の行の { photo } で重ねる写真（Ver.6.3 のあとで。津波編の写真②） */
+.talk-screen .content:has(.talk-photo-wrap) { position: relative; }
+.talk-photo-wrap { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; z-index: 3; background: rgba(0,0,0,.35); animation: recallFade .5s ease-out both; }
+.talk-photo { width: min(58%, 240px); padding: 6px; background: #fff; border-radius: 10px; box-shadow: 0 8px 24px rgba(0,0,0,.4); transform: rotate(-2deg); }
+.talk-photo img { display: block; width: 100%; border-radius: 6px; }
+@media (prefers-reduced-motion: reduce) { .talk-photo-wrap { animation: none; } }
+.talk-photo svg { display: block; width: 100%; height: auto; border-radius: 6px; }
+/* 誘導標識の拡大（guideTalk）は、吹き出しより上の空きの上下のまん中に置く（Ver.6.3 のあとで。選ぶ画面がないので動かない） */
+.ts-sign-talk .talk-extra:has(.ts-guide-zoom) { justify-content: center; padding-top: 0; }
+/* 海抜の地図の「5mまで」の範囲（mapUi.elevLowImage）。「3.0mって書いてあるから…」のあいだだけ点滅（Ver.6.3 のあとで） */
+.ts-map-img .ts-elev-low { opacity: 0; pointer-events: none; }
+.ts-map-img.low-blink .ts-elev-low { animation: lowBlink 1.1s ease-in-out infinite; }
+@keyframes lowBlink { 0%, 100% { opacity: 0; } 50% { opacity: .6; } }
+@media (prefers-reduced-motion: reduce) { .ts-map-img.low-blink .ts-elev-low { animation: none; opacity: .45; } }
+/* 防災標識の説明の文の中の \n で改行する（Ver.6.3 のあとで） */
+.ts-sign-explain .clue-text { white-space: pre-line; }
+/* 「よく見てください、この下のマーク」など（sayOver の { sign: true }）：平らな標識の絵の上に、災害の種類のマークを囲む枠だけを足す（Ver.6.3 のあとで） */
+.ts-voice-sign.ts-voice-flat { width: auto; }
+.ts-voice-flat .ts-sign-flat { display: block; height: min(48vh, 360px); width: auto; max-width: 100%; margin: 0 auto; filter: drop-shadow(0 6px 16px rgba(0,0,0,.45)); }
+.ts-voice-flat .ts-hz-frame { fill: none; stroke: var(--orange); stroke-width: 2.6; animation: hzFrameSvg 1s ease .3s both; }
+.ts-voice-flat.stay .ts-hz-frame { animation: none; }
+@keyframes hzFrameSvg { from { stroke-opacity: 0; } to { stroke-opacity: 1; } }
+/* 本日のおしごとのカード：画面全体ではなく、下のボタンより上の空きのまん中に置き、ボタンに重ならないようにする（Ver.6.3 のあとで）。
+   入りきらないときは今までどおり枠の中だけスクロール。下のボタンはカードより前に */
+.howto-screen .content { position: relative; }
+.howto-screen .mission.big.howto { height: min(430px, calc(100% - 20px)); }
+.howto-screen .footer { position: relative; z-index: 2; }
+
+/* 分かれ道の地図（Ver.6.3 のあとで）：施設はピンと名前の札（施設マップと同じ見た目）。「やること」の札は出さない。
+   会話の { roads: true } のあいだ、道A・道Bを点滅 */
+.ts-fork-img .tp-drop { fill: #e8651d; stroke: #fff; stroke-width: 6; }
+.ts-fork-img .tp-dot { fill: #fff; }
+.ts-fork-img .tp-label { fill: #fff; stroke: #d97a1f; stroke-width: 4; }
+.ts-fork-img .ts-fk-place text.tp-name { font-size: 30px; font-weight: normal; fill: #222; stroke: none; }
+.ts-explore .taskbar .task > b, .story-view .taskbar .task > b { display: none; } /* 津波編は全画面で「やること」の札を出さない（Ver.6.3 のあとで） */
+.ts-fork-img .ts-road .rd-blink { fill: none; stroke: transparent; stroke-width: 40; stroke-linecap: round; pointer-events: none; }
+.ts-fork-img.roads-blink .ts-road .rd-blink { animation: roadBlink 1s ease-in-out infinite; }
+@keyframes roadBlink { 0%, 100% { stroke: rgba(255, 140, 0, 0); } 50% { stroke: rgba(255, 140, 0, .8); } }
+@media (prefers-reduced-motion: reduce) { .ts-fork-img.roads-blink .ts-road .rd-blink { animation: none; stroke: rgba(255, 140, 0, .6); } }
+
+/* 会話に重ねた写真（{ photo }）の暗い幕は、吹き出しより後ろに（Ver.6.3 のあとで。吹き出しが暗くならないように） */
+.talk-screen .content:has(.talk-photo-wrap) ~ .footer, .talk-screen:has(.talk-photo-wrap) .textbox { position: relative; z-index: 4; }
+/* 津波編の上の「やること」の文は、土砂災害編のロビーの上の文（.lead-line）と同じ形・書体・大きさに（Ver.6.3 のあとで） */
+.ts-explore .taskbar .task, .story-view .taskbar .task {
+  min-height: 0; border: 0; border-radius: 999px; padding: 8px 10px; background: rgba(255, 255, 255, .95);
+  box-shadow: 0 3px 10px rgba(0, 0, 0, .2); font-weight: bold; font-size: 15px; line-height: 1.4;
+  text-align: center; color: #2c3e5c;
+}
+.ts-explore .taskbar, .story-view .taskbar { align-items: center; }
+.ts-explore .taskbar .icon-btn, .story-view .taskbar .icon-btn { margin-top: 0; }
+.ts-explore .taskbar .task, .story-view .taskbar .task { white-space: nowrap; overflow: hidden; padding: 8px 8px; } /* 1行に収める。文字の大きさは tsunami.js の fitTask で合わせる */
+
+/* 会話の枠の上に出す SNSの写真（sayOver の { photo }。Ver.6.3 のあとで） */
+.ts-voice-photo { display: grid; place-items: center; }
+.ts-voice-photo .talk-photo { width: min(58%, 240px); }
+
+/* 分かれ道（Ver.6.3 のあとで）：「もう一度SNSの写真を…」のあと、下のバーの「SNSの写真」を上からの矢印で示す（押すまで） */
+.nav-row .pill.nav-nudge { position: relative; overflow: visible; animation: navNudge 1s ease-in-out infinite; }
+.nav-row .pill.nav-nudge::after {
+  content: ""; position: absolute; left: 50%; bottom: calc(100% + 6px); width: 26px; height: 30px; margin-left: -13px;
+  background: var(--orange);
+  clip-path: polygon(32% 0, 68% 0, 68% 50%, 100% 50%, 50% 100%, 0 50%, 32% 50%);
+  filter: drop-shadow(0 1px 2px rgba(0,0,0,.4));
+  animation: navArrow .8s ease-in-out infinite; pointer-events: none;
+}
+@keyframes navNudge { 0%, 100% { box-shadow: 0 0 0 0 rgba(255,150,40,0); } 50% { box-shadow: 0 0 0 4px rgba(255,150,40,.6), 0 0 14px 4px rgba(255,150,40,.6); } }
+@keyframes navArrow { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-6px); } }
+@media (prefers-reduced-motion: reduce) { .nav-row .pill.nav-nudge, .nav-row .pill.nav-nudge::after { animation: none; } }
+/* 誘導標識を調べたあと、分かれ道の地図の港町マリンビルの札を強調（施設マップの ts-bldg-mark と同じ） */
+.ts-fork-img .ts-fk-place.ts-bldg-mark .tp-label { stroke: var(--orange); stroke-width: 10; fill: #fff3d9; }
+.ts-fork-img .ts-fk-place.ts-bldg-mark .tp-name { font-weight: bold; }
+
+/* 分かれ道の「進む道を決める」と「どちらに進もう？」（Ver.6.3 のあとで） */
+.ts-fork-sheet .ts-decide-btn { display: block; width: 100%; margin: 10px 0 4px; }
+.ts-road-pick .ts-road-btns { margin: 6px 0 10px; }
+.ts-road-pick .row { justify-content: center; }
+.ts-fork-img .ts-road:hover .rd, .ts-fork-img .ts-road:focus .rd { stroke: transparent; }

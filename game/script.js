@@ -687,6 +687,13 @@
             <span class="tap" aria-hidden="true">▼</span>
           </button>`,
       });
+      // { photo: "画像のファイル" } の行は、その写真を画面のまん中に重ねて見せる（津波編の写真②など。Ver.6.3 のあとで）
+      // photoHtml：画像の代わりに絵（SVG など）をそのまま入れる（津波編は標識などを重ねた写真）
+      if (lineOpt && (lineOpt.photo || lineOpt.photoHtml)) {
+        const content = screenEl.querySelector(".content");
+        const pic = lineOpt.photoHtml || `<img src="${esc(lineOpt.photo)}" alt="">`;
+        if (content) content.insertAdjacentHTML("beforeend", `<div class="talk-photo-wrap" aria-hidden="true"><div class="talk-photo">${pic}</div></div>`);
+      }
       // { recall: "画像のファイル" } の行は、その絵を画面に重ねて、思い出しているように見せる（Ver.6.0 のあとで）
       if (lineOpt && lineOpt.recall) {
         const content = screenEl.querySelector(".content");
@@ -1045,7 +1052,22 @@
         a.volume = typeof volume === "number" ? volume : 0.8;
         const p = a.play();
         if (p && p.catch) p.catch(() => {});
+        return a; // 途中で止めるとき用（津波編の足音など。Ver.6.3 のあとで）
       } catch (err) {}
+    }
+    // 場面の曲を一時的に小さくする（level：0〜1。1 で元に戻す。津波編の足音のあいだなど。Ver.6.3 のあとで）。
+    // スマホ（iPhone）は音量を変えられないので、そのときは小さくならない
+    let duckBase = null;
+    function duck(level) {
+      const a = musicA;
+      if (!a) return (duckBase = null);
+      if (level >= 1) {
+        if (duckBase !== null) a.volume = duckBase;
+        duckBase = null;
+        return;
+      }
+      if (duckBase === null) duckBase = a.volume;
+      a.volume = duckBase * level;
     }
     // くり返し鳴らす効果音（着信中のバイブの音など。Ver.5.2〜）。stopLoop で止める
     let loopA = null;
@@ -1072,6 +1094,7 @@
       // 流している場面の曲はすぐ止める（小さくしている途中の曲は、そのまま止まりきるのを待つ）
       if (musicA) musicA.pause();
       musicA = null;
+      duckBase = null;
       if (!src) return syncBtn();
       const a = new Audio(src);
       musicA = a;
@@ -1108,7 +1131,7 @@
       musicFadeEnd = Date.now() + FADE_MS;
       fadeOut(a, a.volume, { end: () => fading.delete(a) });
     }
-    return { on, off, se, loop, stopLoop, music, musicOff, setMuted, isMuted: () => muted };
+    return { on, off, se, loop, stopLoop, music, musicOff, duck, setMuted, isMuted: () => muted };
   })();
 
   function resetTop() {
@@ -3321,6 +3344,7 @@
     loopSe: (src, volume) => bgm.loop(src, volume),
     stopLoopSe: () => bgm.stopLoop(),
     musicOff: (now) => bgm.musicOff(now),
+    duckMusic: (level) => bgm.duck(level),
     playMusic: (src, volume) => bgm.music(src, volume),
     bgmOn: () => bgm.on(),
     // シナリオを始める：人物を追加し、進行状態を登録する
