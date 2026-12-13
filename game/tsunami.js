@@ -75,6 +75,16 @@
       if (!S.know.includes(id)) S.know.push(id);
     });
   }
+  // SNSの投稿者のアイコン（Ver.6.0 のあとで、コウキの顔に）：立ち絵の顔のまわりを丸く切り抜く（依頼一覧の顔と同じ計算）。sns.icon がないときは文字
+  function snsIcon() {
+    const f = T.sns.icon;
+    if (!f || !f.src) return `<span class="sns-icon" aria-hidden="true">コ</span>`;
+    const k = f.k || 3.0; // 顔の幅が丸の大きさに合うくらいの拡大
+    const h = (k * 2000) / 1200; // 立ち絵は 1200×2000
+    return `<span class="sns-icon face" aria-hidden="true"><img src="${esc(f.src)}" alt="" style="width:calc(var(--s) * ${k});left:calc(var(--s) * ${(0.5 - (f.x / 100) * k).toFixed(3)});top:calc(var(--s) * ${(0.5 - (f.y / 100) * h).toFixed(3)})"></span>`;
+  }
+  // 調査メモに書く手がかり（memo のないもの〈押すとメッセージが出るだけのもの〉は調査メモ・振り返り・数に入れない。Ver.6.0 のあとで）
+  const memoClues = () => Object.keys(T.clues).filter((id) => T.clues[id].memo);
   function addClue(id) {
     if (hasClue(id)) return false;
     S.clues.push(id);
@@ -404,13 +414,26 @@
 
   // 今の画面の上に、会話と同じ形の枠（心の声）を出す。画面のどこをタッチしても次へ。出ている間はほかの操作はできない
   // who：話す人（省くと心の声）。主人公が声に出して言うときは "me"
+  // マップを「避難場所」の標識がある施設だけに一旦絞り込む（ほかのピンを薄くする）。描き直すと元の絞り込みに戻る（Ver.6.0 のあとで）
+  function areaOnly() {
+    document.querySelectorAll("#screen .ts-pin[data-arg]").forEach((p) => {
+      const f = T.facilities[p.dataset.arg];
+      if (f && !f.signs.includes("area") && !p.classList.contains("dim")) p.classList.add("dim", "dim-new", "ts-area-dim");
+    });
+  }
   function sayOver(text, done, who) {
     // 文を [ ] で並べると、タッチごとに1つずつ出す（Ver.5.5〜）。1つだけのときは今までどおり
+    // 並べた中に ["wataru", "文"] のような [話し手, 文] を入れると、その文だけその人の名前つきで出す（Ver.6.0 のあとで）
     if (Array.isArray(text)) {
       const rest = text.filter((t) => t);
       if (!rest.length) return done && done();
-      if (rest.length === 1) return sayOver(rest[0], done, who);
-      return sayOver(rest[0], () => sayOver(rest.slice(1), done, who), who);
+      const one = (t, next) => {
+        if (!Array.isArray(t)) return sayOver(t, next, who);
+        if (t[2] && t[2].areaOnly) areaOnly(); // [話し手, 文, { areaOnly: true }]（Ver.6.0 のあとで）
+        return sayOver(t[1], next, t[0]);
+      };
+      if (rest.length === 1) return one(rest[0], done);
+      return one(rest[0], () => sayOver(rest.slice(1), done, who));
     }
     const scr = document.getElementById("screen");
     if (!scr) return done && done();
@@ -419,9 +442,9 @@
     const ch = who && who !== "think" ? K.D.characters[who] || T.characters[who] : null;
     scr.insertAdjacentHTML(
       "beforeend",
-      `<div class="ts-voice" role="dialog" aria-label="${esc(text)}"><button class="textbox ${ch ? "" : "think"} ts-voice-box" data-autofocus>
+      `<div class="ts-voice" role="dialog" aria-label="${esc(text)}"><button class="textbox ${ch ? "" : "think"} ts-voice-box" data-autofocus${ch ? ` style="--c:${ch.color}"` : ""}>
         ${ch ? `<span class="speaker" style="--c:${ch.color}">${esc(ch.name)}</span>` : ""}
-        <span class="line" aria-label="${esc(text)}"><span class="typed"></span><span class="untyped" aria-hidden="true">${esc(text)}</span></span><span class="tap">タップで次へ ▼</span></button></div>`
+        <span class="line" aria-label="${esc(text)}"><span class="typed"></span><span class="untyped" aria-hidden="true">${esc(text)}</span></span><span class="tap" aria-hidden="true">▼</span></button></div>`
     );
     const el = scr.querySelector(".ts-voice");
     const btn = el.querySelector("button");
@@ -441,14 +464,23 @@
 
   /* ---------------- 探索画面の共通（やること＋下部ボタン） ---------------- */
   function navFooter(active) {
+    // 下のバーは土砂災害編と同じ形（Ver.6.0 のあとで）：左に「マップ」（地図の見た目 map-note）、右に「調査メモ」（ノートの見た目 memo-note）。
+    // マップ（や分かれ道の地図）を見ているときは、左のボタンが「SNSの写真」になる（sns-note）。active：写真（sns）・メモ（memo）の画面
+    const onMain = !active;
     return `<div class="nav-row">
-        <button class="pill dark ${active === "sns" ? "on" : ""}" data-act="navSns" aria-pressed="${active === "sns"}">${esc(T.ui.sns)}</button>
-        <button class="pill dark ${active === "memo" ? "on" : ""}" data-act="navMemo" aria-pressed="${active === "memo"}">${esc(T.ui.memo)}</button>
+        ${
+          onMain
+            ? `<button class="pill sns-note" data-act="navSns">${esc(T.ui.sns)}</button>`
+            : `<button class="pill map-note" data-act="navMap">${esc(T.ui.mapBtn)}</button>`
+        }
+        <button class="pill memo-note ${active === "memo" ? "on" : ""}" data-act="navMemo" aria-pressed="${active === "memo"}">${esc(T.ui.memo)}</button>
       </div>`;
   }
   function bindNav() {
     const a = K.actions;
     a.navSns = () => (U.viewKey === "sns" ? backToCurrent() : openStory(U.current));
+    // 「マップ」：写真・メモから、マップ（など今の場所の画面）に戻る。写真からは開くときと同じように重ねて切り替える
+    a.navMap = () => (U.viewKey === "sns" ? crossfade(backToCurrent) : backToCurrent());
     a.navMemo = () => (U.viewKey === "memo" ? backToCurrent() : memoView());
   }
   function backToCurrent() {
@@ -485,7 +517,7 @@
 
   /* ---------------- SNSの写真（ストーリー形式。5枚を自由な順番で） ---------------- */
   function storyHead(p) {
-    return `<div class="story-head"><span class="sns-icon" aria-hidden="true">コ</span><span><b>${esc(T.sns.user)}</b><small>${esc(T.sns.handle)}・${esc(p.time)}</small></span></div>`; // アプリ名（PhotoLog）の札は Ver.5.8 のあとでなくした
+    return `<div class="story-head">${snsIcon()}<span><b>${esc(T.sns.user)}</b><small>${T.sns.handle ? `${esc(T.sns.handle)}・` : ""}${esc(p.time)}</small></span></div>`; // アプリ名（PhotoLog）の札は Ver.5.8 のあとでなくした。「ワタルさんの友達」（handle）は Ver.6.0 のあとでなくした（書くとまた出る）
   }
   // SNSの写真を開く。前の画面からゆっくり重ねて切り替える（Ver.5.5〜 crossfade）。after：切り替わりきったら呼ぶ
   function openStory(ret, index, after) {
@@ -504,10 +536,11 @@
     const spots = p.clues
       .map((c) => {
         const got = hasClue(c.id);
-        return `<button class="clue-spot ${got ? "got" : ""}" data-act="clue" data-arg="${c.id}" style="left:${c.x}%;top:${c.y}%;width:${c.w}%;height:${c.h}%" aria-label="${esc(c.label)}${got ? "（調べた）" : ""}"><span class="cs-ring" aria-hidden="true"></span>${got ? `<span class="cs-check" aria-hidden="true">✓</span>` : ""}</button>`;
+        return `<button class="clue-spot ${got ? "got" : ""}" data-act="clue" data-arg="${c.id}" style="left:${c.x}%;top:${c.y}%;width:${c.w}%;height:${c.h}%" aria-label="${esc(c.label)}${got ? "（調べた）" : ""}"><span class="cs-ring" aria-hidden="true"></span></button>`; // 調べた印（✓）は Ver.6.0 のあとでなくした
       })
       .join("");
     U.viewKey = "sns";
+    const toMapBtn = (U.storyRet || mapView) === mapView;
     K.render({
       // やること（Ver.5.5〜。マップの画面と同じ、いちばん上の欄。data-tsunami.js の sns.task。空にすると出さない）
       task: P.task || "",
@@ -516,18 +549,31 @@
       cls: "story-view",
       body: `<div class="story-bars" aria-hidden="true">${bars}</div>
         <div class="story-top">${storyHead(p)}<span class="story-count">${i + 1} / ${PHOTOS.length}</span>${
-          // マップから開いたときは、はっきりした「マップへ」ボタンで戻る（Ver.4.6〜）
-          (U.storyRet || mapView) === mapView ? `<button class="ts-to-map" data-act="back">🗺 ${esc(P.toMap)}</button>` : K.closeBtn(P.close)
+          // マップから開いたときは、下のバーの「マップ」で戻る（Ver.6.0 のあとで。それまでは右上の「マップへ」）
+          toMapBtn ? "" : K.closeBtn(P.close)
         }</div>
         <div class="story-stage ${U.zoom ? "zoomed" : ""}" data-scroll="story">
-          <div class="story-photo ${U.snsHint ? "show-hint" : ""}" id="storyPhoto">${photoSvg(p)}${spots}</div>
-        </div>
-        <p class="story-text">${esc(p.text)}</p>`, // 「光っているところを…」は Ver.5.8 のあとで、ヒントボタン（💡）を押したときだけ出す
-      footer: `<div class="story-nav">
-          <button class="btn" data-act="prev" ${i === 0 ? "disabled" : ""} aria-label="前の写真">${esc(P.prev)}</button>
-          <button class="btn" data-act="next" ${i === PHOTOS.length - 1 ? "disabled" : ""} aria-label="次の写真">${esc(P.next)}</button>
-        </div>`,
+          <button class="story-arrow prev" data-act="prev" ${i === 0 ? "hidden" : ""} aria-label="前の写真"><span aria-hidden="true"></span></button>
+          <div class="story-photo ${U.snsHint ? "show-hint" : ""}" id="storyPhoto">${photoSvg(p)}${spots}${
+            // 投稿のコメント（「うちの🐈にそっくり」など）は、写真の中の吹き出しに入れる（Ver.6.0 のあとで）
+            p.text ? `<p class="story-bubble">${esc(p.text)}</p>` : ""
+          }</div>
+          <button class="story-arrow next" data-act="next" ${i === PHOTOS.length - 1 ? "hidden" : ""} aria-label="次の写真"><span aria-hidden="true"></span></button>
+        </div>`, // 「光っているところを…」は Ver.5.8 のあとで、ヒントボタン（💡）を押したときだけ出す
+      footer: navFooter("sns"), // 下のバーはマップ・調査メモ（Ver.6.0 のあとで。前へ・次へは写真の横の矢印に）
     });
+    bindNav();
+    // 写真の中でタッチした位置を覚える（拡大しない手がかりの印を、その場所に出すため。Ver.6.0 のあとで）
+    const photoEl = document.getElementById("storyPhoto");
+    if (photoEl)
+      photoEl.addEventListener(
+        "click",
+        (e) => {
+          const r = photoEl.getBoundingClientRect();
+          U.tapAt = e.clientX || e.clientY ? { x: ((e.clientX - r.left) / r.width) * 100, y: ((e.clientY - r.top) / r.height) * 100 } : null;
+        },
+        true
+      );
     const a = K.actions;
     a.prev = () => goStory(-1);
     a.next = () => goStory(1);
@@ -620,6 +666,8 @@
     // 写真①の標識をはじめて見つけたとき：拡大だけ見せて、その画面でワタルさんとの会話になる（説明の注釈は出さない。Ver.4.7〜）
     // 写真①の標識をはじめて見つけたとき：拡大だけ見せて、その画面でワタルさんとのクイズ（signTalk）→ マップで災害を選んで絞り込む（Ver.5.8 のあとで作り直し）
     if (added && S.stage === "choose" && id === T.mapUi.filters.sign.clue) return signTalk(id);
+    // 拡大しない手がかり（inline。猫など。Ver.6.0 のあとで）：写真の画面のまま、その場所を丸で囲んで心の声で注釈を出す
+    if (c.inline) return clueInline(id, added);
     const toMap = added && S.stage === "choose" && Object.values(T.mapUi.filters).some((f) => f.clue === id);
     let detail = "";
     if (c.sign) detail = signPlates([c.sign], "big", answerHz());
@@ -637,12 +685,12 @@
           <div class="clue-crop">${photoSvg(p, cropBox(spot))}</div>
           ${detail}
           <p class="clue-text">${esc(c.text)}</p>
-          ${c.sign || c.guide ? `<p class="small">${esc(T.signNote)}</p>` : ""}
+          ${(c.sign || c.guide) && T.signNote ? `<p class="small">${esc(T.signNote)}</p>` : ""}
           <p class="clue-memo ${added ? "new" : ""}">📒 ${esc(added ? T.sns.added : T.sns.again)}</p>
         </div>`,
       // マップに使う手がかり：ボタンは出さず、説明を読み終えて下の会話の枠をタッチすると、そのままマップへ戻って反映する
       footer: toMap
-        ? `<button class="textbox ts-read-next" data-act="toMap" data-autofocus><span class="line">${esc(T.sns.reflect)}</span><span class="tap">タップで次へ ▼</span></button>`
+        ? `<button class="textbox ts-read-next" data-act="toMap" data-autofocus><span class="line">${esc(T.sns.reflect)}</span><span class="tap" aria-hidden="true">▼</span></button>`
         : `<button class="btn primary" data-act="back" data-autofocus>写真にもどる</button>`,
     });
     if (added) K.toast(T.sns.added);
@@ -653,15 +701,38 @@
       mapView();
     };
   }
+  // 写真の画面のまま、タッチしたところに小さな丸（タッチの残像）を出して、心の声で注釈（c.text）を出す。注釈を閉じると丸も消える
+  function clueInline(id, added) {
+    const c = T.clues[id];
+    if (added && c.memo) K.toast(T.sns.added);
+    const photo = document.getElementById("storyPhoto");
+    const spot = photo && photo.querySelector(`.clue-spot[data-arg="${id}"]`);
+    if (spot) {
+      spot.classList.add("got");
+      spot.setAttribute("aria-label", spot.getAttribute("aria-label").replace(/（調べた）$/, "") + "（調べた）");
+    }
+    // タッチした位置（わからないとき〈キーボードなど〉は手がかりの範囲のまん中）
+    const at = U.tapAt || (spot ? { x: parseFloat(spot.style.left) + parseFloat(spot.style.width) / 2, y: parseFloat(spot.style.top) + parseFloat(spot.style.height) / 2 } : null);
+    U.tapAt = null;
+    let mark = null;
+    if (photo && at) {
+      photo.insertAdjacentHTML("beforeend", `<span class="tap-mark" style="left:${at.x}%;top:${at.y}%" aria-hidden="true"></span>`);
+      mark = photo.lastElementChild;
+    }
+    // 心の声（text）のあとに、会話と同じ形の lines（[話し手, 文] を並べたもの）を続けて出せる（Ver.6.0 のあとで）
+    sayOver([c.text].concat(c.lines || []), () => mark && mark.remove());
+  }
   /* ---------- 写真①の標識の会話（Ver.4.7〜）：わかる → 穴埋め／わからない → 説明 → 同じ条件の施設を調べる ---------- */
   function signTalk(id) {
     const ST = T.signTalk;
     const c = T.clues[id];
     const p = PHOTOS.find((x) => x.id === c.photo);
     const spot = p.clues.find((x) => x.id === id);
-    const zoom = `<div class="clue-sheet ts-sign-zoom"><p class="sheet-tag">写真${"①②③④⑤"[c.photo - 1]}</p>
-        <h2>${esc(c.title)}</h2><div class="clue-crop">${photoSvg(p, cropBox(spot))}</div></div>`;
-    const opts = { scene: T.scenes.search, bg: "dark", cls: "ts-talk ts-sign-talk", cast: [], extra: zoom }; // 立ち絵は出さない（Ver.5.8 のあとで。標識の拡大と吹き出しだけ）
+    // 拡大した標識だけを出す（「写真①」と題は出さない。写真の切り抜きではなく、遠近感をつける前の平らな標識。Ver.6.0 のあとで）
+    const zoom = `<div class="ts-sign-zoom"><svg class="ts-sign-flat" viewBox="-6 -6 112 152" role="img" aria-label="${esc(c.title)}">${signInScene(c.sign || "area", 0, 0, 100, answerHz())}</svg></div>`;
+    // 後ろには、SNSの写真の画面をそのまま出す（背景の層 #bg に写しを置く。bg "snsback" のときだけ見える）
+    snsBackdrop();
+    const opts = { scene: T.scenes.search, bg: "snsback", cls: "ts-talk ts-sign-talk", cast: [], extra: zoom }; // 立ち絵は出さない（Ver.5.8 のあとで。標識の拡大と吹き出しだけ）
     S.signTalk = { choice: null, quiz: [] };
     logScene("signTalk");
     U.viewKey = "signTalk";
@@ -669,13 +740,14 @@
     // クイズのあと「ハザードマップに載っていたはずです」→ マップ（絞り込まずに）→ 説明のあと、写真①の標識の災害を選ぶ（hzPick）
     const common = () =>
       talk(ST.common, () => {
+        snsBackdrop(false);
         U.viewKey = null;
         U.leadSaid = true; // ガイドのセリフは出さない
         U.hzIntro = true;
         mapView();
       }, opts);
     const quiz = (n) => {
-      if (n >= ST.quiz.length) return talk(ST.know, common, opts);
+      if (n >= ST.quiz.length) return ST.know && ST.know.length ? talk(ST.know, common, opts) : common();
       const q = ST.quiz[n];
       pickScreen(q.blank, "me", q.options, (i) => {
         const right = i === q.answer;
@@ -692,6 +764,27 @@
         talk(ST.unknown, () => signExplain(zoom, () => talk(ST.explained, common, opts)), opts);
       }, opts), opts);
   }
+  // SNSの写真の画面の写しを背景の層に置く（off：false で消す）。写しは押せず、id と data-act は消す
+  function snsBackdrop(on = true) {
+    const bg = document.getElementById("bg");
+    const old = bg && bg.querySelector(".ts-sns-back");
+    if (old) old.remove();
+    const cur = document.querySelector("#screen .screen.story-view");
+    if (!on || !bg || !cur) return;
+    const c = cur.cloneNode(true);
+    c.querySelectorAll("[id]").forEach((el) => el.removeAttribute("id"));
+    c.querySelectorAll("[data-act]").forEach((el) => el.removeAttribute("data-act"));
+    c.querySelectorAll(".tap-mark, .top-right, .top-menu-shade, .top-menu-list").forEach((el) => el.remove());
+    const wrap = document.createElement("div");
+    wrap.className = "ts-sns-back";
+    wrap.setAttribute("aria-hidden", "true");
+    wrap.inert = true;
+    wrap.appendChild(c);
+    bg.appendChild(wrap);
+    const from = cur.querySelector(".content");
+    const to = c.querySelector(".content");
+    if (from && to) to.scrollTop = from.scrollTop;
+  }
   // 会話の中で選ぶ画面（下の枠に問いかけ、その上に選択肢）。who：枠の話し手（think は心の声）
   function pickScreen(prompt, who, labels, onPick, opts) {
     const ch = who !== "think" ? K.D.characters[who] || T.characters[who] : null;
@@ -703,7 +796,7 @@
       footer: `<div class="choice-list" role="group" aria-label="${esc(prompt)}">
           ${labels.map((l, i) => `<button class="btn choice-btn" data-act="pick" data-arg="${i}"${i === 0 ? " data-autofocus" : ""}>${esc(l)}</button>`).join("")}
         </div>
-        <div class="textbox ${ch ? "" : "think"} choice-prompt">${ch ? `<span class="speaker" style="--c:${ch.color}">${esc(ch.name)}</span>` : ""}<span class="line">${esc(prompt)}</span></div>`,
+        <div class="textbox ${ch ? "" : "think"} choice-prompt"${ch ? ` style="--c:${ch.color}"` : ""}>${ch ? `<span class="speaker" style="--c:${ch.color}">${esc(ch.name)}</span>` : ""}<span class="line">${esc(prompt)}</span></div>`,
     });
     K.actions.pick = (i) => onPick(Number(i));
   }
@@ -719,7 +812,7 @@
           <p class="sheet-tag">${esc(ST.explainTag)}</p>
           ${signPlates(["area"], "big", answerHz())}
           ${ST.explain.map((t) => `<p class="clue-text">${esc(t)}</p>`).join("")}
-          <p class="small">${esc(T.signNote)}</p>
+          ${T.signNote ? `<p class="small">${esc(T.signNote)}</p>` : ""}
         </div>`,
       footer: `<button class="btn primary" data-act="explained" data-autofocus>${esc(ST.explainNext)}</button>`,
     });
@@ -742,7 +835,7 @@
     const empty = `<p class="memo-empty">${esc(M.empty)}</p>`;
     let html = "";
     if (tab === "photo") {
-      const all = Object.keys(T.clues);
+      const all = memoClues();
       const got = all.filter(hasClue);
       html = `<button class="btn ts-memo-open" data-act="openSns">📱 ${esc(M.open)}</button>
         <p class="memo-sub">${esc(fill(M.found, { n: got.length, all: all.length }))}</p>
@@ -898,6 +991,14 @@
     const M = T.mapUi;
     return `<div class="ts-go-float"><button class="btn primary big ts-go" data-act="goNow">${esc(T.facilities[k].name)}へ行く</button></div>`;
   }
+  // 手がかりのどちらか一方だけを使っているときに、1回だけ心の声で「あともう少し手がかりがあれば…」
+  function moreVoice() {
+    const F = T.mapUi.filters;
+    const used = [F.sign.clue, F.elev.clue].filter((c) => useClue(c)).length;
+    if (used !== 1 || U.moreSaid || !T.mapUi.moreVoice || U.viewKey !== "map") return;
+    U.moreSaid = true;
+    sayOver(T.mapUi.moreVoice);
+  }
   function afterDemo(ms, text, next) {
     const scr = document.getElementById("screen");
     scr.insertAdjacentHTML("beforeend", `<div class="ts-block" aria-hidden="true"></div>`);
@@ -959,6 +1060,8 @@
           if (box) box.scrollIntoView({ block: "start", behavior: "smooth" });
         }, PIN_IN_MS);
       }
+      // 手がかり（標識・海抜）のどちらか一方だけで絞り込んだときは「あともう少し手がかりがあれば…」（心の声。1回だけ。Ver.6.0 のあとで）
+      const more = () => moreVoice();
       // 1つに絞りこめたら「よし、行ってみよう」→ すぐ押せる場所に「ここへ行く」を出す（Ver.5.8 のあとで）
       const ready = () =>
         sayOver(M.goVoice, () => {
@@ -967,7 +1070,7 @@
           U.mapSel = FAC.find((k) => !misses(k).length);
           mapView();
         }, "me");
-      afterDemo(demo ? 3600 + PIN_IN_MS : 1500, n === 1 ? M.demo.one : n === 0 ? M.demo.none : fill(M.demo.some, { n }), n === 1 ? ready : null);
+      afterDemo(demo ? 3600 + PIN_IN_MS : 1500, n === 1 ? M.demo.one : n === 0 ? M.demo.none : fill(M.demo.some, { n }), n === 1 ? ready : n > 1 ? more : null);
     } else if (signHold() && U.hzIntro && !U.hzAsked) {
       // クイズのあとマップに移ったら（Ver.5.8 のあとで）：ピンが出てから説明のセリフ → 写真①の標識の場所が対応する災害を選ぶ → 選んだとおりに絞り込む
       U.hzAsked = true;
@@ -980,7 +1083,7 @@
       // 標識より先に海抜を見つけてマップに戻ったとき（Ver.5.8 のあとで）：海抜の地図でひとこと。ガイドの文は出さない
       U.elevSaid = true;
       U.leadSaid = true;
-      sayOver(M.elevVoice);
+      sayOver(M.elevVoice, moreVoice);
     } else if (!U.mapIntro && !U.leadSaid) {
       // ガイドの文は、はじめてマップに戻ったときに1回だけセリフで出し、そのあとはヒントボタン（💡）から見る（Ver.5.3〜）
       U.leadSaid = true;
@@ -1192,7 +1295,7 @@
       saveLog();
     }
     const R = T.reflection;
-    const all = Object.keys(T.clues);
+    const all = memoClues();
     K.render({
       scene: T.scenes.reflection,
       bg: "paper",
@@ -1214,7 +1317,7 @@
         <section class="reflect"><h3>${esc(R.linksTitle)}</h3>
           <ul class="ts-links">${R.links.map((l) => `<li><a href="${esc(l.url)}" target="_blank" rel="noopener noreferrer">${esc(l.label)}</a></li>`).join("")}</ul>
         </section>
-        <p class="small">${esc(T.signNote)}</p>
+        ${T.signNote ? `<p class="small">${esc(T.signNote)}</p>` : ""}
         <p class="small">${esc(R.realNote)}</p>`,
       footer: `<div class="row">
           <button class="btn" data-act="title">${esc(R.toTitle)}</button>

@@ -467,7 +467,8 @@
     const scrolls = {};
     if (keepScroll) screenEl.querySelectorAll("[data-scroll]").forEach((el) => (scrolls[el.dataset.scroll] = el.scrollTop));
     setBg(bg || "paper");
-    const tools = `<span class="top-right">${DEV ? `<button class="icon-btn dev" data-act="dev">DEV</button>` : ""}<button class="icon-btn" data-act="askTitle" aria-label="${esc(D.ui.toTitle)}">⟲</button></span>`;
+    // 右上はメニューのボタン（☰）1つ（Ver.6.0 のあとで。それまでの DEV・⟲ のボタンはメニューの中へ）
+    const tools = `<span class="top-right"><button class="icon-btn menu-btn" data-act="menu" aria-label="${esc(D.ui.menu.label)}" aria-haspopup="true" aria-expanded="false"><span aria-hidden="true">☰</span></button></span>`;
     let top = "";
     if (task) {
       top = `<header class="taskbar"><div class="task"><b>${esc(D.explore.taskLabel)}</b>${esc(task)}</div>${tools}</header>`;
@@ -482,6 +483,7 @@
       </div>`;
     actions.askTitle = askTitle;
     actions.dev = ext && ext.dev ? ext.dev : openDev;
+    actions.menu = toggleMenu;
     backAfterRender();
     if (keepScroll) {
       screenEl.querySelectorAll("[data-scroll]").forEach((el) => {
@@ -672,17 +674,22 @@
         footer: btn
           ? `
           <button class="btn primary talk-btn${typeOn ? " wait" : ""}" data-act="talkGo"${typeOn ? ' tabindex="-1"' : " data-autofocus"}>${esc(btn)}</button>
-          <button class="textbox has-btn ${cls}${typeOn ? " typing" : ""}" data-act="next">
+          <button class="textbox has-btn ${cls}${typeOn ? " typing" : ""}" data-act="next"${ch.name && who !== "think" ? ` style="--c:${ch.color}"` : ""}>
             ${ch.name && who !== "think" ? `<span class="speaker" style="--c:${ch.color}">${esc(ch.name)}</span>` : ""}
             ${lineHtml}
           </button>`
           : `
-          <button class="textbox ${cls}${typeOn ? " typing" : ""}" data-act="next" data-autofocus>
+          <button class="textbox ${cls}${typeOn ? " typing" : ""}" data-act="next" data-autofocus${ch.name && who !== "think" ? ` style="--c:${ch.color}"` : ""}>
             ${ch.name && who !== "think" ? `<span class="speaker" style="--c:${ch.color}">${esc(ch.name)}</span>` : ""}
             ${lineHtml}
-            <span class="tap">${esc(D.ui.tapToNext)} ▼</span>
+            <span class="tap" aria-hidden="true">▼</span>
           </button>`,
       });
+      // { recall: "画像のファイル" } の行は、その絵を画面に重ねて、思い出しているように見せる（Ver.6.0 のあとで）
+      if (lineOpt && lineOpt.recall) {
+        const content = screenEl.querySelector(".content");
+        if (content) content.insertAdjacentHTML("beforeend", `<div class="recall-wrap" aria-hidden="true"><div class="recall"><img src="${esc(lineOpt.recall)}" alt=""></div></div>`);
+      }
       const box = screenEl.querySelector(".footer .textbox");
       const typedEl = box && box.querySelector(".typed");
       const untypedEl = box && box.querySelector(".untyped");
@@ -885,7 +892,8 @@
     let muted = false;
     try {
       // Ver.5.8 のあとで、音を消すボタンはなくした（BGM_BTN）。ボタンがないあいだは、前に消していても流す
-      muted = BGM_BTN && localStorage.getItem(MUTE_KEY) === "1";
+      // Ver.6.0 のあとで、右上のメニューでミュートできるようにしたので、消したかどうかをまた覚えておく
+      muted = localStorage.getItem(MUTE_KEY) === "1";
     } catch (err) {}
     const btn = document.createElement("button");
     btn.type = "button";
@@ -899,9 +907,9 @@
       btn.classList.toggle("off", muted);
     };
     paint();
-    btn.addEventListener("click", (e) => {
-      e.stopPropagation();
-      muted = !muted;
+    // ミュートを切り替える（BGM のボタンと右上のメニューから。Ver.6.0 のあとでメニューからも）。曲も効果音も止める
+    function setMuted(v) {
+      muted = !!v;
       try {
         localStorage.setItem(MUTE_KEY, muted ? "1" : "0");
       } catch (err) {}
@@ -914,6 +922,10 @@
         tryPlay();
         if (musicA) musicA.play().catch(() => {});
       }
+    }
+    btn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      setMuted(!muted);
     });
     // ボタンは、タイトルからの曲か場面の曲（回想・調査中など）を流しているあいだだけ出す
     const syncBtn = () => (btn.hidden = !BGM_BTN || !(want || musicA));
@@ -1094,7 +1106,7 @@
       musicFadeEnd = Date.now() + FADE_MS;
       fadeOut(a, a.volume, { end: () => fading.delete(a) });
     }
-    return { on, off, se, loop, stopLoop, music, musicOff };
+    return { on, off, se, loop, stopLoop, music, musicOff, setMuted, isMuted: () => muted };
   })();
 
   function resetTop() {
@@ -1335,6 +1347,46 @@
     actions.go = go;
   }
 
+  // 右上のメニュー（Ver.6.0 のあとで）：さいしょから（タイトルに戻る）・ミュート・DEV モード（?dev=1 のときだけ）
+  function closeMenu() {
+    const m = screenEl.querySelector(".top-menu");
+    if (m) m.remove();
+    const b = screenEl.querySelector(".menu-btn");
+    if (b) b.setAttribute("aria-expanded", "false");
+  }
+  function toggleMenu() {
+    if (screenEl.querySelector(".top-menu")) return closeMenu();
+    const btn = screenEl.querySelector(".menu-btn");
+    if (!btn) return;
+    const M = D.ui.menu;
+    btn.setAttribute("aria-expanded", "true");
+    btn.insertAdjacentHTML(
+      "afterend",
+      `<div class="top-menu">
+        <button class="top-menu-shade" data-act="menuClose" aria-label="${esc(M.close)}"></button>
+        <div class="top-menu-list" role="menu">
+          <button role="menuitem" data-act="menuTitle">${esc(M.restart)}</button>
+          <button role="menuitem" data-act="menuMute">${esc(bgm.isMuted() ? M.unmute : M.mute)}</button>
+          ${DEV ? `<button role="menuitem" data-act="menuDev">${esc(M.dev)}</button>` : ""}
+        </div>
+      </div>`
+    );
+    const dev = actions.dev;
+    actions.menuClose = closeMenu;
+    actions.menuTitle = () => {
+      closeMenu();
+      askTitle();
+    };
+    actions.menuMute = () => {
+      bgm.setMuted(!bgm.isMuted());
+      closeMenu();
+    };
+    actions.menuDev = () => {
+      closeMenu();
+      dev();
+    };
+  }
+
   function askTitle() {
     confirmModal({
       title: D.ui.confirmTitle,
@@ -1518,7 +1570,7 @@
     const ch = CHARS.think;
     return `<div class="tut-bubble voice-wrap"><button class="textbox think voice-box voice-tap typing" data-act="voiceNext" aria-label="${esc(ch.name)}：${esc(text)}">
         <span class="line" aria-label="${esc(text)}"><span class="typed"></span><span class="untyped" aria-hidden="true">${esc(text)}</span></span>
-        <span class="tap">${esc(D.ui.tapToNext)} ▼</span></button></div>`;
+        <span class="tap" aria-hidden="true">▼</span></button></div>`;
   }
   // 枠の文字を1文字ずつ出す（会話の dialogue と同じ速さ。動きを減らす設定の端末では最初から全文）
   function typeVoice(box, text) {

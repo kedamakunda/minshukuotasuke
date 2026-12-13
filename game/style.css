@@ -288,7 +288,14 @@ p { line-height: 1.7; margin: 0.4em 0; }
 .modal-title { font-weight: bold; font-size: 1.05rem; }
 .dev-box { max-width: 520px; }
 .dev-box pre { max-height: 50vh; overflow: auto; background: #f4f4f4; font-size: .7rem; padding: 8px; border-radius: 8px; white-space: pre-wrap; word-break: break-all; }
-.top-right { display: flex; gap: 6px; }
+.top-right { display: flex; gap: 6px; position: relative; }
+/* 右上のメニュー（☰。Ver.6.0 のあとで）：さいしょから・ミュート・DEVモード */
+.icon-btn.menu-btn { font-size: 1.05rem; line-height: 1; }
+.top-menu-shade { position: fixed; inset: 0; z-index: 60; background: transparent; border: 0; padding: 0; cursor: default; }
+.top-menu-list { position: absolute; top: calc(100% + 6px); right: 0; z-index: 61; min-width: 168px; display: flex; flex-direction: column; background: #fff; border-radius: 12px; box-shadow: 0 6px 20px rgba(0,0,0,.3); overflow: hidden; }
+.top-menu-list button { background: none; border: 0; border-bottom: 1px solid #eee5d6; padding: 12px 16px; text-align: left; font: inherit; font-size: .9rem; font-weight: bold; color: var(--msg, #4a4134); cursor: pointer; white-space: nowrap; }
+.top-menu-list button:last-child { border-bottom: 0; }
+.top-menu-list button:hover, .top-menu-list button:focus-visible { background: #f6efe2; }
 .icon-btn.dev { width: auto; padding: 0 8px; font-size: .7rem; }
 
 /* ---------- お願いメモ（Ver.1.1） ---------- */
@@ -985,7 +992,7 @@ p { line-height: 1.7; margin: 0.4em 0; }
 .cp-end { margin-top: auto; width: 52px; height: 52px; border-radius: 50%; background: #e0483d; display: flex; align-items: center; justify-content: center; font-size: 1.4rem; transform: rotate(135deg); }
 .call-phone.ended .cp-end { background: #6b7377; }
 /* 着信中のスマホの画面（Ver.5.0〜） */
-.ts-call-ring .content { display: flex; flex-direction: column; align-items: center; }
+.ts-call-ring .content { display: flex; flex-direction: column; align-items: center; padding-top: 8px; padding-left: 10px; padding-right: 10px; } /* 上と左右の空きを通話中の画面（.ts-call-talk の .content）と同じにして（スマホの幅は左右の空きで決まる）、電話に出たときにスマホが動かないように（Ver.6.0 のあとで） */
 .call-phone.ring .cp-avatar { animation: ring-shake 1s ease-in-out infinite; }
 .call-phone.ring .cp-state { color: #c9d3d6; }
 .cp-answer { margin-top: auto; width: 60px; height: 60px; border: 0; border-radius: 50%; background: #34c759; color: #fff; font-size: 1.5rem; display: flex; align-items: center; justify-content: center; cursor: pointer; animation: cp-pulse 1.4s ease-out infinite; }
@@ -998,6 +1005,10 @@ p { line-height: 1.7; margin: 0.4em 0; }
 .sns-head { display: flex; align-items: center; gap: 8px; }
 .sns-head small { display: block; font-size: .68rem; color: #888; font-weight: normal; }
 .sns-icon { width: 34px; height: 34px; border-radius: 50%; background: #4f8fb0; color: #fff; display: inline-flex; align-items: center; justify-content: center; font-weight: bold; flex: none; }
+/* コウキの顔のアイコン（Ver.6.0 のあとで）：立ち絵を丸く切り抜く。--s は丸の大きさ */
+.sns-icon.face { --s: 34px; position: relative; overflow: hidden; background: #e9efe6; box-shadow: 0 0 0 2px rgba(255,255,255,.85); }
+.sns-icon.face img { position: absolute; max-width: none; height: auto; }
+.sns-phone .sns-icon.face { --s: 26px; }
 .sns-app { margin-left: auto; font-size: .66rem; color: #fff; background: #333; border-radius: 6px; padding: 1px 6px; }
 .sns-text { margin: 6px 0; font-size: .92rem; }
 .sns-likes { margin: 4px 0 0; font-size: .74rem; color: #c0506a; }
@@ -1616,7 +1627,10 @@ p { line-height: 1.7; margin: 0.4em 0; }
 .clue-spot { position: absolute; padding: 0; border: 0; background: none; cursor: pointer; min-width: 44px; min-height: 44px; }
 .clue-spot .cs-ring { position: absolute; inset: 0; border: 3px solid #ffd54a; border-radius: 12px; box-shadow: 0 0 0 2px rgba(0,0,0,.35), 0 0 12px rgba(255,213,74,.8); animation: csPulse 1.6s ease-in-out infinite; }
 .clue-spot.got .cs-ring { border-color: #7fd6a2; box-shadow: 0 0 0 2px rgba(0,0,0,.3); animation: none; }
-.clue-spot .cs-check { position: absolute; right: -4px; top: -4px; width: 22px; height: 22px; border-radius: 50%; background: #38883c; color: #fff; font-size: .8rem; line-height: 22px; text-align: center; }
+/* 拡大しない手がかり（猫など。Ver.6.0 のあとで）：タッチしたところに小さな丸（タッチの残像）。心の声を閉じると消える */
+.tap-mark { position: absolute; width: 34px; height: 34px; margin: -17px 0 0 -17px; border-radius: 50%; border: 3px solid var(--orange, #eba22d); background: rgba(235,162,45,.3); box-shadow: 0 0 0 2px rgba(255,255,255,.9), 0 0 8px rgba(0,0,0,.3); pointer-events: none; z-index: 2; animation: tapMarkIn .4s ease-out both; }
+@keyframes tapMarkIn { from { transform: scale(.4); opacity: 0; } 60% { transform: scale(1.15); opacity: 1; } to { transform: scale(1); opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .tap-mark { animation: none; } }
 /* 黄色い枠はヒントボタン（💡）を押すまで出さない（Ver.5.8 のあとで。押すと #storyPhoto に show-hint） */
 .story-photo:not(.show-hint) .clue-spot .cs-ring { display: none; }
 .clue-spot:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
@@ -1856,3 +1870,62 @@ html, body, button, a, [data-act] { -webkit-tap-highlight-color: transparent; }
 
 /* セリフの改行（Ver.5.9 のあとで追加）：データの文の中に \n と書くと、そこで改行する。会話・心の声・sayOver の枠すべて */
 .speech p, .speech .typed, .speech .untyped, .typed, .untyped { white-space: pre-line; }
+
+/* 津波編：写真①の標識の拡大と会話の後ろに、SNSの写真の画面をそのまま出す（Ver.6.0 のあとで。tsunami.js の snsBackdrop） */
+.bg-snsback { background: #1d2622; }
+.ts-sns-back { position: absolute; inset: 0; pointer-events: none; }
+#bg:not(.bg-snsback) .ts-sns-back { display: none; }
+.ts-sns-back * { animation: none !important; transition: none !important; }
+.bg-snsback .ts-sns-back::after { content: ""; position: absolute; inset: 0; z-index: 10; background: rgba(0,0,0,.6); } /* 後ろの画面は暗くする */
+/* 拡大した標識は、吹き出し（と選択肢）より上の空きのまん中に。立ち絵がないので吹き出しを上に重ねない */
+.ts-sign-talk .footer { margin-top: 0; }
+.ts-sign-talk .content { padding-bottom: 8px; }
+.ts-sign-talk .talk-extra { flex: 1 1 auto; max-height: none; margin: 0; display: flex; align-items: center; justify-content: center; }
+.ts-sign-zoom { height: 100%; width: 100%; display: flex; align-items: center; justify-content: center; }
+.ts-sign-zoom .ts-sign-flat { display: block; width: auto; height: 100%; max-height: min(52vh, 440px); max-width: 100%; filter: drop-shadow(0 6px 16px rgba(0,0,0,.45)); }
+.ts-sign-talk.choice-screen .choice-list { position: static; margin: 0 0 26px; } /* 選択肢は標識に重ねず、その分だけ標識の空きを狭める */
+
+/* 津波編：下のバーは土砂災害編と同じ「マップ」「調査メモ」。マップを見ているときの「SNSの写真」（Ver.6.0 のあとで） */
+.pill.sns-note { border-radius: 8px; min-height: 46px; font-size: 1.05rem; letter-spacing: .04em; background: #34434d; color: #fff; box-shadow: 0 3px 0 #1c262c; }
+/* 投稿のコメントは、写真の中の吹き出しに（左下。しっぽは左下） */
+.story-photo .story-bubble { position: absolute; left: 4%; bottom: calc(4% + 8px); max-width: 92%; margin: 0; padding: 6px 12px; font-size: clamp(.78rem, 3.6vw, .92rem); background: #fff; color: #23313a; border-radius: 16px; line-height: 1.45; box-shadow: 0 2px 8px rgba(0,0,0,.3); pointer-events: none; z-index: 2; }
+.story-photo .story-bubble::before { content: ""; position: absolute; left: 16px; bottom: -9px; border: 0 solid transparent; border-width: 10px 6px 0 6px; border-top-color: #fff; transform: skewX(-25deg); }
+/* 写真の画面：前へ・次へは、写真のすぐ横の三角の矢印（Ver.6.0 のあとで。スワイプでも動かせる） */
+.story-view .story-stage { align-items: center; gap: 6px; }
+.story-view .story-photo { flex: none; width: min(100% - 92px, calc((100dvh - 250px) * 9 / 16)); min-width: 160px; }
+.story-arrow { flex: none; width: 40px; height: 48px; padding: 0; border: 0; background: transparent; cursor: pointer; display: grid; place-items: center; align-self: center; filter: drop-shadow(0 1px 3px rgba(0,0,0,.5)); } /* 白い三角だけ（オレンジの丸は Ver.6.0 のあとでなくした） */
+.story-arrow[hidden] { display: grid; visibility: hidden; }
+.story-arrow span { width: 0; height: 0; border-style: solid; border-color: transparent; }
+.story-arrow.prev span { border-width: 12px 18px 12px 0; border-right-color: #fff; margin-right: 3px; }
+.story-arrow.next span { border-width: 12px 0 12px 18px; border-left-color: #fff; margin-left: 3px; }
+
+/* 名前のある吹き出し（Ver.6.0 のあとで。ユーザーが3案から案Cに決めた）：名前の色をかなり淡くした地に、名前の色の太い縁。心の声などは今までどおり */
+.textbox:has(> .speaker) { border: 4px solid var(--c, #3b3b3b); background: color-mix(in srgb, var(--c, #fff) 3%, #fff); }
+.textbox:has(> .speaker) .speaker { top: -16px; }
+
+/* 「タップで次へ」は三角だけ（Ver.6.0 のあとで） */
+.textbox .tap { font-size: .8rem; }
+/* 思い出す絵（会話の行の { recall: "画像" }。Ver.6.0 のあとで）：画面の上にふわっと、白くかすんだ縁で重ねる */
+.talk-screen .content:has(.recall-wrap) { position: relative; }
+.recall-wrap { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; z-index: 3; }
+/* 思い浮かべる吹き出し（💭）の形：もこもこの雲（薄い灰色の縁）に、下へ小さな丸が2つ。まわりに白いモヤを大きく広げる */
+.recall-wrap { background: radial-gradient(ellipse at 50% 45%, rgba(255,255,255,.75) 0, rgba(255,255,255,.45) 30%, rgba(255,255,255,0) 62%); animation: recallFade .9s ease-out both; }
+.recall { position: relative; width: min(64%, 250px); aspect-ratio: 184 / 160; display: grid; place-items: center;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='8 8 184 160'%3E%3Cg fill='%23c9ced6'%3E%3Ccircle cx='100' cy='85' r='63'/%3E%3Ccircle cx='48' cy='92' r='39'/%3E%3Ccircle cx='152' cy='90' r='39'/%3E%3Ccircle cx='72' cy='48' r='35'/%3E%3Ccircle cx='130' cy='45' r='37'/%3E%3Ccircle cx='68' cy='126' r='33'/%3E%3Ccircle cx='132' cy='126' r='33'/%3E%3Ccircle cx='100' cy='134' r='31'/%3E%3C/g%3E%3Cg fill='%23fff'%3E%3Ccircle cx='100' cy='85' r='60'/%3E%3Ccircle cx='48' cy='92' r='36'/%3E%3Ccircle cx='152' cy='90' r='36'/%3E%3Ccircle cx='72' cy='48' r='32'/%3E%3Ccircle cx='130' cy='45' r='34'/%3E%3Ccircle cx='68' cy='126' r='30'/%3E%3Ccircle cx='132' cy='126' r='30'/%3E%3Ccircle cx='100' cy='134' r='28'/%3E%3C/g%3E%3C/svg%3E") center / 100% 100% no-repeat;
+  --glow: drop-shadow(0 0 16px rgba(255,255,255,.95)) drop-shadow(0 0 40px rgba(255,255,255,.7));
+  filter: var(--glow); animation: recallIn .9s ease-out both; }
+.recall::before, .recall::after { content: ""; position: absolute; border-radius: 50%; background: #fff; border: 3px solid #c9ced6; }
+.recall::before { width: 13%; aspect-ratio: 1; left: 16%; bottom: -12%; }
+.recall::after { width: 7%; aspect-ratio: 1; left: 8%; bottom: -25%; }
+.recall img { position: relative; z-index: 1; width: 46%; height: auto; display: block; border-radius: 4px; }
+@keyframes recallIn { from { opacity: 0; filter: blur(10px) var(--glow); transform: scale(.85); } to { opacity: 1; filter: var(--glow); transform: none; } }
+@keyframes recallFade { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .recall, .recall-wrap { animation: none; } }
+/* 「避難場所」の標識がある施設だけに一旦絞り込むときは、すぐに薄くする（.ts-demo-sheet の遅れを使わない。Ver.6.0 のあとで） */
+.ts-demo-sheet .ts-pin.ts-area-dim, .ts-pin.ts-area-dim { animation: tsDim 1.1s ease 0s both; }
+/* 津波編：マップと写真の画面を切り替えても、上の「やること」の段と下のバーが動かないようにそろえる（Ver.6.0 のあとで） */
+.screen.story-view .footer { background: #fff; border-top: 1px solid #ccc; display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 12px 20px calc(12px + env(safe-area-inset-bottom)); }
+.ts-explore .taskbar, .story-view .taskbar { align-items: flex-start; }
+.ts-explore .taskbar .icon-btn, .story-view .taskbar .icon-btn { margin-top: 2px; }
+.ts-explore .taskbar .task, .story-view .taskbar .task { min-height: calc(2 * 1.4em + 16px); } /* 文が1行でも2行分の高さにして、画面を切り替えても段の高さを変えない */
+.pill.sns-note { white-space: nowrap; padding-left: 8px; padding-right: 8px; letter-spacing: 0; font-size: clamp(.9rem, 4.4vw, 1.05rem); } /* 狭い画面でも1行に収め、下のバーの高さを変えない */

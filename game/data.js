@@ -19,7 +19,7 @@ window.GAME_DATA = {
     title: "雨の日の観光プランナー",
     subtitle: "エピソード：土砂災害",
     scenarioId: "landslide", // 将来：flood（洪水）／tsunami（津波）
-    version: "6.0",
+    version: "6.1",
     town: "花守町",
     inn: "花守荘",
     disclaimer:
@@ -1032,6 +1032,8 @@ window.GAME_DATA = {
     next: "次へ",
     back: "戻る",
     toTitle: "タイトルへ",
+    // 右上のメニュー（Ver.6.0 のあとで）
+    menu: { label: "メニュー", close: "メニューを閉じる", restart: "さいしょから", mute: "ミュートする", unmute: "ミュートを解除する", dev: "DEVモード" },
     confirmTitle: "タイトルに戻りますか？",
     confirmBody: "ここまでの進み具合はリセットされます。",
     yes: "戻る",
