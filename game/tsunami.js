@@ -46,6 +46,8 @@
       time: 0, // 探索時間（分）
       called: false, // コウキからの再着信があったか
       found: false,
+      signQuizDone: false, // 写真①の標識の災害を選び終えたか（それまで、マップで絞り込まない。Ver.5.8 のあとで）
+      hzPick: null, // 写真①の標識の場所が対応すると選んだ災害（hazards の id。選んだとおりに絞り込む）
       ending: null, // good / normal
       sceneLog: [],
     };
@@ -86,7 +88,9 @@
   }
   const fill = (s, map) => String(s).replace(/\{(\w+)\}/g, (m, k) => (map[k] !== undefined ? map[k] : m));
   const talkOpts = (extra, cast) => ({ scene: T.scenes.search, bg: "town", cls: "ts-talk", cast: cast || CAST, extra: extra || "" });
-  const timeChip = () => `<span class="ts-time" aria-label="${esc(T.ui.time)} ${S.time}${esc(T.ui.minutes)}">⏱ ${esc(T.ui.time)} <b>${S.time}</b>${esc(T.ui.minutes)}</span>`;
+  // 探索時間の表示は Ver.5.8 のあとでなくした（時間は S.time で数え続け、行動ログに残す）。また出すときは SHOW_TIME を true に
+  const SHOW_TIME = false;
+  const timeChip = () => !SHOW_TIME ? "" : `<span class="ts-time" aria-label="${esc(T.ui.time)} ${S.time}${esc(T.ui.minutes)}">⏱ ${esc(T.ui.time)} <b>${S.time}</b>${esc(T.ui.minutes)}</span>`;
   // 誤探索を数える（同じ場所は1回だけ）。T.rescueAfter 回目で電話のイベント（1回のプレイで1度だけ。Ver.4.8〜は道Bの1回）
   function addWrong(key) {
     if (!S.wrong.includes(key)) S.wrong.push(key);
@@ -481,7 +485,7 @@
 
   /* ---------------- SNSの写真（ストーリー形式。5枚を自由な順番で） ---------------- */
   function storyHead(p) {
-    return `<div class="story-head"><span class="sns-icon" aria-hidden="true">コ</span><span><b>${esc(T.sns.user)}</b><small>${esc(T.sns.handle)}・${esc(p.time)}</small></span><span class="sns-app">${esc(T.sns.app)}</span></div>`;
+    return `<div class="story-head"><span class="sns-icon" aria-hidden="true">コ</span><span><b>${esc(T.sns.user)}</b><small>${esc(T.sns.handle)}・${esc(p.time)}</small></span></div>`; // アプリ名（PhotoLog）の札は Ver.5.8 のあとでなくした
   }
   // SNSの写真を開く。前の画面からゆっくり重ねて切り替える（Ver.5.5〜 crossfade）。after：切り替わりきったら呼ぶ
   function openStory(ret, index, after) {
@@ -516,24 +520,31 @@
           (U.storyRet || mapView) === mapView ? `<button class="ts-to-map" data-act="back">🗺 ${esc(P.toMap)}</button>` : K.closeBtn(P.close)
         }</div>
         <div class="story-stage ${U.zoom ? "zoomed" : ""}" data-scroll="story">
-          <div class="story-photo" id="storyPhoto">${photoSvg(p)}${spots}</div>
+          <div class="story-photo ${U.snsHint ? "show-hint" : ""}" id="storyPhoto">${photoSvg(p)}${spots}</div>
         </div>
-        <p class="story-text">${esc(p.text)}</p>
-        <p class="story-hint">👆 ${esc(P.tapHint)}</p>`,
+        <p class="story-text">${esc(p.text)}</p>`, // 「光っているところを…」は Ver.5.8 のあとで、ヒントボタン（💡）を押したときだけ出す
       footer: `<div class="story-nav">
           <button class="btn" data-act="prev" ${i === 0 ? "disabled" : ""} aria-label="前の写真">${esc(P.prev)}</button>
-          <button class="btn" data-act="zoom" aria-pressed="${U.zoom}">${esc(U.zoom ? P.zoomOff : P.zoom)}</button>
           <button class="btn" data-act="next" ${i === PHOTOS.length - 1 ? "disabled" : ""} aria-label="次の写真">${esc(P.next)}</button>
         </div>`,
     });
     const a = K.actions;
     a.prev = () => goStory(-1);
     a.next = () => goStory(1);
-    a.zoom = () => {
-      U.zoom = !U.zoom;
-      storyView();
-    };
     a.clue = clueView;
+    // 「やること」の横のヒントボタン（💡）：光っているところの説明（Ver.5.8 のあとで。拡大ボタンはなくした）
+    const task = document.querySelector("#screen .taskbar .task");
+    if (task && P.tapHint) {
+      task.insertAdjacentHTML("afterend", `<button class="icon-btn ts-hint-btn" data-act="hint" aria-label="${esc(T.ui.hint)}">💡</button>`);
+      // 写真の上の黄色い枠（調べられる場所）は、ヒントボタンを押してから出す（Ver.5.8 のあとで。U.snsHint。ほかの写真でも出したまま）
+      // もう一度押すと枠を隠す（そのときはひとことは出さない）
+      a.hint = () => {
+        U.snsHint = !U.snsHint;
+        const ph = document.getElementById("storyPhoto");
+        if (ph) ph.classList.toggle("show-hint", U.snsHint);
+        if (U.snsHint) sayOver(P.tapHint);
+      };
+    }
     // 「マップへ」：開くときと同じように、重ねて切り替えて戻る（Ver.5.5〜 crossfade）
     a.back = () =>
       crossfade(() => {
@@ -607,6 +618,7 @@
     const added = addClue(id);
     recordOpen("clue:" + id);
     // 写真①の標識をはじめて見つけたとき：拡大だけ見せて、その画面でワタルさんとの会話になる（説明の注釈は出さない。Ver.4.7〜）
+    // 写真①の標識をはじめて見つけたとき：拡大だけ見せて、その画面でワタルさんとのクイズ（signTalk）→ マップで災害を選んで絞り込む（Ver.5.8 のあとで作り直し）
     if (added && S.stage === "choose" && id === T.mapUi.filters.sign.clue) return signTalk(id);
     const toMap = added && S.stage === "choose" && Object.values(T.mapUi.filters).some((f) => f.clue === id);
     let detail = "";
@@ -649,15 +661,17 @@
     const spot = p.clues.find((x) => x.id === id);
     const zoom = `<div class="clue-sheet ts-sign-zoom"><p class="sheet-tag">写真${"①②③④⑤"[c.photo - 1]}</p>
         <h2>${esc(c.title)}</h2><div class="clue-crop">${photoSvg(p, cropBox(spot))}</div></div>`;
-    const opts = { scene: T.scenes.search, bg: "dark", cls: "ts-talk ts-sign-talk", cast: CAST, extra: zoom };
+    const opts = { scene: T.scenes.search, bg: "dark", cls: "ts-talk ts-sign-talk", cast: [], extra: zoom }; // 立ち絵は出さない（Ver.5.8 のあとで。標識の拡大と吹き出しだけ）
     S.signTalk = { choice: null, quiz: [] };
     logScene("signTalk");
     U.viewKey = "signTalk";
     K.toast(T.sns.added);
+    // クイズのあと「ハザードマップに載っていたはずです」→ マップ（絞り込まずに）→ 説明のあと、写真①の標識の災害を選ぶ（hzPick）
     const common = () =>
       talk(ST.common, () => {
         U.viewKey = null;
-        U.demo = true;
+        U.leadSaid = true; // ガイドのセリフは出さない
+        U.hzIntro = true;
         mapView();
       }, opts);
     const quiz = (n) => {
@@ -757,13 +771,16 @@
 
   /* ---------------- 施設マップ（駅の南。施設を選ぶ） ---------------- */
   // 写真の手がかりと照らし合わせて、条件に合わない理由を返す（見つけた手がかりだけ使う）
+  // 写真①の標識を見つけてから、クイズを終えるまでのあいだ（このあいだはマップで絞り込まない。Ver.5.8 のあとで）
+  const signHold = () => hasClue(T.mapUi.filters.sign.clue) && !S.signQuizDone;
+  // 絞り込みに使う手がかり（見つけていて、絞り込みを止めていないもの）
+  const useClue = (id) => hasClue(id) && !signHold();
   function misses(k) {
     const f = T.facilities[k];
     const F = T.mapUi.filters;
     const out = [];
-    const sameHz = f.emergency.length === T.match.hazards.length && T.match.hazards.every((h) => f.emergency.includes(h));
-    if (hasClue(F.sign.clue) && !(f.signs.includes("area") && sameHz)) out.push(F.sign.miss);
-    if (hasClue(F.elev.clue) && f.elevation !== T.match.elevation) out.push(F.elev.miss);
+    if (useClue(F.sign.clue) && !signMatch(f)) out.push(F.sign.miss);
+    if (useClue(F.elev.clue) && f.elevation !== T.match.elevation) out.push(F.elev.miss);
     return out;
   }
   function visitOf(k) {
@@ -774,7 +791,7 @@
   // 施設の一覧と照らし合わせは、写真の手がかりを1つ見つけてから出す（Ver.4.6〜）
   // 施設マップの題・ピン・施設の一覧は、写真①の標識を調べてクイズ（signTalk）を終えるまで出さない（Ver.5.5〜）
   const pinsShown = () => signsKnown();
-  const listShown = () => pinsShown() && Object.values(T.mapUi.filters).some((f) => hasClue(f.clue));
+  const listShown = () => pinsShown() && Object.values(T.mapUi.filters).some((f) => useClue(f.clue));
   // 行けるのは、写真の手がかりで1つに絞りこめた施設（正解の浜通り公民館）だけ（Ver.4.8〜）
   const canGo = (k) => matchCount() === 1 && !misses(k).length;
   function facCard(k) {
@@ -795,31 +812,93 @@
           ${signsKnown() ? `<dt>${esc(L.signs)}</dt><dd>${f.signs.length ? signPlates(f.signs, "mini") + " " + f.signs.map((s) => esc(signLabel(s, f.emergency))).join("・") : "－"}</dd>` : ""}
         </dl>
         ${v ? `<p class="small">${esc(v.right ? T.memo.visitRight : T.memo.visitWrong)}</p>` : ""}
-        ${canGo(k) ? `<button class="btn primary ts-go" data-act="go">${esc(M.go)}<small>（${esc(fill(M.cost, { n: T.timeCost.facility }))}）</small></button>` : `<p class="small ts-go-locked">${esc(M.goLocked)}</p>`}
+        ${canGo(k) ? `<button class="btn primary ts-go" data-act="go">${esc(M.go)}</button>` : `<p class="small ts-go-locked">${esc(M.goLocked)}</p>`}
       </div>`;
   }
-  const signMatch = (f) => f.signs.includes("area") && f.emergency.length === T.match.hazards.length && T.match.hazards.every((h) => f.emergency.includes(h));
+  // 写真①の標識の条件（Ver.5.8 のあとで）：プレイヤーが選んだ災害（S.hzPick）にすべて対応している避難場所。
+  // 正しく選べば2か所。多く選ぶと消えすぎ、少なく選ぶと残る（まちがえても、選んだとおりに絞り込む）
+  const hzPicked = () => S.hzPick || T.match.hazards;
+  const signMatch = (f) => f.signs.includes("area") && hzPicked().every((h) => f.emergency.includes(h));
   const matchCount = () => FAC.filter((k) => !misses(k).length).length;
   // 照らし合わせの欄。写真①の標識は「指定緊急避難場所 → 対応する災害」の2段で絞り込む（Ver.4.7〜。demo のときはアニメーション）
   function filterBox(demo) {
     const M = T.mapUi;
     const D2 = M.demo;
-    const on = Object.values(M.filters).filter((f) => hasClue(f.clue));
+    const on = Object.values(M.filters).filter((f) => useClue(f.clue));
     if (!on.length) return `<p class="ts-filter none">${esc(M.filterNone)}</p>`;
     const n1 = FAC.filter((k) => T.facilities[k].emergency.length).length;
     const n2 = FAC.filter((k) => signMatch(T.facilities[k])).length;
     const cnt = (n) => `<span class="tf-n">${esc(fill(D2.count, { n }))}</span>`;
-    const sign = hasClue(M.filters.sign.clue)
+    const sign = useClue(M.filters.sign.clue)
       ? `<div class="tf-steps">
           <p class="tf-step s1"><span class="tf-check">✔</span><span class="tf-l">${esc(D2.step1)}</span>${cnt(n1)}</p>
-          <div class="tf-step s2"><p><span class="tf-check">✔</span><span class="tf-l">${esc(D2.step2)}</span>${cnt(n2)}</p>${hzTable(T.match.hazards)}</div>
+          <div class="tf-step s2"><p><span class="tf-check">✔</span><span class="tf-l">${esc(D2.step2)}</span>${cnt(n2)}</p>${hzTable(hzPicked())}
+            ${S.hzPick && matchCount() !== 1 ? `<button class="btn ts-hz-redo" data-act="hzRedo">${esc(M.hzPick.redo)}</button>` : ""}</div>
         </div>`
       : "";
     const chips = on.filter((f) => f !== M.filters.sign).map((f) => `<span class="tf-chip">✔ ${esc(f.label)}</span>`).join("");
     return `<div class="ts-filter ${demo ? "ts-demo" : ""}"><p class="tf-title">${esc(sign ? D2.title : M.filterTitle)}</p>${sign}${chips}</div>`;
   }
   // 絞り込みの動きのあいだはほかの操作を止め、終わったら（またはタッチしたら）ひとこと
-  function afterDemo(ms, text) {
+  // 写真①の標識の場所が対応する災害を選ぶ（Ver.5.8 のあとで）。マップの上に、さっきの標識と災害のボタンを出す。選んだとおりに絞り込む
+  // redo：選び直し（Ver.5.8 のあとで。1つに絞りこめないときに、照らし合わせの欄のボタンから。前に選んだ災害を選んだ状態で出す）
+  function hzPick(redo) {
+    const M = T.mapUi;
+    const scr = document.getElementById("screen");
+    if (!scr || U.viewKey !== "map") return redo ? null : (U.hzAsked = false);
+    const picked = new Set(redo && S.hzPick ? S.hzPick : []);
+    scr.insertAdjacentHTML(
+      "beforeend",
+      `<div class="ts-voice ts-hz-pick" role="dialog" aria-label="${esc(M.hzPick.prompt)}">
+        <div class="ts-hz-card">
+          <p class="sheet-tag">${esc(M.hzPick.tag)}</p>
+          ${signPlates(["area"], "big", answerHz())}
+          <div class="ts-hz-btns" role="group" aria-label="${esc(M.hzPick.prompt)}">
+            ${T.hazards.map((h) => `<button class="ts-hz-btn" data-hz="${h.id}" aria-pressed="${picked.has(h.id)}"><svg viewBox="0 0 100 100" aria-hidden="true">${hzIcon(h.id)}</svg><span>${esc(h.name)}</span></button>`).join("")}
+          </div>
+          <button class="btn primary ts-hz-ok"${picked.size ? "" : " disabled"}>${esc(M.hzPick.ok)}</button>
+          ${redo ? `<button class="btn ts-hz-cancel">${esc(M.hzPick.cancel)}</button>` : ""}
+        </div>
+        <div class="textbox think ts-hz-prompt"><span class="line">${esc(M.hzPick.prompt)}</span></div>
+      </div>`
+    );
+    const el = scr.querySelector(".ts-hz-pick");
+    const ok = el.querySelector(".ts-hz-ok");
+    el.querySelectorAll(".ts-hz-btn").forEach((b) =>
+      b.addEventListener("click", () => {
+        const id = b.dataset.hz;
+        if (picked.has(id)) picked.delete(id);
+        else picked.add(id);
+        b.setAttribute("aria-pressed", picked.has(id));
+        ok.disabled = !picked.size;
+      })
+    );
+    ok.addEventListener("click", () => {
+      if (!picked.size) return;
+      S.hzPick = T.hazards.map((h) => h.id).filter((h) => picked.has(h)); // 表の順にそろえる
+      S.signQuizDone = true; // ここから絞り込む
+      logScene((redo ? "hzRedo:" : "hzPick:") + S.hzPick.join(","));
+      el.remove();
+      // 選び直したときも、絞り込みのアニメーションを最初から見せる
+      U.dimShown.sign = false;
+      U.oneShown = false;
+      U.goReady = false;
+      U.mapSel = null;
+      U.demo = true;
+      mapView();
+    });
+    const cancel = el.querySelector(".ts-hz-cancel");
+    if (cancel) cancel.addEventListener("click", () => el.remove());
+  }
+  // 1つに絞りこめて「よし、行ってみよう」と言ったあと、スクロールしなくても押せる場所に出す「ここへ行く」（Ver.5.8 のあとで）
+  function goFloat() {
+    if (!U.goReady || matchCount() !== 1) return "";
+    const k = FAC.find((x) => !misses(x).length);
+    if (!canGo(k)) return "";
+    const M = T.mapUi;
+    return `<div class="ts-go-float"><button class="btn primary big ts-go" data-act="goNow">${esc(T.facilities[k].name)}へ行く</button></div>`;
+  }
+  function afterDemo(ms, text, next) {
     const scr = document.getElementById("screen");
     scr.insertAdjacentHTML("beforeend", `<div class="ts-block" aria-hidden="true"></div>`);
     const blk = scr.querySelector(".ts-block");
@@ -829,7 +908,7 @@
       done = true;
       clearTimeout(t);
       if (blk.isConnected) blk.remove();
-      if (U.viewKey === "map" && blk.ownerDocument.contains(scr)) sayOver(text, null, "me");
+      if (U.viewKey === "map" && blk.ownerDocument.contains(scr)) sayOver(text, next, "me");
     };
     const reduce = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
     const t = setTimeout(fin, reduce ? 0 : ms);
@@ -843,9 +922,10 @@
     U.demo = false;
     // 新しく使えるようになった条件だけ、候補が薄くなる動きを見せる
     // ピンを出す前（標識のクイズの前）に見つけた手がかりは、ピンが出てから一緒に絞り込む
-    const fresh = pinsShown() ? Object.entries(M.filters).filter(([key, f]) => hasClue(f.clue) && !U.dimShown[key]) : [];
+    const fresh = pinsShown() ? Object.entries(M.filters).filter(([key, f]) => useClue(f.clue) && !U.dimShown[key]) : [];
     const animate = fresh.length > 0 && U.viewKey !== "map";
     fresh.forEach(([key]) => (U.dimShown[key] = true));
+    // 施設の一覧（カード）は Ver.5.8 のあとでなくした（標識はマップの名前の札の下に出す）。作り方は残しておく
     const list = FAC.map((k) => {
       const f = T.facilities[k];
       const ms = misses(k);
@@ -861,11 +941,11 @@
       `<div class="map-sheet ts-map-sheet">
          <div class="ts-map-head"><p class="map-title">${pinsShown() ? esc(M.title) : ""}</p>${timeChip()}</div>
          <div class="map-box">${townMap(animate)}</div>
-         ${listShown() ? `${filterBox(demo)}
-         <div class="ts-fac-list" role="group" aria-label="施設">${list}</div>` : ""}
+         ${elevLegend()}
+         ${listShown() ? filterBox(demo) : ""}
          ${U.mapSel ? facCard(U.mapSel) : ""}
        </div>`,
-      { self: mapView, hint: M.lead, cls: "map-view" + (U.mapIntro ? " ts-map-intro" : "") + (demo ? " ts-demo-sheet" : "") }
+      { self: mapView, hint: M.lead, cls: "map-view" + (U.mapIntro ? " ts-map-intro" : "") + (demo ? " ts-demo-sheet" : ""), bubble: goFloat() }
     );
     // 絞り込んだ結果のひとこと（写真①の標識のアニメーションのあと。または候補が1つになったとき。1つになったときは1回だけ）
     const n = matchCount();
@@ -879,7 +959,28 @@
           if (box) box.scrollIntoView({ block: "start", behavior: "smooth" });
         }, PIN_IN_MS);
       }
-      afterDemo(demo ? 3600 + PIN_IN_MS : 1500, n === 1 ? M.demo.one : fill(M.demo.some, { n }));
+      // 1つに絞りこめたら「よし、行ってみよう」→ すぐ押せる場所に「ここへ行く」を出す（Ver.5.8 のあとで）
+      const ready = () =>
+        sayOver(M.goVoice, () => {
+          U.goReady = true;
+          U.leadSaid = true; // 描き直したときにガイドのセリフを重ねない
+          U.mapSel = FAC.find((k) => !misses(k).length);
+          mapView();
+        }, "me");
+      afterDemo(demo ? 3600 + PIN_IN_MS : 1500, n === 1 ? M.demo.one : n === 0 ? M.demo.none : fill(M.demo.some, { n }), n === 1 ? ready : null);
+    } else if (signHold() && U.hzIntro && !U.hzAsked) {
+      // クイズのあとマップに移ったら（Ver.5.8 のあとで）：ピンが出てから説明のセリフ → 写真①の標識の場所が対応する災害を選ぶ → 選んだとおりに絞り込む
+      U.hzAsked = true;
+      const blk = document.getElementById("screen");
+      setTimeout(() => {
+        if (U.viewKey !== "map" || !blk.isConnected) return (U.hzAsked = false);
+        sayOver(M.hzTalk, hzPick, "me");
+      }, 1000);
+    } else if (!pinsShown() && elevShown() && !U.elevSaid) {
+      // 標識より先に海抜を見つけてマップに戻ったとき（Ver.5.8 のあとで）：海抜の地図でひとこと。ガイドの文は出さない
+      U.elevSaid = true;
+      U.leadSaid = true;
+      sayOver(M.elevVoice);
     } else if (!U.mapIntro && !U.leadSaid) {
       // ガイドの文は、はじめてマップに戻ったときに1回だけセリフで出し、そのあとはヒントボタン（💡）から見る（Ver.5.3〜）
       U.leadSaid = true;
@@ -896,6 +997,11 @@
       mapView();
     };
     a.go = () => U.mapSel && canGo(U.mapSel) && goFacility(U.mapSel);
+    a.hzRedo = () => hzPick(true);
+    a.goNow = () => {
+      const k = FAC.find((x) => !misses(x).length);
+      if (U.goReady && matchCount() === 1 && canGo(k)) goFacility(k);
+    };
     a.back = null;
   }
 
@@ -949,24 +1055,32 @@
     a.photoN = (n) => openStory(forkView, Number(n) - 1);
     a.back = null;
   }
-  // 分かれ道のまわりの地図（340×380。道A・道B・津波避難タワー。標識の場所は出さない）
+  // 分かれ道のまわりの地図（Ver.5.8 のあとで、ユーザーの道の地図の絵〈1000×1000〉の上に、施設・現在地・道の札を重ねる。標識の場所は出さない）
   function forkMap() {
     const Fk = T.fork;
     const M = Fk.map;
     const road = (id, m) =>
       `<g class="ts-road tap" data-act="hot" data-arg="${id}" role="button" tabindex="0" aria-label="${esc(Fk.names[id])}">
         <path class="hit" d="${m.d}"/><path class="rd" d="${m.d}"/>
-        <g class="rd-label"><rect x="${m.label.x - 22}" y="${m.label.y - 14}" width="44" height="24" rx="12"/><text x="${m.label.x}" y="${m.label.y + 3}" text-anchor="middle">${esc(Fk.names[id])}</text></g></g>`;
+        <g class="rd-label"><rect x="${m.label.x - 62}" y="${m.label.y - 34}" width="124" height="64" rx="32"/><text x="${m.label.x}" y="${m.label.y + 12}" text-anchor="middle">${esc(Fk.names[id])}</text></g></g>`;
+    const place = (p) => {
+      const cx = p.x + p.w / 2;
+      const cy = p.y + p.h / 2;
+      const rot = p.rot ? ` transform="rotate(${p.rot} ${cx} ${cy})"` : "";
+      const icon = p.bldg ? `<g transform="translate(${cx - 34} ${cy - 34}) scale(.68)">${pictoInner("tsunamiBldg")}</g>` : "";
+      const name = T.facilities[p.id].name;
+      const ly = p.y + p.h + 36;
+      return `<g class="ts-fk-place"><rect class="box" x="${p.x}" y="${p.y}" width="${p.w}" height="${p.h}"${rot}/>${icon}
+        <text x="${p.lx || cx}" y="${ly}" text-anchor="middle">${esc(name)}</text>
+        ${p.bldg ? `<text class="sub" x="${p.lx || cx}" y="${ly + 34}" text-anchor="middle">（${esc(Fk.bldgName)}）</text>` : ""}</g>`;
+    };
     const h = M.here;
-    const t = M.tower;
-    return `<svg class="map-svg ts-fork-map" viewBox="0 0 340 380" role="img" aria-label="${esc(Fk.mapTitle)}（架空の模式図）">
-      <rect width="340" height="380" fill="#d9e2cf"/>
-      <path class="rd side" d="${M.branchA}"/><path class="rd side" d="${M.branchB}"/>
+    return `<svg class="map-svg ts-fork-map ts-fork-img" viewBox="0 0 1000 1000" role="img" aria-label="${esc(Fk.mapTitle)}（架空の模式図）">
+      <image href="${BGD.dir + M.image}" width="1000" height="1000"/>
+      ${M.places.map(place).join("")}
       ${road("straight", M.straight)}${road("tower", M.tower_road)}
-      <g class="ts-tower-pin"><circle cx="${t.x}" cy="${t.y}" r="22"/><path d="M${t.x - 9} ${t.y + 12} L${t.x} ${t.y - 13} L${t.x + 9} ${t.y + 12} M${t.x - 6} ${t.y + 3} H${t.x + 6} M${t.x - 4} ${t.y - 4} H${t.x + 4}" stroke="#fff" stroke-width="2.5" fill="none"/>
-        <text x="${t.x}" y="${t.y + 40}" text-anchor="middle">${esc(Fk.towerName)}</text></g>
-      <g class="ts-here"><circle cx="${h.x}" cy="${h.y}" r="13"/><circle cx="${h.x}" cy="${h.y}" r="5" fill="#fff"/>
-        <text x="${h.x}" y="${h.y - 20}" text-anchor="middle">${esc(Fk.here)}</text></g>
+      <g class="ts-here"><circle cx="${h.x}" cy="${h.y}" r="30"/><circle cx="${h.x}" cy="${h.y}" r="11" fill="#fff"/>
+        <text x="${h.x - 40}" y="${h.y - 38}" text-anchor="end">${esc(Fk.here)}</text></g>
     </svg>`;
   }
   // 背景の上の「写真③を見る」などのボタン
@@ -1063,7 +1177,7 @@
       scene: T.scenes.ending,
       bg: "town",
       body: `<div class="end-card ${S.ending}"><div class="end-badge">${esc(e.badge)}</div><h1>『${esc(E.title)}』</h1><p>${esc(e.text)}</p>
-        <p class="end-time">⏱ ${esc(fill(E.time, { n: S.time }))}</p></div>`,
+        ${SHOW_TIME ? `<p class="end-time">⏱ ${esc(fill(E.time, { n: S.time }))}</p>` : ""}</div>`,
       footer: `<button class="btn primary big" data-act="go" data-autofocus>${esc(E.toReflection)}</button>`,
     });
     K.actions.go = () => {
@@ -1177,7 +1291,13 @@
       <path d="M3 -20 L-4 4"/><path d="M1 -16 L14 -22 M1 -16 L-12 -6"/><path d="M-4 4 L9 14 L7 28 M-4 4 L-14 17 L-27 17"/></g>`;
   }
   const WAVE = `<path d="M6 92 C4 70 18 54 37 56 C48 57 53 64 51 71 C47 64 37 64 33 72 C30 80 34 87 41 89 L42 92 Z" fill="#fff"/>`;
+  // 図記号の画像（Ver.5.8 のあとで。ユーザーが用意した JIS Z 8210 の図記号の画像を切り出して、くっきりさせたもの。assets/signs/）
+  // 画像がある図記号は、ゲームで描いた簡略化した絵の代わりに画像を出す
+  const SIGN_IMG = { area: "area.png", shelter: "shelter.png" };
+  const HZ_IMG = { flood: "hz-flood.png", tsunami: "hz-tsunami.png", debris: "hz-debris.png", slope: "hz-slope.png", fire: "hz-fire.png" };
+  const signImg = (file) => `<image href="assets/signs/${file}" width="100" height="100" preserveAspectRatio="none"/>`;
   function pictoInner(kind) {
+    if (SIGN_IMG[kind]) return signImg(SIGN_IMG[kind]);
     const bg = `<rect width="100" height="100" rx="3" fill="${GREEN}"/>`;
     if (kind === "shelter") {
       // 屋根のある建物の枠と、その中へ入っていく人
@@ -1198,6 +1318,7 @@
   }
   // 災害の種類の図記号（黒地に白。JIS Z 9098 を参考にした簡略化したイメージ。100×100）
   function hzIcon(id) {
+    if (HZ_IMG[id]) return signImg(HZ_IMG[id]);
     const bg = `<rect width="100" height="100" rx="3" fill="#1d1d1d"/>`;
     const W = `fill="#fff"`;
     const L = `stroke="#fff" fill="none" stroke-linecap="round"`;
@@ -1274,7 +1395,7 @@
   function plateInScene(value, x, y, w) {
     return `<g transform="translate(${x} ${y}) scale(${w / 100})">${plateInner(value)}</g>`;
   }
-  // 津波避難タワーへの誘導標識（図記号＋名称＋矢印＋距離）。dir：right / up
+  // 津波避難ビル（Ver.5.8 のあとで。それまではタワー）への誘導標識（図記号＋名称＋矢印＋距離）。dir：right / up
   function guideInner(dir) {
     const G = T.guideSign;
     const arrow =
@@ -1282,7 +1403,7 @@
         ? `<path d="M226 70 V30 M212 44 L226 28 L240 44" stroke="#fff" stroke-width="9" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`
         : `<path d="M204 50 H244 M230 36 L246 50 L230 64" stroke="#fff" stroke-width="9" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`;
     return `<rect width="260" height="100" rx="6" fill="${GREEN}"/>
-      <g transform="translate(8 8) scale(.84)"><rect x="-3" y="-3" width="106" height="106" rx="4" fill="#fff"/>${pictoInner("tsunami")}</g>
+      <g transform="translate(8 8) scale(.84)"><rect x="-3" y="-3" width="106" height="106" rx="4" fill="#fff"/>${pictoInner(G.picto || "tsunami")}</g>
       <text x="150" y="44" text-anchor="middle" font-size="20" font-weight="bold" fill="#fff" textLength="${Math.min(100, G.name.length * 20)}" lengthAdjust="spacingAndGlyphs">${esc(G.name)}</text>
       <text x="150" y="62" text-anchor="middle" font-size="10" fill="#fff" textLength="${Math.min(100, G.en.length * 5.5)}" lengthAdjust="spacingAndGlyphs">${esc(G.en)}</text>
       <text x="148" y="88" text-anchor="middle" font-size="18" font-weight="bold" fill="#fff">${esc(dir === "up" ? "150m" : G.dist)}</text>${arrow}`;
@@ -1328,13 +1449,103 @@
   const pole = (x, y1, y2) => `<rect x="${x}" y="${y1}" width="16" height="${y2 - y1}" fill="#9a958c"/><path d="M${x - 30} ${y1 + 30} H${x + 46}" stroke="#7a756c" stroke-width="3"/>`;
   const SKY = (w, h) => `<rect width="${w}" height="${h}" fill="#cfe6f2"/><path d="M20 60 Q80 46 150 62" stroke="#fff" stroke-width="8" opacity=".7" fill="none"/>`;
 
+  // 重ねる標識に遠近感をつける（Ver.5.8 のあとで）。SVG の中では 3D の変形が使えないので、
+  // 標識をいったん canvas に描き、1ピクセルずつの縦の列に分けて、列ごとに高さを変えて描き直した絵（data URL）を重ねる。
+  // l・r：左端・右端の高さ（大きいほうが元の高さ）、hf：目の高さ（標識の上から下を 0〜1）。列の横の位置も遠近に合わせてずらす
+  const PERSP_CACHE = {};
+  const persImgs = {};
+  function persImg(file) {
+    if (!persImgs[file]) {
+      const im = new Image();
+      im.onload = () => perspRetry();
+      im.src = "assets/signs/" + file;
+      persImgs[file] = im;
+    }
+    const im = persImgs[file];
+    return im.complete && im.naturalWidth ? im : null;
+  }
+  function perspRetry() {
+    document.querySelectorAll("[data-persp-wait]").forEach((g) => {
+      const a = JSON.parse(g.getAttribute("data-persp-wait"));
+      const url = perspSign(a.kind, a.hz, a.l, a.r, a.hf);
+      if (!url) return;
+      g.removeAttribute("data-persp-wait");
+      g.innerHTML = `<image href="${url}" x="${a.x}" y="${a.y}" width="${a.w}" height="${a.h}" preserveAspectRatio="none"/>`;
+    });
+  }
+  function perspSign(kind, hz, l, r, hf) {
+    const key = [kind, hz.join(","), l, r, hf].join("|");
+    if (PERSP_CACHE[key]) return PERSP_CACHE[key];
+    const main = persImg(SIGN_IMG[kind]);
+    const icons = T.hazards.map((h) => persImg(HZ_IMG[h.id]));
+    if (!main || icons.some((x) => !x)) return null;
+    // 平らな標識（signInScene と同じ配置。1単位＝S ピクセル。-6〜106 × -6〜146 の範囲）
+    const S = 8;
+    const W = 112 * S;
+    const H = 152 * S;
+    const flat = document.createElement("canvas");
+    flat.width = W;
+    flat.height = H;
+    const c = flat.getContext("2d");
+    c.scale(S, S);
+    c.translate(6, 6);
+    c.beginPath();
+    c.roundRect(-5, -5, 110, 150, 5);
+    c.fillStyle = "#fff";
+    c.fill();
+    c.lineWidth = 2;
+    c.strokeStyle = "#bbb";
+    c.stroke();
+    c.drawImage(main, 0, 0, 100, 100);
+    c.textAlign = "center";
+    c.font = `bold 15px ${getComputedStyle(document.body).fontFamily}`;
+    T.hazards.forEach((h, i) => {
+      const cx = i * 20;
+      const ok = hz.includes(h.id);
+      c.drawImage(icons[i], cx + 1, 104, 18, 18);
+      c.fillStyle = ok ? "#1d1d1d" : "#c0392b";
+      c.fillText(ok ? "○" : "×", cx + 10, 137);
+    });
+    // 遠近感：列ごとに高さを変える（高いほうの端を元の高さに）
+    const out = document.createElement("canvas");
+    out.width = W;
+    out.height = H;
+    const o = out.getContext("2d");
+    const m = Math.max(l, r);
+    const L = l / m;
+    const R = r / m;
+    const hy = hf * H;
+    for (let u = 0; u < W; u++) {
+      const x = (u + 0.5) / W;
+      const k = (1 - x) * L + x * R; // その列の高さ（画面の上では直線的に変わる）
+      const t = (x * R) / ((1 - x) * L + x * R); // その列に来る元の標識の横の位置（遠いほうが詰まる）
+      const sx = Math.min(W - 1, Math.floor(t * W));
+      o.drawImage(flat, sx, 0, 1, H, u, hy - hy * k, 1, H * k);
+    }
+    return (PERSP_CACHE[key] = out.toDataURL("image/png"));
+  }
   /* ---------- SNSの写真（縦長 360×640）。画像があれば画像＋重ねる絵 ---------- */
   function photoOverlay(p) {
     const o = (K.hasImage(p.image) ? p.imgOverlay : p.overlay) || {};
     const X = (v) => (v / 100) * 360;
     const Y = (v) => (v / 100) * 640;
     let s = "";
-    if (o.sign) s += `<g data-ov="sign">${signInScene(o.sign.kind, X(o.sign.x), Y(o.sign.y), X(o.sign.w), answerHz())}</g>`;
+    if (o.sign) {
+      const sg = o.sign;
+      let inner = signInScene(sg.kind, X(sg.x), Y(sg.y), X(sg.w), answerHz());
+      // 遠近感（Ver.5.8 のあとで）：persp があると、左右の高さを変えて壁に貼ってあるように見せる
+      let wait = "";
+      if (sg.persp && SIGN_IMG[sg.kind]) {
+        const k = X(sg.w) / 100;
+        const box = { x: X(sg.x) - 6 * k, y: Y(sg.y) - 6 * k, w: 112 * k, h: 152 * k };
+        const hf = Math.max(0, Math.min(1, (Y(sg.persp.hy) - box.y) / box.h));
+        const a = { kind: sg.kind, hz: answerHz(), l: sg.persp.l, r: sg.persp.r, hf, ...box };
+        const url = perspSign(a.kind, a.hz, a.l, a.r, a.hf);
+        if (url) inner = `<image href="${url}" x="${box.x}" y="${box.y}" width="${box.w}" height="${box.h}" preserveAspectRatio="none"/>`;
+        else wait = ` data-persp-wait='${JSON.stringify(a)}'`; // 図記号の画像を読みこむまでは平らな標識。読みこんだら差し替える
+      }
+      s += `<g data-ov="sign"${wait}>${inner}</g>`;
+    }
     if (o.plate) s += `<g data-ov="plate">${plateInScene(o.plate.value, X(o.plate.x), Y(o.plate.y), X(o.plate.w))}</g>`;
     if (o.guide && o.guide.board) {
       // 絵の標識を板ごと隠して、その中に誘導標識を置く
@@ -1400,7 +1611,8 @@
           <rect x="140" y="130" width="14" height="200" fill="#7a5a3a"/><ellipse cx="148" cy="130" rx="74" ry="26" fill="#4f7a45"/><ellipse cx="170" cy="96" rx="56" ry="20" fill="#5c8a50"/>
           <rect x="150" y="340" width="70" height="10" rx="3" fill="#a47a52"/><rect x="150" y="322" width="70" height="8" rx="3" fill="#a47a52"/><rect x="224" y="336" width="18" height="18" rx="3" fill="#c27a4a"/><circle cx="228" cy="330" r="7" fill="#9b8fd6"/><circle cx="238" cy="328" r="7" fill="#8aa0e0"/><path d="M156 350 v22 M214 350 v22" stroke="#555" stroke-width="5"/>
           <rect x="268" y="470" width="78" height="16" rx="3" fill="#b8b2a4"/><path d="M276 486 v14 M338 486 v14" stroke="#9a958c" stroke-width="8"/><ellipse cx="306" cy="530" rx="60" ry="16" fill="#e7a0b8"/>`;
-      if (koki) {
+      // 画像があるときは、コウキと猫の簡単な絵を重ねない（会話の立ち絵で出すため。Ver.5.8 のあとで背景の画像を置いた）
+      if (koki && !img) {
         const q = BGD.bench.koki;
         const W = AX(q.w);
         over = `<g transform="translate(${AX(q.x)} ${AY(q.y)}) scale(${W / 34})"><circle cx="17" cy="12" r="12" fill="#4f8fb0" stroke="#fff" stroke-width="2"/><path d="M1 26 Q17 18 33 26 L35 62 H-1 Z" fill="#4f8fb0" stroke="#fff" stroke-width="2"/></g>${cat(AX(q.x) + W * 1.9, AY(q.y) + W * 1.9, 0.6, "sit")}`;
@@ -1419,14 +1631,36 @@
   /* ---------- 施設マップ（Ver.5.2〜：ユーザーの地図の絵の上に、ピンと名前の札を重ねる。1000×1000） ---------- */
   function townMap(animate) {
     const M = T.mapUi;
-    if (!pinsShown()) return mapSvg("");
+    // 写真①の標識より先に写真②の海抜を見つけたときも、海抜で色分けした地図にする（ピンはまだ出さない。Ver.5.8 のあとで）
+    if (!pinsShown()) {
+      const pre = elevShown();
+      const fadePre = pre && U.elevFade !== true;
+      if (fadePre) U.elevFade = true;
+      U.elevFadeNow = fadePre;
+      return mapSvg("", pre, fadePre);
+    }
     const pins = FAC.map((k, idx) => {
       const f = T.facilities[k];
       const ms = misses(k);
       const v = visitOf(k);
       return `<g class="ts-pin ${U.mapSel === k ? "sel" : ""} ${ms.length ? "dim" : "match"} ${animate && ms.length ? "dim-new" : ""} ${v ? "visited" : ""}" data-act="sel" data-arg="${k}" role="button" tabindex="0" aria-label="${esc(f.name)}" style="--d:${(0.3 + idx * 0.12).toFixed(2)}s">${pinInner(k)}</g>`;
     }).join("");
-    return mapSvg(pins);
+    // 写真②の海抜で絞り込むときから、海抜で色分けした地図に変える（Ver.5.8 のあとで。絞り込む動きのときは、ふわっと切り替える）
+    const elev = useClue(M.filters.elev.clue);
+    const elevNew = elev && animate && U.elevFade !== true;
+    if (elevNew) U.elevFade = true;
+    U.elevFadeNow = elevNew; // 凡例も一緒にふわっと出す
+    return mapSvg(pins, elev, elevNew);
+  }
+  // ピンを出す前に、海抜で色分けした地図を出すか（写真②の海抜を見つけていて、「この範囲かな」の場面ではないとき）
+  const elevShown = () => !!T.mapUi.elevImage && hasClue(T.mapUi.filters.elev.clue) && !U.mapIntro;
+  // 海抜で色分けした地図の凡例（Ver.5.8 のあとで。色分けの地図を出しているときだけ、地図のすぐ下に）
+  function elevLegend() {
+    const M = T.mapUi;
+    const L = M.elevLegend;
+    if (!L || !M.elevImage || !(pinsShown() ? useClue(M.filters.elev.clue) : elevShown())) return "";
+    return `<div class="ts-elev-legend ${U.elevFadeNow ? "fade-in" : ""}"><span class="el-title">${esc(L.title)}</span>
+      ${L.items.map((it) => `<span class="el-item"><i style="background:${it.color}"></i>${esc(it.label)}</span>`).join("")}</div>`;
   }
   // ピン1つの中身（施設の x・y＝ピンの先、lx・ly＝札の中心。位置合わせモードでも描き直す）
   function pinInner(k) {
@@ -1438,11 +1672,27 @@
         <path class="tp-drop" transform="translate(${f.x} ${f.y})" d="M0 0 L-33 -50 A40 40 0 1 1 33 -50 Z"/>
         ${v ? `<text class="tp-check" x="${f.x}" y="${f.y - 60}" text-anchor="middle">✓</text>` : `<circle class="tp-dot" cx="${f.x}" cy="${f.y - 74}" r="19"/>`}
         <rect class="tp-label" x="${f.lx - w / 2}" y="${f.ly - h / 2}" width="${w}" height="${h}" rx="34"/>
-        <text class="tp-name" x="${f.lx}" y="${f.ly + 10}" text-anchor="middle">${esc(f.name)}</text>`;
+        <text class="tp-name" x="${f.lx}" y="${f.ly + 10}" text-anchor="middle">${esc(f.name)}</text>${pinSigns(f, h)}`;
   }
-  function mapSvg(pins) {
+  // 名前の札の下に、その施設の標識を小さく並べる（Ver.5.8 のあとで追加。施設の一覧と同じ標識）
+  function pinSigns(f, h) {
+    if (!signsKnown() || !f.signs.length) return "";
+    const S2 = 56; // 標識1つの大きさ（地図 1000×1000 に対して）
+    const gap = 8;
+    const all = f.signs.length * S2 + (f.signs.length - 1) * gap;
+    const y = f.ly + h / 2 + 8;
+    return `<g class="tp-signs">${f.signs
+      .map((k, n) => {
+        const x = f.lx - all / 2 + n * (S2 + gap);
+        return `<rect x="${x - 3}" y="${y - 3}" width="${S2 + 6}" height="${S2 + 6}" rx="6" fill="#fff"/><svg x="${x}" y="${y}" width="${S2}" height="${S2}" viewBox="0 0 100 100">${pictoInner(k)}</svg>`;
+      })
+      .join("")}</g>`;
+  }
+  function mapSvg(pins, elev, fade) {
+    const E = T.mapUi.elevImage;
     return `<svg class="map-svg ts-map ts-map-img" viewBox="0 0 1000 1000" role="img" aria-label="花守駅の南側の避難施設マップ（架空の地図）">
-      <image href="${esc(T.mapUi.image)}" x="0" y="0" width="1000" height="1000"/>
+      <image href="${esc((U.mapIntro && T.mapUi.rangeImage) || T.mapUi.image)}" x="0" y="0" width="1000" height="1000"/>
+      ${elev && E ? `<image class="ts-elev-map ${fade ? "fade-in" : ""}" href="${esc(E)}" x="0" y="0" width="1000" height="1000"/>` : ""}
       ${pins}
     </svg>`;
   }

@@ -381,7 +381,7 @@
   /* ---------- 今だけ（画面の確認用。Ver.5.1〜）：「◀ 前の画面」で、ひとつ前に描いた画面に戻る ----------
    * 画面を描くたびに、その画面の見た目・操作・進行状態を覚えておき、戻るときに元に戻す。
    * 確認が終わったら TEMP_BACK を false にする（ボタンが消え、ブラウザの「戻る」も元の動きに戻る）。 */
-  const TEMP_BACK = true;
+  const TEMP_BACK = false; // Ver.5.8 のあとで、ユーザーの指示で一旦なくした（true に戻すとまた出る）
   const backStack = [];
   let backCur = null;
   const cloneSafe = (o) => {
@@ -710,13 +710,15 @@
       const waitMs = (lineOpt && lineOpt.wait) || 0;
       // 新しく人物が出てくる行（会話の始まりなど）：人物が出きってから吹き出しを出す（全部の会話。Ver.5.8〜）
       const newcomers = waitMs ? [] : Array.from(screenEl.querySelectorAll(".cast [data-who]")).filter((el) => !before.has(el.dataset.who));
-      const boxMs = waitMs ? waitMs + LINE_GAP : newcomers.length ? LINE_GAP : 0;
-      if (newcomers.length) {
+      // { boxDelay: ミリ秒 } の行は、画面（標識の拡大など）を先に出し、その時間がたってから吹き出しを出す（Ver.5.8 のあとで追加）
+      const boxDelay = (!waitMs && lineOpt && lineOpt.boxDelay) || 0;
+      const boxMs = waitMs ? waitMs + LINE_GAP : boxDelay || (newcomers.length ? LINE_GAP : 0);
+      if (newcomers.length || boxDelay) {
         const footEl = screenEl.querySelector(".footer");
         newcomers.forEach((el) => el.classList.add("line-appear"));
         if (footEl) {
           footEl.classList.add("line-wait");
-          setTimeout(() => footEl.classList.replace("line-wait", "line-appear"), LINE_GAP);
+          setTimeout(() => footEl.classList.replace("line-wait", "line-appear"), boxMs);
         }
       }
       if (waitMs) {
@@ -878,10 +880,12 @@
     let want = false;
     let fadeT = null;
     // 音を消すボタン（Ver.5.2〜）。BGM を流す場面でだけ右上に出す。消したかどうかはこのブラウザに覚えておく
+    const BGM_BTN = false; // 音を消すボタンを出すか（Ver.5.8 のあとで、ユーザーの指示で全部の画面でなくした。また使うときは true）
     const MUTE_KEY = "amePlanner.bgmMuted";
     let muted = false;
     try {
-      muted = localStorage.getItem(MUTE_KEY) === "1";
+      // Ver.5.8 のあとで、音を消すボタンはなくした（BGM_BTN）。ボタンがないあいだは、前に消していても流す
+      muted = BGM_BTN && localStorage.getItem(MUTE_KEY) === "1";
     } catch (err) {}
     const btn = document.createElement("button");
     btn.type = "button";
@@ -912,7 +916,7 @@
       }
     });
     // ボタンは、タイトルからの曲か場面の曲（回想・調査中など）を流しているあいだだけ出す
-    const syncBtn = () => (btn.hidden = !(want || musicA));
+    const syncBtn = () => (btn.hidden = !BGM_BTN || !(want || musicA));
     app.appendChild(btn);
     const conf = () => (window.INN_GAME && window.INN_GAME.bgm) || {};
     const vol = () => (typeof conf().volume === "number" ? conf().volume : 0.5);
