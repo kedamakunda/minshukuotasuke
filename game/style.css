@@ -1853,3 +1853,6 @@ html, body, button, a, [data-act] { -webkit-tap-highlight-color: transparent; }
 .ts-elev-legend i { display: inline-block; width: 14px; height: 14px; border-radius: 3px; border: 1px solid rgba(0,0,0,.15); }
 .ts-elev-legend.fade-in { animation: tsElevIn 1s ease both; }
 @media (prefers-reduced-motion: reduce) { .ts-elev-legend.fade-in { animation: none; } }
+
+/* セリフの改行（Ver.5.9 のあとで追加）：データの文の中に \n と書くと、そこで改行する。会話・心の声・sayOver の枠すべて */
+.speech p, .speech .typed, .speech .untyped, .typed, .untyped { white-space: pre-line; }
