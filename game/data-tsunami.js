@@ -33,7 +33,7 @@ window.TSUNAMI_DATA = {
     koki: {
       name: "コウキ", color: "#4f8fb0", icon: "コ", portrait: "assets/chara/kouki.png",
       // 表情（Ver.5.8〜）：会話の行の3つ目に { face: "sad" } などと書くと、その行だけこの絵になる
-      faces: { sad: "assets/chara/kouki-sad.png", happy: "assets/chara/kouki-happy.png", surprised: "assets/chara/kouki-surprised.png" },
+      faces: { sad: "assets/chara/kouki-sad.png", happy: "assets/chara/kouki-happy.png", surprised: "assets/chara/kouki-surprised.png", relieved: "assets/chara/kouki-relieved.png" },
     },
   },
 
@@ -184,7 +184,7 @@ window.TSUNAMI_DATA = {
   sns: {
     app: "PhotoLog",
     user: "コウキ",
-    icon: { src: "assets/chara/kouki.png", x: 47, y: 11 }, // 投稿者のアイコン：立ち絵の顔を丸く切り抜く（x・y は顔のまん中〈立ち絵に対する％〉。Ver.6.0 のあとで）。消すと「コ」の文字
+    icon: { src: "assets/chara/kouki.png", x: 48, y: 13 }, // 投稿者のアイコン：立ち絵の顔を丸く切り抜く（x・y は顔のまん中〈立ち絵に対する％〉。Ver.6.0 のあとで）。消すと「コ」の文字
     task: "気になるところをタッチしてみよう", // SNSの写真の画面の「やること」（Ver.5.5〜。空にすると出さない）
     tapHint: "光っているところをタップすると、くわしく見られます", // Ver.5.8 のあとで、「やること」の横のヒントボタン（💡）を押したときだけ出す
     // 操作がないまま idleMs ミリ秒たったとき・手がかりではないところを misses 回続けて押したとき、ヒントボタン（💡）を点滅させて矢印で示す（Ver.6.3 のあとで）
