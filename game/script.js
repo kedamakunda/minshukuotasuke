@@ -657,7 +657,9 @@
       const ch = CHARS[who];
       const speaking = who === "think" ? "me" : who;
       // { face: "happy" } の行は、話している人をその表情の絵にする（Ver.5.5〜）
-      const cast = (opts.cast || ["mom"]).map((w) => portrait(w, w === speaking, w === speaking && lineOpt ? lineOpt.face : null)).join("");
+      // { faces: { wataru: "sad" } } の行は、話していない人もその表情の絵にする（Ver.6.4 のあとで。話していないあいだも表情を続けるとき）
+      const faceOf = (w) => (lineOpt && w === speaking && lineOpt.face) || (lineOpt && lineOpt.faces && lineOpt.faces[w]) || null;
+      const cast = (opts.cast || ["mom"]).map((w) => portrait(w, w === speaking, faceOf(w))).join("");
       // 前の画面に出ていた人物（新しく出てくる人物を見分けるため。Ver.5.8〜）
       const before = new Set(Array.from(screenEl.querySelectorAll(".cast [data-who]")).map((el) => el.dataset.who));
       const cls = who === "sys" ? "narration" : who === "think" ? "think" : "";
@@ -2900,23 +2902,35 @@
         <div class="phone-screen" data-scroll="phone">${inner}</div>
       </div>`;
     const base = { scene: opts.scene, bg: opts.bg || "lobby-night", cls: "phone-view review-view" };
+    // 通知の画面は、スマホのロック画面の形（Ver.6.4 のあとで。ユーザーの見本に合わせた）：暗い画面に、上の段の時刻・電波・電池、大きな時計、通知
+    const d = new Date();
+    const hm = `${d.getHours()}:${String(d.getMinutes()).padStart(2, "0")}`;
+    const lockIcon = `<span class="rv-lock-icon" aria-hidden="true"><svg viewBox="0 0 40 40"><rect x="15" y="7" width="10" height="7" rx="1.5" fill="none" stroke="#fff" stroke-width="3"/><rect x="6" y="13" width="28" height="20" rx="3" fill="#fff"/><rect x="11" y="13" width="3" height="20" fill="#2f8a2f"/><rect x="26" y="13" width="3" height="20" fill="#2f8a2f"/></svg></span>`;
     render(Object.assign({}, base, {
-      body: frame(`
-        <div class="rv-lock">
-          <p class="rv-lead">${esc(U.lead)}</p>
-          <button class="rv-notice" data-act="openReview" data-autofocus>
-            ${icon}
-            <span class="rv-notice-text"><b>${esc(U.app)}</b><span>${esc(U.notice)}</span></span>
-          </button>
-          <p class="rv-tap">${esc(U.tap)}</p>
-        </div>`),
+      cls: base.cls + " rv-lock-view",
+      body: `
+      <div class="phone-frame rv-lock-frame">
+        <div class="phone-island" aria-hidden="true"></div>
+        <div class="rv-status" aria-hidden="true"><span>${hm}</span><span class="rv-status-r"><span class="rv-signal"><i></i><i></i><i></i><i></i></span><span class="rv-battery"><i></i></span></span></div>
+        <div class="phone-screen">
+          <div class="rv-lock">
+            <p class="rv-clock" aria-hidden="true">${hm}</p>
+            ${U.lead ? `<p class="rv-lead">${esc(U.lead)}</p>` : ""}
+            <button class="rv-notice" data-act="openReview" data-autofocus>
+              ${lockIcon}
+              <span class="rv-notice-text"><b>${esc(U.app)}</b><span>${esc(U.notice)}</span></span>
+            </button>
+            ${U.tap ? `<p class="rv-tap">${esc(U.tap)}</p>` : ""}
+          </div>
+        </div>
+      </div>`,
     }));
     actions.openReview = () => {
       const n = Math.max(1, Math.min(5, R.stars || 5));
       render(Object.assign({}, base, {
         body: frame(`
-          <div class="tl rv-open">
-            <p class="tl-brand">${esc(U.app)}</p>
+          <div class="tl rv-open rv-kk">
+            <p class="tl-brand rv-brand">${lockIcon}<span>${esc(U.app)}</span></p>
             <h3 class="tl-heading">${esc(U.heading)}</h3>
             <article class="tl-post rv-post">
               <div class="tl-person"><span class="tl-avatar" aria-hidden="true">${esc(R.name.slice(0, 1))}</span><div><p class="tl-name">${esc(R.name)}</p><p class="tl-date">${esc(U.date)}</p></div></div>

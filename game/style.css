@@ -2075,3 +2075,45 @@ html, body, button, a, [data-act] { -webkit-tap-highlight-color: transparent; }
 .ts-road-pick .ts-road-btns { margin: 6px 0 10px; }
 .ts-road-pick .row { justify-content: center; }
 .ts-fork-img .ts-road:hover .rd, .ts-fork-img .ts-road:focus .rd { stroke: transparent; }
+
+/* 道Aから再会へ：いったん暗くしてから、ふわっと明るく（Ver.6.4 のあとで。tsunami.js の blackout） */
+.ts-fade.ts-black { background: #000; }
+.ts-black { display: grid; place-items: center; }
+.ts-black-text { color: #fff; font-size: 22px; font-weight: 700; letter-spacing: .3em; margin: 0; }
+
+/* 口コミの通知：スマホのロック画面の形（Ver.6.4 のあとで。ユーザーの見本に合わせた） */
+.rv-lock-frame { background: #3d3d3d; }
+.rv-lock-frame .phone-screen { padding: 0 14px 18px; }
+.rv-status { flex: none; display: flex; justify-content: space-between; align-items: center; padding: 0 18px 0 20px; height: 26px; color: #fff; font-size: .8rem; letter-spacing: .02em; }
+.rv-status-r { display: flex; align-items: center; gap: 8px; }
+.rv-signal { display: flex; align-items: flex-end; gap: 2px; height: 14px; }
+.rv-signal i { display: block; width: 3px; background: #ddd; border-radius: 1px; }
+.rv-signal i:nth-child(1) { height: 5px; } .rv-signal i:nth-child(2) { height: 8px; } .rv-signal i:nth-child(3) { height: 11px; } .rv-signal i:nth-child(4) { height: 14px; }
+.rv-battery { position: relative; width: 26px; height: 13px; border-radius: 4px; background: #ddd; overflow: hidden; }
+.rv-battery::after { content: ""; position: absolute; right: -4px; top: 4px; width: 3px; height: 5px; border-radius: 0 2px 2px 0; background: #ddd; }
+.rv-battery { overflow: visible; }
+.rv-battery i { position: absolute; left: 0; top: 0; bottom: 0; width: 70%; background: #4cd964; border-radius: 4px 0 0 4px; }
+.rv-lock-frame .rv-lock { padding-top: 6px; }
+.rv-clock { text-align: center; color: #fff; font-size: clamp(3.2rem, 19vw, 4.6rem); font-weight: 400; line-height: 1.1; margin: 10px 0 26px; font-family: -apple-system, "Helvetica Neue", Arial, sans-serif; letter-spacing: .02em; }
+.rv-lock-frame .rv-lead { color: #ddd; }
+.rv-lock-frame .rv-notice { background: #6e6e6e; color: #fff; border-radius: 12px; padding: 12px 14px; gap: 14px; box-shadow: 0 4px 10px rgba(0,0,0,.3); }
+.rv-lock-frame .rv-notice-text { font-size: .8rem; }
+.rv-lock-frame .rv-notice-text b { color: #fff; font-size: .82rem; }
+.rv-lock-icon { width: 46px; height: 46px; flex: none; border-radius: 10px; background: #2f8a2f; display: grid; place-items: center; }
+.rv-lock-icon svg { width: 34px; height: 34px; }
+.rv-lock-frame .rv-tap { color: #bbb; }
+/* 口コミを開いた画面も「ここれぽ」の見た目（緑）にそろえる（Ver.6.4 のあとで） */
+.rv-kk .rv-brand { display: flex; align-items: center; gap: 8px; margin: -4px -16px 12px; padding: 8px 16px; background: #2f8a2f; color: #fff; font-size: .95rem; }
+.rv-kk .rv-brand .rv-lock-icon { width: 28px; height: 28px; border-radius: 7px; background: #fff; }
+.rv-kk .rv-brand .rv-lock-icon svg { width: 22px; height: 22px; }
+.rv-kk .rv-brand .rv-lock-icon rect[fill="#fff"] { fill: #2f8a2f; }
+.rv-kk .rv-brand .rv-lock-icon rect[stroke="#fff"] { stroke: #2f8a2f; }
+.rv-kk .rv-brand .rv-lock-icon rect[fill="#2f8a2f"] { fill: #fff; }
+.rv-kk .tl-heading { color: #1f5f1f; }
+.rv-kk .rv-post { background: #eef7ee; border: 1px solid #cfe6cf; border-radius: 10px; }
+.rv-kk .tl-avatar { background: #2f8a2f; }
+/* 津波編：手がかりの説明の画面（1回目の拡大した絵、2回目からの絵と説明の文）は、画面の上下のまん中に（Ver.6.4 のあとで） */
+.clue-first .clue-sheet { margin: auto 0; }
+/* 津波編：手がかりの説明の画面の標識（名前の札のない平らな標識。Ver.6.4 のあとで） */
+.clue-sign-flat { display: flex; justify-content: center; margin: 4px 0 8px; }
+.clue-sign-flat svg { width: min(60%, 200px); height: auto; }

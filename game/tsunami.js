@@ -790,22 +790,23 @@
     // 写真②の海抜をはじめて調べたときは、心の声（mapUi.elevFound）を出して、タッチでマップへ（Ver.6.2 のあとで）
     const elevFound = toMap && id === T.mapUi.filters.elev.clue && T.mapUi.elevFound && T.mapUi.elevFound.length;
     let detail = "";
-    if (c.sign) detail = signPlates([c.sign], "big", answerHz());
+    // 標識は、名前の札（「避難場所 Evacuation Area」）のない平らな標識の絵（防災標識クイズと同じ。Ver.6.4 のあとで）
+    if (c.sign) detail = `<div class="clue-sign-flat"><svg viewBox="-6 -6 112 152" role="img" aria-label="${esc(c.title || "")}">${signInScene(c.sign, 0, 0, 100, answerHz())}</svg></div>`;
     else if (c.plate) detail = `<div class="ts-plate-big">${plateFigure(c.plate)}</div>`;
     else if (c.guide) detail = `<div class="ts-guide-big">${guideFigure(GDIR())}</div>`;
     U.viewKey = "clue";
     K.render({
       noTop: true,
       bg: "dark",
-      cls: "story-view clue-view",
-      body: `${K.closeBtn()}
+      cls: "story-view clue-view clue-first",
+      body: `${added ? "" : K.closeBtn()}
         <div class="clue-sheet">
           <!-- 「写真②」と手がかりの名前の見出しは出さない（Ver.6.3 のあとで。ユーザーの指示） -->
-          <div class="clue-crop">${photoSvg(p, cropBox(spot))}</div>
+          <!-- 上の写真の切り抜きは出さない（Ver.6.4 のあとで。ユーザーの指示） -->
+          <!-- 2回目からは、拡大した絵と説明の文（「調査メモに書いてあります」は出さない。Ver.6.4 のあとで） -->
           ${detail}
-          <p class="clue-text">${esc(c.text)}</p>
-          ${(c.sign || c.guide) && T.signNote ? `<p class="small">${esc(T.signNote)}</p>` : ""}
-          <p class="clue-memo ${added ? "new" : ""}">📒 ${esc(added ? T.sns.added : T.sns.again)}</p>
+          <!-- 1回目は、説明の文・「調査メモに書きました」・「× 閉じる」を出さず、拡大した絵だけ（Ver.6.4 のあとで。ユーザーの指示。調査メモに書いたことは通知で知らせる） -->
+          ${added ? "" : `<p class="clue-text">${esc(c.text)}</p>`}
         </div>`,
       // マップに使う手がかり：ボタンは出さず、説明を読み終えて下の会話の枠をタッチすると、そのままマップへ戻って反映する
       footer: elevFound
@@ -1089,7 +1090,7 @@
     if (!on.length) return `<p class="ts-filter none">${esc(M.filterNone)}</p>`;
     const n1 = FAC.filter((k) => T.facilities[k].emergency.length).length;
     const n2 = FAC.filter((k) => signMatch(T.facilities[k])).length;
-    const cnt = (n) => `<span class="tf-n">${esc(fill(D2.count, { n }))}</span>`;
+    const cnt = () => ""; // 「○か所」の札は出さない（Ver.6.4 のあとで。ユーザーの指示。文言は D2.count に残す）
     const sign = useClue(M.filters.sign.clue)
       ? `<div class="tf-steps">
           <p class="tf-step s1"><span class="tf-check">✔</span><span class="tf-l">${esc(D2.step1)}</span>${cnt(n1)}</p>
@@ -1442,10 +1443,24 @@
     logScene("road:" + id);
     U.viewKey = null;
     if (right) {
-      // 道A（正解）：写真④はなくしたので、景色の背景と見比べは出さない（Ver.4.9〜）
-      setScene("ts-road-a", "", []);
+      // 道A（正解）：背景はSNSの写真（T.straight.photo の番号。標識などを重ねた絵）。Ver.6.4 のあとで。それまでは背景なし
+      // 会話のあと、文字だけの画面（toBench）は、書いてあるときだけはさむ（今は空。そのまま再会へ）
+      const sp = T.straight.photo && PHOTOS[T.straight.photo - 1];
+      const art = !sp ? "" : `<svg class="town-art" viewBox="0 0 360 640" preserveAspectRatio="xMidYMid slice" aria-hidden="true">${K.hasImage(sp.image) ? `<image href="${esc(sp.image)}" x="0" y="0" width="360" height="640" preserveAspectRatio="xMidYMid slice"/>` : photoArt(sp.id)}${photoOverlay(sp)}</svg>`;
+      setScene("ts-road-a" + (sp ? "-p" + sp.id : ""), art, []);
       const extra = placeTop(T.straight.name, "");
-      return talk(T.straight.right, () => K.transition(T.straight.toBench, toGreenway), talkOpts(extra));
+      // { photo: 写真の番号 } は標識などを重ねた SNSの写真の絵に。{ hide: true } の行から立ち絵を消す（Ver.6.4 のあとで）
+      const lines = T.straight.right.map((l) => {
+        const o = Object.assign({}, l[2]);
+        if (typeof o.photo === "number") {
+          o.photoHtml = photoSvg(PHOTOS[o.photo - 1]);
+          delete o.photo;
+        }
+        return [l[0], l[1], o];
+      });
+      const cut = lines.findIndex((l) => l[2].hide);
+      const segs = cut < 0 ? [{ cast: CAST, lines }] : [{ cast: CAST, lines: lines.slice(0, cut) }, { cast: [], lines: lines.slice(cut) }];
+      return talkSegments(segs.filter((g) => g.lines.length), () => (T.straight.toBench ? K.transition(T.straight.toBench, toGreenway) : toGreenway()), talkOpts(extra));
     }
     // 道B（まちがい）：景色の背景と写真④との見比べは出さない（Ver.4.8〜）
     setScene("ts-road-b", "", []);
@@ -1456,11 +1471,56 @@
 
   /* ---------------- 浜通り緑道 ---------------- */
   // 浜通り緑道に着いたら、そのままコウキを見つけて再会（Ver.4.7〜。ベンチを探す謎解きはなくした。Ver.4.9〜 写真⑤もなくした）
+  // Ver.6.4 のあとで：道Aの会話のあとは、調査の曲を少しずつ止め、足音を鳴らしながら画面を暗くして、再会の場面がふわっと出てくる
+  // （再会の場面の曲は、あとで決める。今は曲なし）
   function toGreenway() {
     S.stage = "bench";
     S.place = "bench";
     logScene("bench");
-    foundKoki();
+    const SN = T.sounds;
+    const ms = SN.walk ? SN.walkMs || 3000 : 0;
+    K.musicOff();
+    if (ms) {
+      const step = K.playSe(SN.walk, 0.9);
+      setTimeout(() => step && step.pause(), ms);
+    }
+    let foot = null;
+    blackout(
+      () => {
+        foundKoki();
+        foot = document.querySelector("#screen .footer");
+        if (foot) foot.classList.add("ts-wait");
+      },
+      ms,
+      () => foot && foot.classList.replace("ts-wait", "ts-appear")
+    );
+  }
+  // 画面をいったん暗くして（約0.6秒）、暗いまま待ち、次の場面を描いてからふわっと明るくする（Ver.6.4 のあとで）
+  // total：暗くし始めてから明るくし始めるまで（足音の長さに合わせる。足音は明るくなる途中で止まる）
+  // label：暗いあいだに、まん中に出す文字（「後日」など）
+  function blackout(next, total, done, label) {
+    const app = document.getElementById("app");
+    const reduce = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (!app || reduce) {
+      next();
+      if (done) done();
+      return;
+    }
+    const f = document.createElement("div");
+    f.className = "ts-fade ts-black";
+    f.setAttribute("aria-hidden", "true");
+    if (label) f.innerHTML = `<p class="ts-black-text">${esc(label)}</p>`;
+    app.appendChild(f);
+    void f.offsetWidth;
+    f.classList.add("in");
+    setTimeout(() => {
+      next();
+      f.classList.add("out");
+      setTimeout(() => {
+        f.remove();
+        if (done) done();
+      }, 1300);
+    }, Math.max(700, (total || 0) - 1000));
   }
 
   /* ---------------- 2回間違えたとき：コウキから電話（救済） ---------------- */
@@ -1515,7 +1575,26 @@
     U.viewKey = null;
     setScene("ts-bench-koki", sceneArt("bench", true), []);
     const lines = [...T.found, ...(S.ending === "good" ? T.reunionGood : T.reunionNormal)];
-    talk(lines, endCard, { scene: T.scenes.ending, bg: "town", cast: ["wataru", "koki"] });
+    // { noKoki: true } の行（はじめの「あっ、あそこにいるのって…」）はコウキの姿を出さない（Ver.6.4 のあとで）
+    const cut = lines.findIndex((l) => !(l[2] && l[2].noKoki));
+    const segs = [
+      { cast: ["wataru"], lines: lines.slice(0, Math.max(0, cut)) },
+      { cast: ["wataru", "koki"], lines: lines.slice(Math.max(0, cut)) },
+    ].filter((g) => g.lines.length);
+    talkSegments(segs, T.later ? afterReunion : endCard, { scene: T.scenes.ending, bg: "town" });
+  }
+  // Ver.6.4 のあとで：再会の会話のあとはエンディングのカードを出さず、画面を暗くして「後日」の文字を出し、口コミ（スマホに通知が届く場面）へ
+  // （T.later を空にすると、今までどおりエンディングのカード endCard）
+  function afterReunion() {
+    blackout(
+      () => {
+        logScene("review");
+        K.innReview(T.innReview, reflection, { scene: T.scenes.ending, bg: "lobby" }); // 後ろは民宿のロビー（Ver.6.4 のあとで）
+      },
+      2600,
+      null,
+      T.later
+    );
   }
   function endCard() {
     const E = T.endings;
@@ -1832,6 +1911,13 @@
       g.removeAttribute("data-persp-wait");
       g.innerHTML = `<image href="${url}" x="${a.x}" y="${a.y}" width="${a.w}" height="${a.h}" preserveAspectRatio="none"/>`;
     });
+    document.querySelectorAll("[data-plate-wait]").forEach((g) => {
+      const a = JSON.parse(g.getAttribute("data-plate-wait"));
+      const url = plateBlend(a.value, a.taper);
+      if (!url) return;
+      g.removeAttribute("data-plate-wait");
+      g.innerHTML = plateImgTag(url, a);
+    });
   }
   function perspSign(kind, hz, l, r, hf) {
     const key = [kind, hz.join(","), l, r, hf].join("|");
@@ -1884,6 +1970,82 @@
     }
     return (PERSP_CACHE[key] = out.toDataURL("image/png"));
   }
+  // 海抜表示を写真の絵になじませる（Ver.6.4 のあとで）。canvas に描いてから、
+  // ・下を細くする（taper：下の辺を上の辺の 1-taper 倍に。電柱が下で少し窄まる絵に合わせる）
+  // ・左右の縁をクレヨンのようにわずかにがたつかせる
+  // ・電柱の丸みの陰（左右の端を暗く）と、紙のざらつき、少し落ちついた色
+  function plateBlend(value, taper) {
+    const key = ["plate", value, taper].join("|");
+    if (PERSP_CACHE[key]) return PERSP_CACHE[key];
+    const base = persImg("elev.png");
+    if (!base) return null;
+    const S = 4;
+    const W = 168 * S;
+    const H = 296 * S;
+    const flat = document.createElement("canvas");
+    flat.width = W;
+    flat.height = H;
+    const c = flat.getContext("2d");
+    c.scale(S, S);
+    c.drawImage(base, 0, 0, 168, 296);
+    c.fillStyle = "#006095";
+    c.fillRect(15, 184, 103, 74);
+    const v = String(value);
+    const fs = v.length > 3 ? 70 : 90;
+    const tw = v.length > 3 ? 97 : 93;
+    c.font = `bold ${fs}px Arial, Helvetica, sans-serif`;
+    c.fillStyle = "#fff";
+    c.textBaseline = "alphabetic";
+    const mw = c.measureText(v).width || tw;
+    c.save();
+    c.translate(18, 253);
+    c.scale(tw / mw, 1);
+    c.fillText(v, 0, 0);
+    c.restore();
+    // 下を細く＋縁のがたつき（1行ずつ幅を変えて描く）
+    const out = document.createElement("canvas");
+    out.width = W;
+    out.height = H;
+    const o = out.getContext("2d");
+    let seed = 7;
+    const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    let jl = 0;
+    let jr = 0;
+    for (let y = 0; y < H; y++) {
+      if (y % 6 === 0) {
+        jl = (rnd() - 0.5) * 1.6 * S;
+        jr = (rnd() - 0.5) * 1.6 * S;
+      }
+      const k = 1 - taper * (y / H);
+      const dw = W * k;
+      const dx = (W - dw) / 2;
+      o.drawImage(flat, 0, y, W, 1, dx + jl, y, dw - jl + jr, 1);
+    }
+    // 色を少し落ちつかせる（絵の上にうすい灰色をのせる）
+    o.globalCompositeOperation = "source-atop";
+    o.fillStyle = "rgba(120,120,120,.12)";
+    o.fillRect(0, 0, W, H);
+    // 電柱の丸みの陰：左右の端を暗く、まん中の少し右を明るく
+    const g = o.createLinearGradient(0, 0, W, 0);
+    g.addColorStop(0, "rgba(0,0,0,.38)");
+    g.addColorStop(0.22, "rgba(0,0,0,.08)");
+    g.addColorStop(0.55, "rgba(255,255,255,.06)");
+    g.addColorStop(0.8, "rgba(0,0,0,.1)");
+    g.addColorStop(1, "rgba(0,0,0,.4)");
+    o.fillStyle = g;
+    o.fillRect(0, 0, W, H);
+    // 紙のざらつき（小さな点を散らす）
+    for (let i = 0; i < (W * H) / 40; i++) {
+      const px = rnd() * W;
+      const py = rnd() * H;
+      const d = rnd();
+      o.fillStyle = d < 0.5 ? `rgba(0,0,0,${0.08 + d * 0.12})` : `rgba(255,255,255,${0.05 + (d - 0.5) * 0.15})`;
+      o.fillRect(px, py, S * (0.6 + rnd()), S * (0.6 + rnd()));
+    }
+    o.globalCompositeOperation = "source-over";
+    return (PERSP_CACHE[key] = out.toDataURL("image/png"));
+  }
+  const plateImgTag = (url, a) => `<image href="${url}" x="${a.x}" y="${a.y}" width="${a.w}" height="${a.h}" preserveAspectRatio="none"/>`;
   /* ---------- SNSの写真（縦長 360×640）。画像があれば画像＋重ねる絵 ---------- */
   function photoOverlay(p) {
     const o = (K.hasImage(p.image) ? p.imgOverlay : p.overlay) || {};
@@ -1906,7 +2068,22 @@
       }
       s += `<g data-ov="sign"${wait}>${inner}</g>`;
     }
-    if (o.plate) s += `<g data-ov="plate">${plateInScene(o.plate.value, X(o.plate.x), Y(o.plate.y), X(o.plate.w))}</g>`;
+    if (o.plate) {
+      // 絵になじませる（Ver.6.4 のあとで）：taper があると、下を細くし、電柱の丸みの陰と紙のざらつきをつけた絵を重ねる
+      const pl = o.plate;
+      let inner = plateInScene(pl.value, X(pl.x), Y(pl.y), X(pl.w));
+      let wait = "";
+      if (pl.taper != null) {
+        const a = { value: pl.value, taper: pl.taper, x: X(pl.x), y: Y(pl.y), w: X(pl.w), h: (X(pl.w) * 296) / 168 };
+        const url = plateBlend(a.value, a.taper);
+        if (url) inner = plateImgTag(url, a);
+        else wait = ` data-plate-wait='${JSON.stringify(a)}'`;
+      }
+      // rot：少し傾ける（度。プラスで右〈時計回り〉。電柱の絵の傾きに合わせる）
+      const pw = X(pl.w);
+      const rot = pl.rot ? ` transform="rotate(${pl.rot} ${X(pl.x) + pw / 2} ${Y(pl.y) + (pw * 296) / 168 / 2})"` : "";
+      s += `<g${rot}><g data-ov="plate"${wait}>${inner}</g></g>`;
+    }
     if (o.guide && o.guide.board) {
       // 絵の標識を板ごと隠して、その中に誘導標識を置く
       const g = o.guide;
