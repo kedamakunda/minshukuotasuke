@@ -149,15 +149,17 @@
     K.actions.skipTalk = () =>
       K.confirmModal({ title: U2.skipTalkTitle, body: `<p>${esc(U2.skipTalkBody)}</p>`, yes: U2.skipYes, no: U2.skipNo, onYes: skipTalk });
   }
+  // 電話のアイコン（Ver.6.6 のあとで。ユーザーのアイコン assets/ui/phone.svg を CSS の mask で白く塗る。それまでは 📞 の絵文字）
+  const PH_IC = `<i class="ph-ic"></i>`;
   function callCard(C, cls) {
     return `<div class="call-card ringing" role="img" aria-label="${esc(C.caller)}から${esc(C.ringing)}">
-        <span class="call-icon" aria-hidden="true">📞</span>
+        <span class="call-icon" aria-hidden="true">${PH_IC}</span>
         <p class="call-who">${esc(C.caller)}</p>
         <p class="call-state">${esc(C.ringing)}</p>
       </div>`;
   }
   function callBadge(caller, text, ended, label) {
-    return `${label ? `<div class="fb-label">${esc(label)}</div>` : ""}<div class="call-badge ${ended ? "ended" : ""}">📞 ${esc(caller)}　<b>${esc(text)}</b></div>`;
+    return `${label ? `<div class="fb-label">${esc(label)}</div>` : ""}<div class="call-badge ${ended ? "ended" : ""}">${PH_IC} ${esc(caller)}　<b>${esc(text)}</b></div>`;
   }
   // 回想の通話中：ワタルのスマホの通話画面（立ち絵は出さない。Ver.4.9〜）
   // ring：着信中の画面（Ver.5.0〜）。下の緑のボタンは「電話に出る」と同じ
@@ -166,13 +168,13 @@
     return `${C.label ? `<div class="fb-label">${esc(C.label)}</div>` : ""}
       <div class="call-phone ${ended ? "ended" : ""}${ring ? " ring" : ""}" ${ring ? `aria-label="${esc(C.caller)}から${esc(text)}"` : `role="img" aria-label="${esc(C.caller)}と${esc(text)}"`}>
         <span class="cp-island" aria-hidden="true"></span>
-        <span class="cp-avatar" aria-hidden="true">📞</span>
+        <span class="cp-avatar" aria-hidden="true">${PH_IC}</span>
         <p class="cp-who">${esc(C.caller)}</p>
         <p class="cp-state">${esc(text)}</p>
         ${
           ring
-            ? `<button class="cp-answer" data-act="go" aria-label="${esc(C.answer)}"><span aria-hidden="true">📞</span></button>`
-            : `<span class="cp-end" aria-hidden="true">📞</span>`
+            ? `<button class="cp-answer" data-act="go" aria-label="${esc(C.answer)}"><span aria-hidden="true">${PH_IC}</span></button>`
+            : `<span class="cp-end" aria-hidden="true">${PH_IC}</span>`
         }
       </div>`;
   }
@@ -235,6 +237,23 @@
         if (done) done();
       }, 1300);
     }, 650);
+  }
+  // 画面全体を白くして切り替える（Ver.6.6 のあとで。本日のおしごとの「調査を始める」）：1秒かけて白くなり、白いあいだに次の場面を描いて、0.5秒で晴れる
+  function whiteOut(next) {
+    const app = document.getElementById("app");
+    const reduce = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (!app || reduce) return next();
+    const f = document.createElement("div");
+    f.className = "ts-fade ts-white";
+    f.setAttribute("aria-hidden", "true");
+    app.appendChild(f);
+    void f.offsetWidth;
+    f.classList.add("in");
+    setTimeout(() => {
+      next();
+      f.classList.add("out");
+      setTimeout(() => f.remove(), 600);
+    }, 1000);
   }
   // 場面を重ねて切り替える（Ver.5.5〜）：今の画面の写しを上に重ね、下に次の場面を描いてから、
   // 写しをゆっくり消す。画面全体が白く明るくなることはない。マップと SNSの写真の行き来に使う（回想の出入りは haze）。
@@ -375,7 +394,7 @@
     K.render({
       scene: T.scenes.intro,
       bg: "lobby-dim",
-      cls: n ? "howto-screen" : "",
+      cls: "howto-screen", // 遊び方のページがないときも、カードは下のボタンより上の空きのまん中に（Ver.6.6 のあとで）
       body: n
         ? `<div class="mission big howto ts-mission">
           <div class="howto-mission">
@@ -389,23 +408,38 @@
           <p class="howto-text">${esc(st.text)}</p>
           <div class="howto-dots" aria-hidden="true">${H.steps.map((_, k) => `<span class="${k === i ? "on" : ""}"></span>`).join("")}</div>
         </div>`
-        : `<div class="mission big ts-mission">
+        : `<div class="ts-mission-wrap"><div class="mission big ts-mission">
           <span class="mission-tag">${esc(M.tag)}</span>
           <p class="mission-title">${esc(M.title)}</p>
           ${M.lead ? `<p class="mission-lead">${esc(M.lead)}</p>` : ""}
-        </div>`,
+        </div>
+        <button class="btn primary ts-mission-go" data-act="go" data-autofocus>${esc(M.button)}</button></div>`, // 遊び方のページがないときは、「調査を始める」をカードのすぐ下に（Ver.6.6 のあとで）
       // 下のボタン（Ver.5.5〜）：いちばん下に「調査を始める」、その上にページの「次へ」（最後のページでは「もどる」）。
       // 「調査を始める」は、遊び方を最後のページまで見るまで押せない
-      footer: `${n > 1 ? (last ? `<button class="btn ts-how-page" data-act="howBack">${esc(H.back)}</button>` : `<button class="btn ts-how-page" data-act="howNext" data-autofocus>${esc(H.next)}</button>`) : ""}
+      footer: !n ? "" : `${n > 1 ? (last ? `<button class="btn ts-how-page" data-act="howBack">${esc(H.back)}</button>` : `<button class="btn ts-how-page" data-act="howNext" data-autofocus>${esc(H.next)}</button>`) : ""}
         <button class="btn primary" data-act="go"${U.howSeen ? " data-autofocus" : " disabled"}>${esc(M.button)}</button>`,
     });
     if (page === undefined) K.playSe((window.INN_GAME || {}).missionSe); // カードが出たときの音（Ver.5.5〜）。ページをめくったときは鳴らさない
     K.actions.howBack = () => mission(i - 1);
     K.actions.howNext = () => mission(i + 1);
     K.actions.go = () => {
+      // カードのすぐ下の「調査を始める」（Ver.6.6 のあとで）：押すと縁だけの形からオレンジの塗りに変わり、0.5秒見せてから
+      // 画面全体を1秒かけて白くしてから、次の画面へ。調査の曲は画面が切り替わりきってから出す（鳴らし始めは押したとき。iPhone はタップのうちでないと鳴らせないため）
+      const btn = document.querySelector("#screen .ts-mission-go");
+      if (btn) {
+        if (btn.classList.contains("pressed")) return;
+        btn.classList.add("pressed");
+        K.bgmOff();
+        K.playMusic(T.sounds.investigate, T.sounds.investigateVolume, 2000); // 調査の曲は、画面が白から晴れきってから（押して 0.5＋1＋0.5秒）
+        setTimeout(() => whiteOut(startMap), 500); // 画面全体を1秒かけて白くし、白いあいだにマップを描いて、さっと晴らす
+        return;
+      }
       // 調査の曲に切り替える（タイトルからの曲は少しずつ止める。Ver.5.3〜）
       K.bgmOff();
-      K.playMusic(T.sounds.investigate);
+      K.playMusic(T.sounds.investigate, T.sounds.investigateVolume);
+      startMap();
+    };
+    const startMap = () => {
       S.stage = "choose";
       logScene("map");
       U.viewKey = null;
@@ -1299,7 +1333,7 @@
     S.visits.push({ fac: k, right: k === T.answer, at: now() });
     logScene("fac:" + k);
     U.viewKey = null;
-    setScene("ts-fac", "", []);
+    setScene("ts-fac", K.hasImage(sceneFile("arrive")) ? sceneArt("arrive") : "", []); // 背景は写真②の場所の絵（Ver.6.6 のあとで。backgrounds.arrive）
     // 場面の曲を小さくして足音を鳴らし、鳴らし終わってから会話を出す（Ver.6.3 のあとで。足音のあいだは人物と吹き出しを隠す：最初の行の wait）
     const SN = T.sounds;
     const ms = SN.walk ? SN.walkMs || 3000 : 0;
@@ -1445,9 +1479,11 @@
     if (right) {
       // 道A（正解）：背景はSNSの写真（T.straight.photo の番号。標識などを重ねた絵）。Ver.6.4 のあとで。それまでは背景なし
       // 会話のあと、文字だけの画面（toBench）は、書いてあるときだけはさむ（今は空。そのまま再会へ）
-      const sp = T.straight.photo && PHOTOS[T.straight.photo - 1];
-      const art = !sp ? "" : `<svg class="town-art" viewBox="0 0 360 640" preserveAspectRatio="xMidYMid slice" aria-hidden="true">${K.hasImage(sp.image) ? `<image href="${esc(sp.image)}" x="0" y="0" width="360" height="640" preserveAspectRatio="xMidYMid slice"/>` : photoArt(sp.id)}${photoOverlay(sp)}</svg>`;
-      setScene("ts-road-a" + (sp ? "-p" + sp.id : ""), art, []);
+      // straight.bg に背景の名前（backgrounds の arrive など）を書くと、その絵を背景にする（Ver.6.6 のあとで。写真より先）
+      const bgk = T.straight.bg && BGD[T.straight.bg] && K.hasImage(sceneFile(T.straight.bg)) ? T.straight.bg : null;
+      const sp = !bgk && T.straight.photo && PHOTOS[T.straight.photo - 1];
+      const art = bgk ? sceneArt(bgk) : !sp ? "" : `<svg class="town-art" viewBox="0 0 360 640" preserveAspectRatio="xMidYMid slice" aria-hidden="true">${K.hasImage(sp.image) ? `<image href="${esc(sp.image)}" x="0" y="0" width="360" height="640" preserveAspectRatio="xMidYMid slice"/>` : photoArt(sp.id)}${photoOverlay(sp)}</svg>`;
+      setScene("ts-road-a" + (bgk ? "-" + bgk : sp ? "-p" + sp.id : ""), art, []);
       const extra = placeTop(T.straight.name, "");
       // { photo: 写真の番号 } は標識などを重ねた SNSの写真の絵に。{ hide: true } の行から立ち絵を消す（Ver.6.4 のあとで）
       const lines = T.straight.right.map((l) => {
@@ -1637,6 +1673,7 @@
             return `<section class="reflect"><h3>${esc(s.head)}</h3>${fig}${s.body.map((p) => `<p>${esc(p)}</p>`).join("")}</section>`;
           })
           .join("")}
+        ${R.nearby && window.NearbyShelters ? `<section class="reflect ns-section"><h3>${esc(R.nearby.title)}</h3><div class="ns-root"></div></section>` : ""}
         <section class="reflect"><h3>${esc(R.linksTitle)}</h3>
           <ul class="ts-links">${R.links.map((l) => `<li><a href="${esc(l.url)}" target="_blank" rel="noopener noreferrer">${esc(l.label)}</a></li>`).join("")}</ul>
         </section>
@@ -1649,6 +1686,9 @@
     });
     K.actions.title = K.title;
     K.actions.retry = start;
+    // あなたの近くの津波の避難場所（Ver.6.7〜）
+    const nsRoot = document.querySelector("#screen .ns-root");
+    if (nsRoot) window.NearbyShelters.mount(nsRoot, R.nearby);
   }
 
   /* ---------------- ログ ---------------- */
@@ -1708,7 +1748,7 @@
     K.probeImage(c.portrait);
     Object.values(c.faces || {}).forEach(K.probeImage); // 表情の画像（先に読み込んでおく）
   });
-  ["fork", "bench"].forEach((k) => K.probeImage(BGD.dir + BGD[k].file));
+  ["fork", "bench", "arrive"].forEach((k) => BGD[k] && K.probeImage(BGD.dir + BGD[k].file));
 
   /* ---------- 標識の図記号（JIS Z 8210 を参考にした簡略化したイメージ） ---------- */
   function runner(x, y, s) {
@@ -1829,9 +1869,24 @@
   // Ver.6.3 のあとで、左・右はユーザーの用意した津波避難ビルの誘導標識の絵（assets/signs/guide-bldg-right.png。444×224。
   // 左は左右を反転した guide-bldg-left.png）を使う（下の名称と距離の札は Ver.6.3 のあとで一度足して、なくした）。まっすぐ（up）は今までのゲームの絵
   const GUIDE_IMG_H = (224 * 260) / 444;
-  const guideH = (dir) => (dir === "up" ? 100 : GUIDE_IMG_H);
+  // 縦長の誘導標識（Ver.6.6 のあとで。guideSign.layout が "vertical" のとき）：上から矢印・距離・図記号。幅 260×高さ GUIDE_V_H
+  const GUIDE_V_H = 566;
+  const guideV = () => T.guideSign.layout === "vertical";
+  const guideH = (dir) => (dir === "up" ? 100 : guideV() ? GUIDE_V_H : GUIDE_IMG_H);
+  function guideVertical(dir) {
+    const G = T.guideSign;
+    const C = "#2f6f58"; // 標識の絵の緑
+    // 矢印（左向き。右のときは左右を反転）
+    const arrow = `<path d="M20 100 L105 18 H142 L74 84 H240 V116 H74 L142 182 H105 Z" fill="${C}"${dir === "right" ? ` transform="translate(260 0) scale(-1 1)"` : ""}/>`;
+    const dist = G.dist ? `<text x="130" y="272" text-anchor="middle" font-size="74" font-weight="900" fill="#1d1d1d" font-family="Arial, Helvetica, sans-serif" textLength="${Math.min(220, G.dist.length * 44)}" lengthAdjust="spacingAndGlyphs">${esc(G.dist)}</text>` : "";
+    // 図記号は、ユーザーの津波避難ビルの誘導標識の絵（guide-bldg-right.png）の左半分を切り出して使う
+    const picto = `<rect x="10" y="308" width="240" height="242" fill="#fff" stroke="#555" stroke-width="3"/>
+      <svg x="20" y="318" width="220" height="222" viewBox="0 0 222 224" preserveAspectRatio="none"><image href="assets/signs/guide-bldg-right.png" width="444" height="224"/></svg>`;
+    return `<rect x="-1" y="-1" width="262" height="${GUIDE_V_H + 2}" rx="8" fill="#bbb"/><rect width="260" height="${GUIDE_V_H}" rx="7" fill="#fff"/>${arrow}${dist}${picto}`;
+  }
   function guideInner(dir) {
     const G = T.guideSign;
+    if (dir !== "up" && guideV()) return guideVertical(dir);
     if (dir !== "up")
       return `<rect x="-1" y="-1" width="262" height="${GUIDE_IMG_H + 2}" fill="#bbb"/>
       <image href="assets/signs/guide-bldg-${dir === "left" ? "left" : "right"}.png" width="260" height="${GUIDE_IMG_H}"/>`;
@@ -1848,7 +1903,7 @@
       <text x="148" y="88" text-anchor="middle" font-size="18" font-weight="bold" fill="#fff">${esc(dir === "up" ? "150m" : G.dist)}</text>${arrow}`;
   }
   function guideFigure(dir) {
-    return `<svg viewBox="-4 -4 268 ${guideH(dir) + 8}" role="img" aria-label="${esc(T.guideSign.name)}への誘導標識（矢印は${dir === "up" ? "まっすぐ" : dir === "left" ? "左" : "右"}）">${guideInner(dir)}</svg>`;
+    return `<svg${dir !== "up" && guideV() ? ` class="guide-v"` : ""} viewBox="-4 -4 268 ${guideH(dir) + 8}" role="img" aria-label="${esc(T.guideSign.name)}への誘導標識（矢印は${dir === "up" ? "まっすぐ" : dir === "left" ? "左" : "右"}）">${guideInner(dir)}</svg>`;
   }
   function guideInScene(dir, x, y, w) {
     return `<g transform="translate(${x} ${y}) scale(${w / 260})">${guideInner(dir)}</g>`;
@@ -2368,5 +2423,6 @@
     },
     start,
     loadLogs,
+    reflection, // 振り返りの画面をすぐ出す（Ver.6.7〜。近くの避難場所の確認用）
   };
 })();

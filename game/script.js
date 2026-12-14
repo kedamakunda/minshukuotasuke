@@ -1092,7 +1092,8 @@
     // 場面の曲（回想の途中など。Ver.5.2〜）。会話の行の3つ目に { music: "曲のファイル" } で流し始め、musicOff で少しずつ止める
     let musicA = null;
     const fading = new Set(); // 小さくしている途中の場面の曲
-    function music(src, volume) {
+    // delay：押してから何ミリ秒たってから音を出すか（Ver.6.6 のあとで。画面が切り替わりきってから流すときに。鳴らし始めはタップのうちにする）
+    function music(src, volume, delay) {
       // 流している場面の曲はすぐ止める（小さくしている途中の曲は、そのまま止まりきるのを待つ）
       if (musicA) musicA.pause();
       musicA = null;
@@ -1105,7 +1106,7 @@
       syncBtn();
       // 前の曲（タイトルからの曲・場面の曲）が止まりきってから流す（曲が重ならないように。Ver.5.5〜）
       if (muted || document.hidden) return;
-      const wait = Math.max(bgmFadeEnd, musicFadeEnd) - Date.now();
+      const wait = Math.max(bgmFadeEnd, musicFadeEnd, Date.now() + (delay || 0)) - Date.now();
       // 鳴らせなかったとき（スマホでタップの前など）は、次のタップで流し始める
       const fail = () => {
         const go = () => {
@@ -3359,7 +3360,7 @@
     stopLoopSe: () => bgm.stopLoop(),
     musicOff: (now) => bgm.musicOff(now),
     duckMusic: (level) => bgm.duck(level),
-    playMusic: (src, volume) => bgm.music(src, volume),
+    playMusic: (src, volume, delay) => bgm.music(src, volume, delay),
     bgmOn: () => bgm.on(),
     // シナリオを始める：人物を追加し、進行状態を登録する
     begin(info, characters) {

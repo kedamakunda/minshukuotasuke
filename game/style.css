@@ -2117,3 +2117,68 @@ html, body, button, a, [data-act] { -webkit-tap-highlight-color: transparent; }
 /* 津波編：手がかりの説明の画面の標識（名前の札のない平らな標識。Ver.6.4 のあとで） */
 .clue-sign-flat { display: flex; justify-content: center; margin: 4px 0 8px; }
 .clue-sign-flat svg { width: min(60%, 200px); height: auto; }
+
+/* 縦長の誘導標識（Ver.6.6 のあとで）：拡大の画面では幅ではなく高さで大きさを決める */
+.ts-guide-zoom svg.guide-v, .ts-guide-big svg.guide-v { width: auto; height: min(48vh, 360px); margin: 0 auto; }
+.ts-guide-big.small svg.guide-v { height: min(36vh, 260px); }
+/* 遊び方のページがない本日のおしごとのカード（津波編。Ver.6.6 のあとで）：見出し・あらすじだけのカードと、そのすぐ下の「調査を始める」を、画面のまん中に。
+   カードの幅は今までどおり */
+.howto-screen .ts-mission-wrap { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); width: calc(100% - 28px); display: flex; flex-direction: column; align-items: center; gap: 22px; }
+.howto-screen .mission.big.ts-mission:not(.howto) { margin: 0; width: min(100%, 440px); padding: 38px 22px 34px; } /* 上下左右の余白がそろって見えるように（下は文の行の高さの分だけ少なく） */
+.ts-mission .mission-lead { white-space: pre-line; }
+.ts-mission-wrap .ts-mission-go { width: min(100%, 300px); min-height: 64px; padding: 10px 16px; font-size: 1.45rem; letter-spacing: normal; } /* スタート画面の「つづきから」「はじめから」と同じ大きさ（字の間隔はふつう） */
+/* カードの文字も大きく（札・題・あらすじ） */
+.ts-mission-wrap .mission-tag { font-size: .9rem; padding: 4px 16px; }
+.ts-mission-wrap .mission-title { font-size: 1.5rem; margin: 10px 0 4px; }
+.ts-mission-wrap .mission-lead { font-size: 1.02rem; line-height: 1.7; }
+/* 「本日のおしごと」の札：両端が丸い長方形に（「調査を始める」のボタンと同じ形。Ver.6.6 のあとで。津波編・土砂災害編とも） */
+.mission.big .mission-tag { border-radius: 999px; padding: 3px 14px; }
+/* 依頼一覧のカードと「本日のおしごと」のカードの線と塗り（それまでの紺 #2b3a46）を #AF8A4F に（Ver.6.6 のあとで。ユーザーの指定。文字の色はそのまま。まだ遊べない依頼の灰色もそのまま） */
+.case-card:not(.locked), .case-card:not(.locked) .case-face { border-color: #AF8A4F; }
+.case-card:not(.locked):not(.rename-card) .case-no { background: #AF8A4F; }
+.mission.big { border-color: #AF8A4F; }
+.mission.big .mission-tag, .mission.big .howto-dots span.on { background: #AF8A4F; }
+/* 本日のおしごとのカードの「調査を始める」（土砂災害編は「調査をはじめる」）をオレンジに（Ver.6.6 のあとで） */
+.howto-screen .footer .btn.primary { background: var(--orange); color: #fff; border-color: transparent; box-shadow: 0 4px 12px rgba(0,0,0,.28); }
+/* 津波編のカードのすぐ下の「調査を始める」：はじめは白地にオレンジの太い縁、押すとオレンジの塗りに（Ver.6.6 のあとで）。そのあと画面全体を白くして次へ（whiteOut） */
+.ts-mission-wrap .ts-mission-go { background: #fff; color: var(--orange); border: 5px solid var(--orange); box-shadow: 0 4px 12px rgba(0,0,0,.28); transition: background-color .12s, color .12s; }
+.ts-mission-wrap .ts-mission-go.pressed { background: var(--orange); color: #fff; }
+/* 電話のアイコン（Ver.6.6 のあとで。assets/ui/phone.svg。白く塗る）。通話中の丸は斜め、切るボタンは横向き */
+.ph-ic { display: inline-block; width: 1em; height: 1em; background: #fff; -webkit-mask: url(assets/ui/phone.svg) center / contain no-repeat; mask: url(assets/ui/phone.svg) center / contain no-repeat; transform: rotate(-45deg); vertical-align: -0.12em; font-style: normal; }
+.cp-end { transform: none; }
+.cp-end .ph-ic { transform: rotate(90deg); }
+.cp-avatar .ph-ic { width: 30px; height: 30px; }
+.cp-end .ph-ic, .cp-answer .ph-ic { width: 26px; height: 26px; }
+/* 画面全体を白くする切り替え（Ver.6.6 のあとで。tsunami.js の whiteOut）：1秒かけて白く、0.5秒で晴れる */
+.ts-fade.ts-white { background: #fff; transition: opacity 1s ease-in; }
+.ts-fade.ts-white.in.out { opacity: 0; transition: opacity .5s ease-out; }
+
+/* あなたの近くの津波の避難場所（津波編の振り返り。Ver.6.7〜。nearby-shelters.js） */
+.ns-section .ns-lead { margin-bottom: 4px; }
+.ns-section .ns-privacy { color: #555; margin-bottom: 8px; }
+.ns-section .ns-start { width: 100%; }
+.ns-msg { font-size: .9rem; margin: 8px 0; }
+.ns-msg.err { color: #b3261e; }
+.ns-mapbox { margin: 8px 0; }
+.ns-map { position: relative; height: 300px; overflow: hidden; border-radius: 10px; background: #e8e6df; touch-action: none; cursor: grab; user-select: none; -webkit-user-select: none; }
+.ns-map:active { cursor: grabbing; }
+.ns-tiles img { position: absolute; width: 256px; height: 256px; max-width: none; pointer-events: none; }
+.ns-pins { position: absolute; inset: 0; }
+.ns-pin { position: absolute; width: 30px; height: 36px; margin: -36px 0 0 -15px; padding: 0; border: 0; background: none; cursor: pointer; }
+.ns-pin span { display: block; width: 24px; height: 24px; margin: 0 auto; border-radius: 50% 50% 50% 0; transform: rotate(-45deg); background: #d9534f; border: 3px solid #fff; box-shadow: 0 1px 4px rgba(0,0,0,.4); }
+.ns-pin.sel span { background: #e8651d; transform: rotate(-45deg) scale(1.25); }
+.ns-me { position: absolute; width: 18px; height: 18px; margin: -9px 0 0 -9px; border-radius: 50%; background: #2b6fd6; border: 3px solid #fff; box-shadow: 0 0 0 6px rgba(43,111,214,.25); pointer-events: none; }
+.ns-tip { position: absolute; transform: translate(-50%, calc(-100% - 42px)); background: #fff; border-radius: 8px; padding: 4px 8px; font-size: .8rem; font-weight: bold; white-space: nowrap; box-shadow: 0 2px 6px rgba(0,0,0,.3); pointer-events: none; }
+.ns-tip small { display: block; font-weight: normal; color: #555; }
+.ns-zoom { position: absolute; right: 8px; top: 8px; display: flex; flex-direction: column; gap: 4px; }
+.ns-zoom button { width: 34px; height: 34px; border-radius: 8px; border: 1px solid #bbb; background: #fff; font-size: 1.1rem; line-height: 1; cursor: pointer; }
+.ns-credit { position: absolute; right: 4px; bottom: 2px; font-size: .66rem; background: rgba(255,255,255,.8); padding: 0 4px; color: #333; }
+.ns-list-title { font-size: .86rem; font-weight: bold; margin: 6px 0 2px; }
+.ns-list { margin: 0 0 6px; padding: 0; list-style: none; counter-reset: ns; }
+.ns-list li { counter-increment: ns; margin-bottom: 4px; }
+.ns-list button { width: 100%; text-align: left; display: grid; grid-template-columns: 1fr auto; gap: 0 8px; padding: 6px 8px 6px 30px; border: 1px solid #ddd; border-radius: 8px; background: #fff; position: relative; font: inherit; cursor: pointer; }
+.ns-list button::before { content: counter(ns); position: absolute; left: 8px; top: 7px; width: 16px; height: 16px; border-radius: 50%; background: #d9534f; color: #fff; font-size: .7rem; text-align: center; line-height: 16px; }
+.ns-list button.sel { border-color: #e8651d; background: #fff6ee; }
+.ns-list b { font-size: .88rem; }
+.ns-list .ns-d { font-size: .82rem; color: #2b6fd6; font-weight: bold; }
+.ns-list small { grid-column: 1 / -1; color: #666; font-size: .76rem; }
