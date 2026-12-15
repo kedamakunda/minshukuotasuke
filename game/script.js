@@ -172,7 +172,8 @@
   // 書いていない値は、style.css の .portrait の共通の値（全員の会話中の位置）のまま
   function portraitFit(c) {
     const a = c.adjust || {};
-    return [a.scale !== undefined ? `--ps:${a.scale}` : "", a.x !== undefined ? `--px:${a.x}%` : "", a.y !== undefined ? `--py:${a.y}%` : ""].filter(Boolean).join(";");
+    // ox：2人並ぶとき（絵の左右を切るとき）に、絵のどこを残すか（％。50 でまん中。Ver.6.9 のあとで。人物が絵のまん中にいないときに）
+    return [a.scale !== undefined ? `--ps:${a.scale}` : "", a.x !== undefined ? `--px:${a.x}%` : "", a.y !== undefined ? `--py:${a.y}%` : "", a.ox !== undefined ? `--ox:${a.ox}%` : ""].filter(Boolean).join(";");
   }
   function planEntries(p) {
     return SLOT_KEYS.filter((s) => p[s]).map((s) => [s, p[s]]);
@@ -913,10 +914,13 @@
       return {};
     }
   }
+  // 星がふえたら、次に依頼一覧を出したときに、きらりんの音と光る動き（Ver.6.9 のあとで。scenarios.js の starsSe）
+  let starsFresh = null;
   function saveStars(id, n) {
     const m = starsMap();
     if (!id || (m[id] || 0) >= n) return;
     m[id] = n;
+    starsFresh = id;
     try {
       localStorage.setItem(STARS_KEY, JSON.stringify(m));
     } catch (err) {}
@@ -993,7 +997,8 @@
           document.addEventListener("keydown", retry, { once: true, capture: true });
         });
     }
-    function on() {
+    // delay：何ミリ秒たってから音を出すか（Ver.6.9 のあとで。津波編の「後日」のあと、口コミの画面が出てから流すときに。鳴らし始めはタップのうちにする）
+    function on(delay) {
       const src = conf().peaceful;
       if (!src) return;
       if (!audio) {
@@ -1008,7 +1013,7 @@
       want = true;
       syncBtn();
       // 場面の曲が小さくなって止まりきるまで待ってから流す（曲が重ならないように。Ver.5.5〜）
-      const wait = musicFadeEnd - Date.now();
+      const wait = Math.max(musicFadeEnd, Date.now() + (delay || 0)) - Date.now();
       if (wait > 0 && !muted && !document.hidden) playLater(audio, wait, () => want && !muted && !document.hidden, retryLater);
       else tryPlay();
     }
@@ -1085,11 +1090,16 @@
       }
     });
     // 効果音（Ver.5.2〜）。BGM をオフにしているときは鳴らさない
-    function se(src, volume) {
+    // delay：何ミリ秒たってから鳴らすか（Ver.6.9 のあとで。画面に物が出てくるのに合わせるときに。鳴らし始めはタップのうちにする：playLater）
+    function se(src, volume, delay) {
       if (!src || muted) return;
       try {
         const a = new Audio(src);
         a.volume = typeof volume === "number" ? volume : 0.8;
+        if (delay > 0) {
+          playLater(a, delay, () => !muted && !document.hidden);
+          return a;
+        }
         const p = a.play();
         if (p && p.catch) p.catch(() => {});
         return a; // 途中で止めるとき用（津波編の足音など。Ver.6.3 のあとで）
@@ -1287,7 +1297,7 @@
                   ${lock || !(c.faces && c.faces.length) ? `<span class="case-no">${lock ? "🔒" : esc(c.no)}</span>` : caseFaces(c.faces)}
                   <span class="case-body">${head}
                   <b class="case-title">${esc(c.title)}</b>${
-                    !lock && starsMap()[c.id] ? `<span class="case-stars" role="img" aria-label="${esc((G.starsLabel || "").replace("{n}", starsMap()[c.id]))}">${"★".repeat(starsMap()[c.id])}<span>${"★".repeat(5 - starsMap()[c.id])}</span></span>` : ""
+                    !lock && starsMap()[c.id] ? `<span class="case-stars${starsFresh === c.id ? " fresh" : ""}" role="img" aria-label="${esc((G.starsLabel || "").replace("{n}", starsMap()[c.id]))}">${"★".repeat(starsMap()[c.id])}<span>${"★".repeat(5 - starsMap()[c.id])}</span></span>` : ""
                   }${
                     lock && !soon ? `<span class="case-lock">${esc(G.lockedNote.replace("{title}", prev ? prev.title : ""))}</span>` : ""
                   }</span>
@@ -1307,6 +1317,9 @@
     actions.back = title;
     actions.replay = beginFirstPlay;
     actions.rename = () => nameScreen({ rename: true });
+    // 口コミの星がふえたとき：星が光る動きに合わせて、きらりんの音（Ver.6.9 のあとで。scenarios.js の starsSe・starsSeDelay）
+    if (starsFresh && document.querySelector("#screen .case-stars.fresh")) bgm.se(G.starsSe, 0.8, G.starsSeDelay || 0);
+    starsFresh = null;
   }
 
   let withIntro = false; // 名前の入力の前に、はじめの物語を流すか
@@ -2968,13 +2981,16 @@
       </div>`,
     }));
     actions.openReview = () => {
+      // 通知を押したときの音と、口コミが出てくるときの音（Ver.6.9 のあとで。data.js の innReviewUi の tapSe・openSe・openMs）
+      bgm.se(U.tapSe);
+      bgm.se(U.openSe, 0.8, U.openMs || 0);
       const n = Math.max(1, Math.min(5, R.stars || 5));
       render(Object.assign({}, base, {
         body: frame(`
           <div class="tl rv-open rv-kk">
             <p class="tl-brand rv-brand">${lockIcon}<span>${esc(U.app)}</span></p>
             <h3 class="tl-heading">${esc(U.heading)}</h3>
-            <article class="tl-post rv-post">
+            <article class="tl-post rv-post rv-pop" style="--pop:${U.openMs || 0}ms">
               <div class="tl-person"><span class="tl-avatar" aria-hidden="true">${esc(R.name.slice(0, 1))}</span><div><p class="tl-name">${esc(R.name)}</p><p class="tl-date">${esc(U.date)}</p></div></div>
               <p class="rv-stars" aria-label="${esc(U.starsLabel.replace("{n}", n))}">${"★".repeat(n)}<span>${"★".repeat(5 - n)}</span></p>
               <p class="tl-text">${esc(R.text)}</p>
@@ -3397,13 +3413,13 @@
     download,
     downloadText,
     bgmOff: () => bgm.off(),
-    playSe: (src, volume) => bgm.se(src, volume),
+    playSe: (src, volume, delay) => bgm.se(src, volume, delay),
     loopSe: (src, volume) => bgm.loop(src, volume),
     stopLoopSe: () => bgm.stopLoop(),
     musicOff: (now) => bgm.musicOff(now),
     duckMusic: (level) => bgm.duck(level),
     playMusic: (src, volume, delay) => bgm.music(src, volume, delay),
-    bgmOn: () => bgm.on(),
+    bgmOn: (delay) => bgm.on(delay),
     // シナリオを始める：人物を追加し、進行状態を登録する
     begin(info, characters) {
       // keepBgm：はじめの会話の途中まで BGM を流し続ける（津波編。止める行は会話のデータに { bgm: "off" }。Ver.5.2〜）

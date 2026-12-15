@@ -37,6 +37,9 @@ window.INN_GAME = {
     slots: ["tsunami:elev", "tsunami:guide", "tsunami:area", null, null, null],
   },
   starsLabel: "口コミ 5点中{n}点", // 依頼一覧のカードに出す、口コミの星の読み上げ（Ver.6.7 のあとで）
+  // 口コミの星がふえて依頼一覧に戻ったとき、星が光るのに合わせて鳴らす音と、出てから鳴らすまで（ミリ秒）（Ver.6.9 のあとで）
+  starsSe: "assets/se/Onoma-Sparkle10-1(Short).mp3",
+  starsSeDelay: 450,
   firstScenario: "tsunami",
   // BGM（Ver.5.2〜）：タイトルから依頼が始まるまで（平和な場面）に流す曲。volume は 0〜1
   bgm: { peaceful: "assets/bgm/MusMus-BGM-130.mp3", volume: 0.5 },

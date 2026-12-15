@@ -34,6 +34,9 @@ window.TSUNAMI_DATA = {
       name: "コウキ", color: "#4f8fb0", icon: "コ", portrait: "assets/chara/kouki.png",
       // 表情（Ver.5.8〜）：会話の行の3つ目に { face: "sad" } などと書くと、その行だけこの絵になる
       faces: { sad: "assets/chara/kouki-sad.png", happy: "assets/chara/kouki-happy.png", surprised: "assets/chara/kouki-surprised.png", relieved: "assets/chara/kouki-relieved.png" },
+      // ワタルと同じ大きさに（Ver.6.9 のあとで、ユーザーの指示で。2人の絵は同じ縮尺で描かれている）。
+      // コウキは絵のまん中より左に立っているので、2人並ぶときに左の袖が切れないように、残す部分を左に寄せる（ox）
+      adjust: { scale: 1.15, ox: 40 },
     },
   },
 
@@ -59,6 +62,14 @@ window.TSUNAMI_DATA = {
     walk: "assets/se/土の上を歩く.mp3",
     walkMs: 3000,
     walkDuck: 0.3,
+    // 再会の場面の曲（Ver.6.9 のあとで。コウキを見つけた場面から、「後日」まで）
+    reunion: "assets/bgm/everyday.mp3",
+    reunionVolume: 0.5,
+    // 「後日」のあと、口コミの画面が出てきたら、タイトルからの曲（ロビーの曲）を流す（Ver.6.9 のあとで。false で流さない）
+    laterBgm: true,
+    // 防災メモのカードが1枚ずつ出てくる間（ミリ秒）と、そのときの音（名札をつけたときと同じ音）（Ver.6.9 のあとで）
+    dexPopMs: 260,
+    dexPop: "assets/se/パッ.mp3",
   },
 
   /* ---------- シーン1：花守荘・ロビー ---------- */

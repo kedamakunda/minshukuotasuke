@@ -1495,6 +1495,18 @@
         }
         return [l[0], l[1], o];
       });
+      // 道Aへ進むときも足音を鳴らし、鳴らし終わってから会話を出す（Ver.6.9 のあとで。公民館へ行くときと同じ）
+      const SN = T.sounds;
+      const ms = SN.walk ? SN.walkMs || 3000 : 0;
+      if (ms && lines.length) {
+        K.duckMusic(SN.walkDuck == null ? 0.3 : SN.walkDuck);
+        const step = K.playSe(SN.walk, 0.9);
+        setTimeout(() => {
+          if (step) step.pause();
+          K.duckMusic(1);
+        }, ms);
+        lines[0][2].wait = Math.max(lines[0][2].wait || 0, ms);
+      }
       const cut = lines.findIndex((l) => l[2].hide);
       const segs = cut < 0 ? [{ cast: CAST, lines }] : [{ cast: CAST, lines: lines.slice(0, cut) }, { cast: [], lines: lines.slice(cut) }];
       return talkSegments(segs.filter((g) => g.lines.length), () => (T.straight.toBench ? K.transition(T.straight.toBench, toGreenway) : toGreenway()), talkOpts(extra));
@@ -1517,6 +1529,8 @@
     const SN = T.sounds;
     const ms = SN.walk ? SN.walkMs || 3000 : 0;
     K.musicOff();
+    // 再会の場面の曲は、場面が明るくなり始めるころから（Ver.6.9 のあとで。鳴らし始めはタップのうちにする）
+    if (SN.reunion) K.playMusic(SN.reunion, SN.reunionVolume, Math.max(700, ms - 1000));
     if (ms) {
       const step = K.playSe(SN.walk, 0.9);
       setTimeout(() => step && step.pause(), ms);
@@ -1628,6 +1642,9 @@
     return (R && R[S.ending]) || (R && R.good) || R;
   }
   function afterReunion() {
+    // 再会の曲を止め、口コミの画面が出てきたら、タイトルからの曲（ロビーの曲）を流す（Ver.6.9 のあとで。blackout が次の画面を描くのは 1600ミリ秒後）
+    K.musicOff();
+    if (T.sounds.laterBgm) K.bgmOn(1600);
     blackout(
       () => {
         logScene("review");
@@ -1672,15 +1689,23 @@
     if (k === "tsunami:guide") return guideFigure(GDIR());
     return "";
   }
-  function dexPage() {
+  // pop：カードを1枚ずつ出す（振り返りをはじめて出したとき。Ver.6.9 のあとで）
+  function dexPage(pop) {
     const X = K.dex();
     const C = T.reflection.cards || {};
     const cards = (X.slots || [])
       .map((k) => {
         const own = k && C[k];
-        if (!own || !K.dexHas(k)) return `<li><span class="dex-card locked" role="img" aria-label="${esc(X.locked)}"><span class="dex-q" aria-hidden="true">？</span></span></li>`;
+        // 1枚ずつ、少しずつ遅らせて出す。集めたカードが出るときは音も（K.playSe の delay）
+        const popAt = (found) => {
+          if (!pop) return "";
+          const t = 300 + pop.i++ * (T.sounds.dexPopMs || 260);
+          if (found && T.sounds.dexPop) K.playSe(T.sounds.dexPop, 0.7, t);
+          return ` class="dex-pop" style="--pop:${t}ms"`;
+        };
+        if (!own || !K.dexHas(k)) return `<li${popAt()}><span class="dex-card locked" role="img" aria-label="${esc(X.locked)}"><span class="dex-q" aria-hidden="true">？</span></span></li>`;
         const isNew = (S.dexNew || []).includes(k);
-        return `<li><button type="button" class="dex-card" data-act="dexOpen" data-arg="${esc(k)}" aria-label="${esc(own.name)}">
+        return `<li${popAt(true)}><button type="button" class="dex-card" data-act="dexOpen" data-arg="${esc(k)}" aria-label="${esc(own.name)}">
             <span class="dex-art">${dexArt(k)}</span>${isNew ? `<span class="dex-new">${esc(X.newMark)}</span>` : ""}</button></li>`;
       })
       .join("");
@@ -1737,7 +1762,7 @@
       bg: "paper",
       body: `
         <h2 class="reflect-title">${esc(R.title)}</h2>
-        ${dexPage()}
+        ${dexPage(typeof from === "string" ? null : { i: 0 })}
         <section class="reflect"><h3>${esc(R.linksTitle)}</h3>
           <ul class="ts-links">${R.links.map((l) => `<li><a href="${esc(l.url)}" target="_blank" rel="noopener noreferrer">${esc(l.label)}</a></li>`).join("")}</ul>
         </section>

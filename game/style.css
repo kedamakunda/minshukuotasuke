@@ -755,7 +755,7 @@ p { line-height: 1.7; margin: 0.4em 0; }
   transform: translate(var(--px), var(--py)) scale(var(--ps)); } /* 人ごとに変えるときは characters.○○.adjust（--ps・--px・--py を上書き） */
 .portrait.speaking { opacity: 1; filter: none; position: relative; z-index: 1; } /* 重なるときは話している人を手前に */
 /* 画像の立ち絵（左右の透明な余白を切る）。Ver.3.5〜 全体に大きくし、3人並ぶときは少し重ねて横に収める */
-.cast img.portrait { width: min(50%, 300px); object-fit: cover; object-position: center bottom; }
+.cast img.portrait { width: min(50%, 300px); object-fit: cover; object-position: var(--ox, 50%) bottom; } /* --ox：characters.○○.adjust.ox（Ver.6.9 のあとで） */
 .cast img.portrait:only-child { width: min(86%, 420px); } /* 1人のときは横を切らない */
 #app { --talk-lift: 96px; } /* 会話の立ち絵の全員の大きさ（大きいほど大きく。位置合わせモードで試せる） */
 .talk-screen .footer { margin-top: calc(-1 * var(--talk-lift)); } /* 立ち絵の下半身を吹き出しの裏に入れて、そのぶん大きく出す */
@@ -2216,3 +2216,20 @@ html, body, button, a, [data-act] { -webkit-tap-highlight-color: transparent; }
 /* 依頼一覧のカードの口コミの星（Ver.6.7 のあとで）。口コミの画面の星と同じ色 */
 .case-stars { color: #e7a516; font-size: .95rem; letter-spacing: 2px; line-height: 1.2; }
 .case-stars span { color: #d9d9d9; }
+
+/* Ver.6.9 のあとで：防災メモのカードを1枚ずつ「ぽんっ」と出す（--pop だけ遅らせる。tsunami.js の dexPage） */
+.dex-grid li.dex-pop { opacity: 0; transform: scale(.6); animation: dexPop .38s cubic-bezier(.3, 1.6, .5, 1) var(--pop, 0ms) forwards; }
+@keyframes dexPop { 0% { opacity: 0; transform: scale(.6); } 100% { opacity: 1; transform: none; } }
+/* 口コミを開いたとき、口コミのカードが少し遅れて「ぽんっ」と出てくる（script.js の innReview。data.js の innReviewUi.openMs） */
+.rv-pop { opacity: 0; transform: translateY(14px) scale(.96); animation: rvPop .4s ease-out var(--pop, 0ms) forwards; }
+@keyframes rvPop { to { opacity: 1; transform: none; } }
+/* 依頼一覧：口コミの星がふえたとき、星が光る（script.js の scenarioMenu。音は scenarios.js の starsSe） */
+.case-stars.fresh { display: inline-block; transform-origin: left center; animation: starGlow 1.4s ease-out .35s both; }
+@keyframes starGlow {
+  0% { transform: scale(1); filter: drop-shadow(0 0 0 rgba(255, 205, 60, 0)); }
+  30% { transform: scale(1.25); filter: drop-shadow(0 0 8px rgba(255, 205, 60, .95)); }
+  100% { transform: scale(1); filter: drop-shadow(0 0 0 rgba(255, 205, 60, 0)); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dex-grid li.dex-pop, .rv-pop, .case-stars.fresh { animation: none; opacity: 1; transform: none; }
+}
