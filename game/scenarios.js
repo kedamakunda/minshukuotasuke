@@ -26,6 +26,17 @@ window.INN_GAME = {
   menuBack: "‹ もどる",
   renameBtn: "名前を書き換える", // 依頼一覧のいちばん上（Ver.5.5〜）。空にすると出さない
   renameNow: "いまの名前：{name}",
+  // 調査メモの防災ページ（Ver.6.7 のあとで）：振り返りに出す、写真のカードを並べたページ。シナリオをまたいで集める。
+  // slots：並べる順のカードの id（「シナリオの id:カードの id」。中身は各シナリオのデータの dex.cards）。null は、まだ中身のない「？」の枠（土砂災害編・洪水編の分。あとで決める）
+  dex: {
+    tab: "", // ノートの上のインデックス（タブ）。空なら出さない（Ver.6.7 のあとで、ユーザーの指示で「防災ページ」をなくした）
+    lead: "", // カードの上の説明。空なら出さない（同じく「見つけた標識や表示のカードが集まります。押すと、くわしい説明が見られます。」をなくした）
+    locked: "まだ見つけていないカード",
+    newMark: "NEW",
+    back: "防災ページにもどる",
+    slots: ["tsunami:elev", "tsunami:guide", "tsunami:area", null, null, null],
+  },
+  starsLabel: "口コミ 5点中{n}点", // 依頼一覧のカードに出す、口コミの星の読み上げ（Ver.6.7 のあとで）
   firstScenario: "tsunami",
   // BGM（Ver.5.2〜）：タイトルから依頼が始まるまで（平和な場面）に流す曲。volume は 0〜1
   bgm: { peaceful: "assets/bgm/MusMus-BGM-130.mp3", volume: 0.5 },

@@ -9,8 +9,8 @@
 (function () {
   "use strict";
   const TILE = "https://cyberjapandata.gsi.go.jp/xyz/pale/{z}/{x}/{y}.png";
-  const DATA = "https://cyberjapandata.gsi.go.jp/xyz/{layer}/10/{x}/{y}.geojson";
-  const MIN_Z = 12;
+  const DATA = "https://cyberjapandata.gsi.go.jp/xyz/{layer}/10/{x}/{y}.geojson"; // skhb01〜08＝指定緊急避難場所（災害ごと）、sih＝指定避難所
+  const MIN_Z = 9; // 遠くの場所しかないときも地図に入るように、小さめまで（Ver.6.7 のあとで。それまでは 12）
   const MAX_Z = 18;
 
   const esc = (s) =>
@@ -40,28 +40,35 @@
   }
   const fmtDist = (m) => (m < 950 ? `${Math.round(m / 10) * 10}m` : `${(m / 1000).toFixed(1)}km`);
 
-  // 現在地のまわり（ズーム10のタイル 3×3）の避難場所を読みこむ。データのないタイル（404）は空として扱う
-  async function loadSites(pos, layer) {
+  // 現在地のまわり（ズーム10のタイル 3×3）の場所を読みこむ。データのないタイル（404）は空として扱う
+  // keep：残す条件（properties を受けとって true なら残す。避難場所を、選んだ災害すべてに対応するものに絞るのに使う）
+  const cache = {};
+  async function loadSites(pos, layer, keep) {
     const c = toPx(pos.lat, pos.lon, 10);
     const tx = Math.floor(c.x / 256);
     const ty = Math.floor(c.y / 256);
-    const jobs = [];
-    for (let dx = -1; dx <= 1; dx++)
-      for (let dy = -1; dy <= 1; dy++)
-        jobs.push(
-          fetch(fill(DATA, { layer, x: tx + dx, y: ty + dy }))
-            .then((r) => (r.ok ? r.json() : { features: [] }))
-            .catch(() => null)
-        );
-    const res = await Promise.all(jobs);
-    if (res.every((r) => r === null)) throw new Error("network");
+    const ck = `${layer}|${tx}|${ty}`;
+    if (!cache[ck]) {
+      const jobs = [];
+      for (let dx = -1; dx <= 1; dx++)
+        for (let dy = -1; dy <= 1; dy++)
+          jobs.push(
+            fetch(fill(DATA, { layer, x: tx + dx, y: ty + dy }))
+              .then((r) => (r.ok ? r.json() : { features: [] }))
+              .catch(() => null)
+          );
+      const res = await Promise.all(jobs);
+      if (res.every((r) => r === null)) throw new Error("network");
+      cache[ck] = res;
+    }
     const seen = new Set();
     const out = [];
-    res.forEach((r) =>
+    cache[ck].forEach((r) =>
       ((r && r.features) || []).forEach((f) => {
         if (!f.geometry || f.geometry.type !== "Point") return;
         const [lon, lat] = f.geometry.coordinates;
         const p = f.properties || {};
+        if (keep && !keep(p)) return;
         const key = `${p.name}|${lat}|${lon}`;
         if (seen.has(key)) return;
         seen.add(key);
@@ -174,21 +181,139 @@
     }
     draw();
     window.addEventListener("resize", redraw);
-    return { select };
+    // 出す場所を入れかえる（地図の位置と拡大はそのまま）
+    // 現在地と出す場所がすべて地図に入るように、まん中と拡大を合わせる（Ver.6.7 のあとで）
+    function setSites(list) {
+      sites = list;
+      sel = -1;
+      if (list.length) {
+        const pts = [me].concat(list);
+        const W = map.clientWidth - 60;
+        const H = map.clientHeight - 70;
+        let nz = MIN_Z;
+        for (let t = 16; t >= MIN_Z; t--) {
+          const q = pts.map((p) => toPx(p.lat, p.lon, t));
+          const xs = q.map((v) => v.x);
+          const ys = q.map((v) => v.y);
+          if (Math.max(...xs) - Math.min(...xs) <= W && Math.max(...ys) - Math.min(...ys) <= H) {
+            nz = t;
+            break;
+          }
+        }
+        z = nz;
+        const q = pts.map((p) => toPx(p.lat, p.lon, z));
+        const xs = q.map((v) => v.x);
+        const ys = q.map((v) => v.y);
+        // ピンは先が場所なので、上に少し余白をとる
+        c = { x: (Math.max(...xs) + Math.min(...xs)) / 2, y: (Math.max(...ys) + Math.min(...ys)) / 2 - 12 };
+      }
+      redraw();
+    }
+    return { select, setSites };
   }
 
+  // L.kinds：[{ id: "area"（避難場所）| "shelter"（避難所）, name, layer? }]、L.hazards：[{ n: 1〜8, name }]（国土地理院の災害の番号）
   function mount(el, L) {
-    const layer = L.layer || "skhb05";
+    const hz = L.hazards || [];
+    let kind = "area";
+    const picked = new Set(L.defaultHazards || []);
+    let me = null;
+    let map = null;
+    let token = 0;
     el.innerHTML = `<p class="ns-lead">${esc(L.lead)}</p>
       <p class="small ns-privacy">${esc(L.privacy)}</p>
       <button type="button" class="btn primary ns-start">${esc(L.button)}</button>
       <div class="ns-body" aria-live="polite"></div>`;
     const body = el.querySelector(".ns-body");
     const btn = el.querySelector(".ns-start");
+
+    // 選ぶところ（避難場所／避難所、避難場所なら災害の種類）・地図・一覧を描く
+    function frame() {
+      body.innerHTML = `
+        <div class="ns-kinds" role="group">${(L.kinds || [])
+          .map((k) => `<button type="button" class="ns-kind" data-k="${k.id}" aria-pressed="${k.id === kind}">${esc(k.name)}</button>`)
+          .join("")}</div>
+        <div class="ns-pick"${kind === "area" ? "" : " hidden"}>
+          <p class="ns-pick-lead">${esc(L.pickLead)}</p>
+          <div class="ts-hz-btns ns-hz-btns" role="group" aria-label="${esc(L.pickLead)}">${hz
+            .map((h) => `<button type="button" class="ts-hz-btn" data-n="${h.n}" aria-pressed="${picked.has(h.n)}"><span>${esc(h.name).replace(/(・|大規模な)/g, "$1<wbr>")}</span></button>`)
+            .join("")}</div>
+        </div>
+        ${kind === "shelter" && L.shelterNote ? `<p class="small ns-kind-note">${esc(L.shelterNote)}</p>` : ""}
+        <div class="ns-mapbox"></div>
+        <div class="ns-result"></div>
+        <p class="small">${esc(L.distNote)}</p>
+        <p class="small">${esc(L.dataNote)}</p>
+        ${L.portal ? `<p class="small"><a href="${esc(L.portal.url)}" target="_blank" rel="noopener noreferrer">${esc(L.portal.label)}</a></p>` : ""}`;
+      body.querySelectorAll(".ns-kind").forEach(
+        (b) =>
+          (b.onclick = () => {
+            if (b.dataset.k === kind) return;
+            kind = b.dataset.k;
+            frame();
+            show();
+          })
+      );
+      body.querySelectorAll(".ns-hz-btns .ts-hz-btn").forEach(
+        (b) =>
+          (b.onclick = () => {
+            const n = Number(b.dataset.n);
+            picked.has(n) ? picked.delete(n) : picked.add(n);
+            b.setAttribute("aria-pressed", picked.has(n));
+            show();
+          })
+      );
+      map = makeMap(body.querySelector(".ns-mapbox"), me, [], L);
+      body.querySelector(".ns-mapbox").addEventListener("ns-select", (e) =>
+        body.querySelectorAll(".ns-list button").forEach((b) => b.classList.toggle("sel", Number(b.dataset.i) === e.detail))
+      );
+    }
+
+    // 今の選び方で場所を読みこんで、地図と一覧を入れかえる
+    async function show() {
+      const out = body.querySelector(".ns-result");
+      const my = ++token;
+      let layer;
+      let keep = null;
+      let label;
+      if (kind === "shelter") {
+        layer = "sih";
+        label = L.shelterName;
+      } else {
+        const ns = hz.filter((h) => picked.has(h.n)).map((h) => h.n);
+        if (!ns.length) {
+          map.setSites([]);
+          out.innerHTML = `<p class="ns-msg">${esc(L.pickNone)}</p>`;
+          return;
+        }
+        layer = `skhb${String(ns[0]).padStart(2, "0")}`;
+        keep = (p) => ns.every((n) => Number(p[`disaster${n}`]) === 1);
+        label = hz.filter((h) => picked.has(h.n)).map((h) => `「${h.name}」`).join("");
+      }
+      out.innerHTML = `<p class="ns-msg">${esc(L.loading)}</p>`;
+      let sites;
+      try {
+        sites = await loadSites(me, layer, keep);
+      } catch (e) {
+        if (my !== token) return;
+        map.setSites([]);
+        out.innerHTML = `<p class="ns-msg err">${esc(L.netError)}</p>`;
+        return;
+      }
+      if (my !== token) return; // あとから選び直していたら、古い結果は捨てる
+      const near = sites.slice(0, L.count || 5);
+      map.setSites(near);
+      out.innerHTML = near.length
+        ? `<p class="ns-list-title">${esc(fill(kind === "shelter" ? L.listTitleShelter : L.listTitle, { hz: label }))}</p><ol class="ns-list">${near
+            .map((s, i) => `<li><button type="button" data-i="${i}"><b>${esc(s.name)}</b><span class="ns-d">${esc(fmtDist(s.d))}</span><small>${esc(s.address)}</small></button></li>`)
+            .join("")}</ol>`
+        : `<p class="ns-msg">${esc(fill(kind === "shelter" ? L.noneShelter : L.none, { hz: label }))}</p>`;
+      out.querySelectorAll(".ns-list button").forEach((b) => (b.onclick = () => map.select(Number(b.dataset.i), true)));
+    }
+
     btn.onclick = async () => {
       btn.disabled = true;
       body.innerHTML = `<p class="ns-msg">${esc(L.locating)}</p>`;
-      let me;
       try {
         me = await getPosition();
       } catch (e) {
@@ -197,33 +322,9 @@
         body.innerHTML = `<p class="ns-msg err">${esc(msg)}</p>`;
         return;
       }
-      body.innerHTML = `<p class="ns-msg">${esc(L.loading)}</p>`;
-      let sites;
-      try {
-        sites = await loadSites(me, layer);
-      } catch (e) {
-        btn.disabled = false;
-        body.innerHTML = `<p class="ns-msg err">${esc(L.netError)}</p>`;
-        return;
-      }
       btn.style.display = "none"; // .btn の display が hidden 属性より強いので、直接消す
-      const near = sites.slice(0, L.count || 5);
-      body.innerHTML = `<div class="ns-mapbox"></div>
-        ${
-          near.length
-            ? `<p class="ns-list-title">${esc(L.listTitle)}</p><ol class="ns-list">${near
-                .map((s, i) => `<li><button type="button" data-i="${i}"><b>${esc(s.name)}</b><span class="ns-d">${esc(fmtDist(s.d))}</span><small>${esc(s.address)}</small></button></li>`)
-                .join("")}</ol>`
-            : `<p class="ns-msg">${esc(L.none)}</p>`
-        }
-        <p class="small">${esc(L.distNote)}</p>
-        <p class="small">${esc(L.dataNote)}</p>
-        ${L.portal ? `<p class="small"><a href="${esc(L.portal.url)}" target="_blank" rel="noopener noreferrer">${esc(L.portal.label)}</a></p>` : ""}`;
-      const box = body.querySelector(".ns-mapbox");
-      const m = makeMap(box, me, sites, L);
-      const items = [...body.querySelectorAll(".ns-list button")];
-      items.forEach((b) => (b.onclick = () => m.select(Number(b.dataset.i), true)));
-      box.addEventListener("ns-select", (e) => items.forEach((b) => b.classList.toggle("sel", Number(b.dataset.i) === e.detail)));
+      frame();
+      show();
     };
   }
 

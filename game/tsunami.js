@@ -89,6 +89,7 @@
     if (hasClue(id)) return false;
     S.clues.push(id);
     S.factLog.push({ id, at: now() });
+    dexCollect(id);
     addKnow(T.clues[id].know);
     // 写真の画面のまま調べたとき（猫など）も、下のバーの「マップ」「調査メモ」をすぐ押せる見た目に戻す（Ver.6.3 のあとで）
     if (!navLocked())
@@ -1647,48 +1648,104 @@
       K.innReview(T.innReview, reflection, { scene: T.scenes.ending, bg: "town" });
     };
   }
-  function reflection() {
+  /* ---------------- 調査メモの防災ページ（Ver.6.7 のあとで） ----------------
+   * 振り返りに、見つけた標識や表示を写真のカードにして並べる。シナリオをまたいで集める（記録は InnKit.dexAdd。「はじめから」で消す）。
+   * 並べる順は scenarios.js の dex.slots、カードの中身は reflection.cards。押すと、くわしい説明（reflection.sections の card が同じもの）。
+   * まだ集めていないカード・中身のない枠は「？」のまま。 */
+  const dexKeyOf = (clueId) => Object.keys(T.reflection.cards || {}).find((k) => T.reflection.cards[k].clue === clueId);
+  // 手がかりを見つけたときに、カードを集める。はじめて集めたカードは、この回の振り返りで NEW を付ける
+  function dexCollect(clueId) {
+    const k = dexKeyOf(clueId);
+    if (!k || !K.dexAdd) return;
+    if (K.dexAdd(k)) (S.dexNew || (S.dexNew = [])).push(k);
+  }
+  // カードの絵（ゲームの標識の絵をそのまま使う）
+  function dexArt(k) {
+    const sec = T.reflection.sections.find((s) => s.card === k && s.plate);
+    if (k === "tsunami:area") return `<svg class="dex-sign" viewBox="-6 -6 112 152" aria-hidden="true">${signInScene("area", 0, 0, 100, answerHz())}</svg>`;
+    if (k === "tsunami:elev") return plateFigure(sec ? sec.plate : "3.0");
+    if (k === "tsunami:guide") return guideFigure(GDIR());
+    return "";
+  }
+  function dexPage() {
+    const X = K.dex();
+    const C = T.reflection.cards || {};
+    const cards = (X.slots || [])
+      .map((k) => {
+        const own = k && C[k];
+        if (!own || !K.dexHas(k)) return `<li><span class="dex-card locked" role="img" aria-label="${esc(X.locked)}"><span class="dex-q" aria-hidden="true">？</span></span></li>`;
+        const isNew = (S.dexNew || []).includes(k);
+        return `<li><button type="button" class="dex-card" data-act="dexOpen" data-arg="${esc(k)}" aria-label="${esc(own.name)}">
+            <span class="dex-art">${dexArt(k)}</span>${isNew ? `<span class="dex-new">${esc(X.newMark)}</span>` : ""}</button></li>`;
+      })
+      .join("");
+    return `<section class="reflect dex-section">
+        <div class="notebook">
+          ${X.tab ? `<div class="nb-tabs"><span class="nb-tab on" style="--tc:#f4cfd2">${esc(X.tab)}</span></div>` : ""}
+          <div class="nb-paper dex-paper" style="--tc:#f4cfd2">
+            ${X.lead ? `<p class="dex-lead">${esc(X.lead)}</p>` : ""}
+            <ul class="dex-grid">${cards}</ul>
+          </div>
+        </div>
+      </section>`;
+  }
+  // カードを押したとき：くわしい説明
+  function dexDetail(k) {
+    const R = T.reflection;
+    const X = K.dex();
+    const card = R.cards[k];
+    const secs = R.sections.filter((s) => s.card === k);
+    K.render({
+      scene: T.scenes.reflection,
+      bg: "paper",
+      body: `
+        <h2 class="reflect-title">${esc(card.name)}</h2>
+        <div class="dex-detail-art">${dexArt(k)}</div>
+        ${secs
+          .map((s) => {
+            let fig = "";
+            if (s.visual) fig = signPlates(s.visual, s.hz ? "big" : "pair", s.hz ? answerHz() : null);
+            return `<section class="reflect"><h3>${esc(s.head)}</h3>${fig}${s.body.map((p) => `<p>${esc(p)}</p>`).join("")}</section>`;
+          })
+          .join("")}
+        ${card.nearby && R.nearby && window.NearbyShelters ? `<section class="reflect ns-section"><h3>${esc(R.nearby.title)}</h3><div class="ns-root"></div></section>` : ""}`,
+      footer: `<div class="row"><button class="btn primary" data-act="dexBack" data-autofocus>${esc(X.back)}</button></div>`,
+    });
+    K.actions.dexBack = () => reflection(k);
+    // あなたの近くの避難場所・避難所（Ver.6.7〜。Ver.6.7 のあとで災害ごとに、避難場所のカードの中に）
+    const nsRoot = document.querySelector("#screen .ns-root");
+    if (nsRoot) window.NearbyShelters.mount(nsRoot, R.nearby);
+  }
+
+  // from：カードのくわしい説明から戻ったときのカード（そのカードが見えるところまでスクロールする）
+  function reflection(from) {
     logScene("reflection");
     if (!S.finishedAt) {
       S.finishedAt = now();
       saveLog();
     }
     const R = T.reflection;
-    const all = memoClues();
+    // 前のバージョンで見つけた手がかりも、カードに入れておく
+    S.clues.forEach(dexCollect);
     K.render({
       scene: T.scenes.reflection,
       bg: "paper",
       body: `
         <h2 class="reflect-title">${esc(R.title)}</h2>
-        <section class="reflect yours">
-          <h3>${esc(R.yourTitle)}</h3>
-          <ul class="yours-list">${all.map((id) => `<li class="${hasClue(id) ? "done" : ""}">${hasClue(id) ? "✔" : "－"} ${esc(T.clues[id].memo)}</li>`).join("")}</ul>
-        </section>
-        ${R.sections
-          .map((s) => {
-            let fig = "";
-            if (s.visual) fig = signPlates(s.visual, s.hz ? "big" : "pair", s.hz ? answerHz() : null);
-            else if (s.plate) fig = `<div class="ts-plate-big small">${plateFigure(s.plate)}</div>`;
-            else if (s.guide) fig = `<div class="ts-guide-big small">${guideFigure(GDIR())}</div>`;
-            return `<section class="reflect"><h3>${esc(s.head)}</h3>${fig}${s.body.map((p) => `<p>${esc(p)}</p>`).join("")}</section>`;
-          })
-          .join("")}
-        ${R.nearby && window.NearbyShelters ? `<section class="reflect ns-section"><h3>${esc(R.nearby.title)}</h3><div class="ns-root"></div></section>` : ""}
+        ${dexPage()}
         <section class="reflect"><h3>${esc(R.linksTitle)}</h3>
           <ul class="ts-links">${R.links.map((l) => `<li><a href="${esc(l.url)}" target="_blank" rel="noopener noreferrer">${esc(l.label)}</a></li>`).join("")}</ul>
         </section>
         ${T.signNote ? `<p class="small">${esc(T.signNote)}</p>` : ""}
         <p class="small">${esc(R.realNote)}</p>`,
-      footer: `<div class="row">
-          <button class="btn" data-act="title">${esc(R.toTitle)}</button>
-          <button class="btn primary" data-act="retry" data-autofocus>${esc(R.retry)}</button>
-        </div>`,
+      footer: `<div class="row"><button class="btn primary" data-act="toMenu" data-autofocus>${esc(R.next || "次へ")}</button></div>`,
     });
-    K.actions.title = K.title;
-    K.actions.retry = start;
-    // あなたの近くの津波の避難場所（Ver.6.7〜）
-    const nsRoot = document.querySelector("#screen .ns-root");
-    if (nsRoot) window.NearbyShelters.mount(nsRoot, R.nearby);
+    K.actions.toMenu = K.scenarioMenu; // 依頼一覧へ（口コミの星がカードに出る。Ver.6.7 のあとで）
+    K.actions.dexOpen = (k) => dexDetail(k);
+    if (typeof from === "string") {
+      const el = document.querySelector(`#screen .dex-card[data-arg="${from}"]`);
+      if (el) el.scrollIntoView({ block: "center" });
+    }
   }
 
   /* ---------------- ログ ---------------- */

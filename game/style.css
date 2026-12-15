@@ -2182,3 +2182,37 @@ html, body, button, a, [data-act] { -webkit-tap-highlight-color: transparent; }
 .ns-list b { font-size: .88rem; }
 .ns-list .ns-d { font-size: .82rem; color: #2b6fd6; font-weight: bold; }
 .ns-list small { grid-column: 1 / -1; color: #666; font-size: .76rem; }
+
+/* 口コミの通知のスマホ：画面の縦横に合わせてのびちぢみさせず、本物のスマホの縦横比（9:19.5）にする。
+   画面に入りきらない下のほうは、画面の下の端に隠れている形（Ver.6.7 のあとで。ユーザーの指示） */
+.rv-lock-view .rv-lock-frame { flex: none; align-self: center; width: min(calc(100% - 16px), 400px); aspect-ratio: 9 / 19.5; margin-bottom: 0; }
+
+/* 振り返りの近くの避難場所・避難所：避難場所／避難所の切りかえと、災害の種類のボタン（Ver.6.7 のあとで。ボタンの見た目はゲームの「対応する災害」と同じ） */
+.ns-kinds { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 8px 0; }
+.ns-kind { padding: 9px 4px; border: 2px solid #c9c6bd; border-radius: 10px; background: #fff; font: inherit; font-weight: bold; font-size: .92rem; color: #333; cursor: pointer; }
+.ns-kind[aria-pressed="true"] { border-color: var(--orange); background: var(--orange); color: #fff; }
+.ns-pick-lead { font-size: .82rem; margin: 4px 0 0; }
+.ns-hz-btns.ts-hz-btns { grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 6px 0; }
+.ns-hz-btns .ts-hz-btn { justify-content: center; min-height: 48px; padding: 4px 1px; font-size: clamp(.62rem, 2.8vw, .76rem); font-weight: bold; letter-spacing: 0; }
+.ns-hz-btns .ts-hz-btn span { word-break: keep-all; overflow-wrap: anywhere; }
+.ns-kind-note { color: #555; margin: 4px 0; }
+
+/* 振り返りの調査メモの防災ページ（Ver.6.7 のあとで。ユーザーの見本に合わせた）：調査メモのノートの紙に、写真のカードを2列で並べる。
+   集めていないカードは「？」。押すと、くわしい説明（.dex-detail-art） */
+.reflect.dex-section { background: none; border: 0; box-shadow: none; padding: 0; }
+.dex-paper { min-height: 0; padding: 12px 14px 16px 32px; }
+.dex-lead { margin: 0 0 10px; font-size: .78rem; color: #666; text-align: center; line-height: 1.6; }
+.dex-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.dex-card { position: relative; display: grid; place-items: center; width: 100%; aspect-ratio: 1 / 1; padding: 14%; border: 0; border-radius: 16px; background: #ececec; box-shadow: 0 4px 8px rgba(0,0,0,.22); font: inherit; color: inherit; cursor: pointer; overflow: hidden; }
+.dex-card:not(.locked):active { transform: translateY(2px); box-shadow: 0 2px 4px rgba(0,0,0,.22); }
+.dex-art { position: absolute; inset: 12%; }
+.dex-art svg, .dex-art svg.guide-v { position: absolute; inset: 0; display: block; width: 100%; height: 100%; max-width: none; margin: 0; } /* 絵の縦横の比はそのままで、枠の中に収める */
+.dex-q { font-size: clamp(3rem, 20vw, 5rem); line-height: 1; color: #222; font-family: -apple-system, "Helvetica Neue", Arial, sans-serif; }
+.dex-new { position: absolute; left: 6px; top: 6px; background: var(--orange); color: #fff; font-size: .66rem; font-weight: bold; padding: 1px 7px; border-radius: 999px; }
+.dex-detail-art { display: grid; place-items: center; margin: 0 auto 12px; width: min(70%, 260px); aspect-ratio: 1 / 1; padding: 6%; border-radius: 18px; background: #ececec; box-shadow: 0 4px 8px rgba(0,0,0,.2); }
+.dex-detail-art { position: relative; }
+.dex-detail-art svg, .dex-detail-art svg.guide-v { position: absolute; inset: 8%; display: block; width: 84%; height: 84%; max-width: none; margin: 0; }
+
+/* 依頼一覧のカードの口コミの星（Ver.6.7 のあとで）。口コミの画面の星と同じ色 */
+.case-stars { color: #e7a516; font-size: .95rem; letter-spacing: 2px; line-height: 1.2; }
+.case-stars span { color: #d9d9d9; }

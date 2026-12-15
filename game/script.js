@@ -857,6 +857,26 @@
       localStorage.setItem(INTRO_KEY, "1");
     } catch (err) {}
   }
+  // 調査メモの防災ページで集めたカード（Ver.6.7 のあとで。シナリオをまたいで集める）。「はじめから」で消す
+  const DEX_KEY = "amePlanner.dex";
+  function dexList() {
+    try {
+      const v = JSON.parse(localStorage.getItem(DEX_KEY) || "[]");
+      return Array.isArray(v) ? v : [];
+    } catch (err) {
+      return [];
+    }
+  }
+  // 新しく集めたときだけ true
+  function dexAdd(id) {
+    const l = dexList();
+    if (l.includes(id)) return false;
+    l.push(id);
+    try {
+      localStorage.setItem(DEX_KEY, JSON.stringify(l));
+    } catch (err) {}
+    return true;
+  }
   // 最後まで遊んだ依頼の記録（Ver.4.5〜）。依頼一覧で、次の依頼を解放するのに使う。
   // 記録がなくても、その依頼の行動ログに最後まで遊んだものがあれば終えたことにする（前のバージョンで遊んだ人のため）。
   const CLEAR_KEY = "amePlanner.cleared";
@@ -882,6 +902,24 @@
     } catch (err) {
       return false;
     }
+  }
+  // 口コミの星（Ver.6.7 のあとで）：依頼ごとに、いちばん多かった星の数を覚えて、依頼一覧のカードに出す。「はじめから」で消す
+  const STARS_KEY = "amePlanner.reviewStars";
+  function starsMap() {
+    try {
+      const v = JSON.parse(localStorage.getItem(STARS_KEY) || "{}");
+      return v && typeof v === "object" ? v : {};
+    } catch (err) {
+      return {};
+    }
+  }
+  function saveStars(id, n) {
+    const m = starsMap();
+    if (!id || (m[id] || 0) >= n) return;
+    m[id] = n;
+    try {
+      localStorage.setItem(STARS_KEY, JSON.stringify(m));
+    } catch (err) {}
   }
   function markCleared(id) {
     const list = clearedList();
@@ -1194,7 +1232,7 @@
   }
   // 名前・一人称・はじめの物語を見た記録・終えた依頼の記録・3シナリオの行動ログを消す
   function resetAllRecords() {
-    const keys = [NAME_KEY, FP_KEY, INTRO_KEY, CLEAR_KEY, LOG_KEY];
+    const keys = [NAME_KEY, FP_KEY, INTRO_KEY, CLEAR_KEY, LOG_KEY, DEX_KEY, STARS_KEY];
     [window.FLOOD_DATA, window.TSUNAMI_DATA].forEach((d) => d && d.meta && d.meta.logKey && keys.push(d.meta.logKey));
     keys.forEach((k) => {
       try {
@@ -1249,6 +1287,8 @@
                   ${lock || !(c.faces && c.faces.length) ? `<span class="case-no">${lock ? "🔒" : esc(c.no)}</span>` : caseFaces(c.faces)}
                   <span class="case-body">${head}
                   <b class="case-title">${esc(c.title)}</b>${
+                    !lock && starsMap()[c.id] ? `<span class="case-stars" role="img" aria-label="${esc((G.starsLabel || "").replace("{n}", starsMap()[c.id]))}">${"★".repeat(starsMap()[c.id])}<span>${"★".repeat(5 - starsMap()[c.id])}</span></span>` : ""
+                  }${
                     lock && !soon ? `<span class="case-lock">${esc(G.lockedNote.replace("{title}", prev ? prev.title : ""))}</span>` : ""
                   }</span>
                 </button>`;
@@ -2893,6 +2933,7 @@
     opts = opts || {};
     // 口コミまで進んだら、その依頼を終えたことにする（次の依頼が解放される。Ver.4.5〜）
     markCleared(ext && ext.id ? ext.id : D.meta.scenarioId);
+    saveStars(ext && ext.id ? ext.id : D.meta.scenarioId, Math.max(1, Math.min(5, R.stars || 5)));
     const U = D.innReviewUi;
     const app = D.phone.apps.find((a) => a.id === "reviews");
     const icon = `<span class="app-icon rv-icon" style="--c:${app.color}" aria-hidden="true">${app.icon}</span>`;
@@ -2979,13 +3020,10 @@
           .join("")}
         <section class="reflect last"><h3>${esc(R.lastHead)}</h3><p>「${esc(R.last)}」</p></section>
         <p class="small">${esc(R.realNote)}</p>`,
-      footer: `<div class="row">
-          <button class="btn" data-act="title">${esc(R.toTitle)}</button>
-          <button class="btn primary" data-act="retry" data-autofocus>${esc(R.retry)}</button>
-        </div>`,
+      // いちばん下は「次へ」1つで、押すと依頼一覧（口コミの星がカードに出る）。津波編とそろえた（Ver.6.7 のあとで。それまでは「タイトルに戻る」「もう一度挑戦する」）
+      footer: `<div class="row"><button class="btn primary" data-act="toMenu" data-autofocus>${esc(R.next || "次へ")}</button></div>`,
     });
-    actions.retry = startGame;
-    actions.title = title;
+    actions.toMenu = scenarioMenu;
   }
 
   /* ---------------- ログ（ブラウザ内のみ） ---------------- */
@@ -3321,6 +3359,10 @@
   window.InnKit = {
     D,
     DEV,
+    dexHas: (id) => dexList().includes(id), // 調査メモの防災ページ（Ver.6.7 のあとで）
+    dexAdd,
+    dex: () => window.INN_GAME.dex || { slots: [] },
+    scenarioMenu, // 依頼一覧（Ver.6.7 のあとで。津波編の振り返りの「次へ」から）
     posTargets, // 位置合わせモードで動かせるもの（Ver.5.5〜。津波編が施設マップ・SNSの写真を足す）
     openPosAdjust: posAdjust,
     probeImage, // 本番の画像があるか確かめる（Ver.4.5〜。津波編の背景で使用）

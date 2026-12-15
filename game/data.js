@@ -19,7 +19,7 @@ window.GAME_DATA = {
     title: "雨の日の観光プランナー",
     subtitle: "エピソード：土砂災害",
     scenarioId: "landslide", // 将来：flood（洪水）／tsunami（津波）
-    version: "6.7",
+    version: "6.8",
     town: "花守町",
     inn: "花守荘",
     disclaimer:
@@ -1024,8 +1024,9 @@ window.GAME_DATA = {
     lastHead: "最後に",
     last: "身近な場所にも、まだ知らない特徴があるかもしれません。",
     realNote: "実際の気象情報・避難情報は、気象庁や住んでいる市町村の情報で確認してください。",
-    retry: "もう一度挑戦する",
-    toTitle: "タイトルに戻る",
+    retry: "もう一度挑戦する", // Ver.6.7 のあとで使っていない（いちばん下は next の1つ）
+    toTitle: "タイトルに戻る", // 同じく使っていない
+    next: "次へ", // いちばん下のボタン。押すと依頼一覧へ（Ver.6.7 のあとで。津波編とそろえた）
   },
 
   ui: {
