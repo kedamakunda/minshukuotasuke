@@ -28,7 +28,7 @@ window.TSUNAMI_DATA = {
       name: "ワタル", color: "#4a9468", icon: "ワ", portrait: "assets/chara/wataru.png",
       // 表情（Ver.5.8〜）：会話の行の3つ目に { face: "sad" } などと書くと、その行だけこの絵になる
       faces: { sad: "assets/chara/wataru-sad.png", happy: "assets/chara/wataru-happy.png", surprised: "assets/chara/wataru-surprised.png", relieved: "assets/chara/wataru-relieved.png" },
-      adjust: { scale: 1.15 }, // ワタルだけ少し大きく（新しい立ち絵に差し替えたあと、ユーザーの指示で）
+      adjust: { scale: 1.2, y: 26 }, // 少し大きく（新しい立ち絵に差し替えたあと、ユーザーの指示で 1.15。game-b で 1.2 にし、少し下げた〈y：共通は 22.4〉）
     },
     koki: {
       name: "コウキ", color: "#4f8fb0", icon: "コ", portrait: "assets/chara/kouki.png",
@@ -36,7 +36,7 @@ window.TSUNAMI_DATA = {
       faces: { sad: "assets/chara/kouki-sad.png", happy: "assets/chara/kouki-happy.png", surprised: "assets/chara/kouki-surprised.png", relieved: "assets/chara/kouki-relieved.png" },
       // ワタルと同じ大きさに（Ver.6.9 のあとで、ユーザーの指示で。2人の絵は同じ縮尺で描かれている）。
       // コウキは絵のまん中より左に立っているので、2人並ぶときに左の袖が切れないように、残す部分を左に寄せる（ox）
-      adjust: { scale: 1.15, ox: 40 },
+      adjust: { scale: 1.2, y: 26, ox: 40 }, // game-b で、ワタル・母と同じ 1.2 倍・少し下げた位置に
     },
   },
 

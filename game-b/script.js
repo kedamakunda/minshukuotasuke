@@ -609,11 +609,11 @@
     if (tr) tr.insertAdjacentHTML("afterbegin", html);
   }
 
-  function confirmModal({ title, body, yes, no, yesClass, onYes }) {
+  function confirmModal({ title, body, yes, no, yesClass, onYes, center }) {
     const ov = document.createElement("div");
     ov.className = "modal";
     ov.innerHTML = `
-      <div class="modal-box" role="dialog" aria-modal="true">
+      <div class="modal-box${center ? " modal-centered" : ""}" role="dialog" aria-modal="true">
         <p class="modal-title">${esc(title)}</p>
         ${body || ""}
         <div class="row">
@@ -1230,7 +1230,8 @@
     actions.restart = () =>
       confirmModal({
         title: G.restartTitle,
-        body: `<p>${esc(G.restartBody)}</p>`,
+        body: `<p class="modal-center">${esc(G.restartBody)}</p>`,
+        center: true, // 題と文をまん中ぞろえ（game-b で）
         yes: G.restartYes,
         no: G.restartNo,
         yesClass: "danger",
@@ -1380,7 +1381,7 @@
             <label class="sr-only" for="playerName">${esc(P.title)}</label>
             <input id="playerName" class="name-tag-input" type="text" maxlength="${P.maxLength}" placeholder="${esc(P.placeholder)}" value="${esc(playerName)}" autocomplete="off" data-autofocus>
           </div>
-          <p class="name-note">${esc(P.note)}</p>
+          ${P.note ? `<p class="name-note">${esc(P.note)}</p>` : ""}
         </form>`,
       footer: `<button class="btn primary" data-act="go">${esc(P.button)}</button>${
         rename ? `<button class="btn" data-act="cancel">${esc(P.cancel || "もどる")}</button>` : ""
@@ -3211,7 +3212,14 @@
       const app = document.getElementById("app");
       const lift = () => parseFloat(app.style.getPropertyValue("--talk-lift")) || TALK_LIFT;
       const base = (k, d) => parseFloat(getComputedStyle(el).getPropertyValue(k)) || d; // 共通の値（style.css）
-      const adj = () => (c.adjust = c.adjust || { scale: base("--ps", 1), x: base("--px", 0), y: base("--py", 0) });
+      // adjust に書いていない値（大きさだけ書いた人の x・y など）は、共通の値で埋める（game-b で。それまでは x・y が NaN になっていた）
+      const adj = () => {
+        const a = (c.adjust = c.adjust || {});
+        if (a.scale === undefined) a.scale = base("--ps", 1);
+        if (a.x === undefined) a.x = base("--px", 0);
+        if (a.y === undefined) a.y = base("--py", 0);
+        return a;
+      };
       const apply = () => {
         document.querySelectorAll(`#screen .portrait[data-who="${who}"]`).forEach((p) => p.setAttribute("style", (p.classList.contains("ph") ? `--c:${c.color};` : "") + portraitFit(c)));
       };

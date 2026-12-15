@@ -19,7 +19,7 @@ window.GAME_DATA = {
     title: "雨の日の観光プランナー",
     subtitle: "エピソード：土砂災害",
     scenarioId: "landslide", // 将来：flood（洪水）／tsunami（津波）
-    version: "7.0",
+    version: "B1.0", // game-b（もう1パターン）の番号。Ver.7.0 から分けて B1.0 から数える
     town: "花守町",
     inn: "花守荘",
     disclaimer:
@@ -34,6 +34,7 @@ window.GAME_DATA = {
     mom: {
       name: "母", color: "#d07a4a", icon: "母", portrait: "assets/chara/mom.png",
       faces: { sad: "assets/chara/mom-sad.png", happy: "assets/chara/mom-happy.png" }, // 表情（Ver.5.8〜）：困った顔・笑顔
+      adjust: { scale: 1.2, y: 26 }, // ワタル・コウキと同じ大きさ・位置に（game-b で、ユーザーの指示で 1.2 倍にし、少し下げた〈y：共通は 22.4〉。絵は同じ縮尺）
     },
     misaki: {
       name: "美咲", color: "#3f9a6b", icon: "美", portrait: "assets/chara/misaki.png",
@@ -272,7 +273,7 @@ window.GAME_DATA = {
   player: {
     lead: "お手伝い用の名札に、名前を書こう",
     title: "名札に書く名前", // 入力欄の名前（画面の読み上げ用）
-    note: "会話の中で、この名前で呼ばれます。",
+    note: "", // 名札の下の説明（game-b で、ユーザーの指示でなくした。それまでは「会話の中で、この名前で呼ばれます。」）
     placeholder: "なまえ",
     maxLength: 8,
     sound: "assets/se/パッ.mp3", // 「名札をつける」を押したときの音（Ver.5.4〜）

@@ -745,7 +745,7 @@ p { line-height: 1.7; margin: 0.4em 0; }
 .plan-center .notebook { padding-top: 2px; }
 
 /* --- 会話（立ち絵・会話ウィンドウ） --- */
-.talk-screen .content { display: flex; flex-direction: column; justify-content: flex-end; padding: 8px 10px 0; overflow: hidden; }
+.talk-screen .content { display: flex; flex-direction: column; justify-content: flex-end; padding: 8px 10px 0; overflow-x: clip; overflow-y: visible; } /* game-b：立ち絵を吹き出しのすぐ上で切らず、画面の下まで出す（吹き出しは手前。上下は切らない・左右だけ切る。それまでは overflow: hidden） */
 .talk-extra { flex: 0 1 auto; min-height: 0; overflow-y: auto; margin-bottom: auto; }
 .cast { display: flex; justify-content: center; align-items: flex-end; gap: 6px; flex: none; }
 /* 会話の立ち絵の大きさ（Ver.5.5〜 全員・全シナリオでそろえて大きく。話していない人も縮めず、暗くするだけ）。
@@ -1554,12 +1554,12 @@ p { line-height: 1.7; margin: 0.4em 0; }
 .name-lead { margin: 0; padding: 8px 16px; border-radius: 999px; background: rgba(255,255,255,.92); color: var(--msg); font-weight: bold; font-size: .95rem; box-shadow: 0 2px 8px rgba(0,0,0,.15); text-align: center; }
 .name-tag {
   position: relative; width: min(86%, 300px); aspect-ratio: 5 / 3; /* 横長 縦3:横5（Ver.5.5〜。Ver.5.0〜5.4 は 縦2:横3） */ display: flex; flex-direction: column; justify-content: center; box-sizing: border-box; padding: 22px 20px 16px; text-align: center;
-  background: linear-gradient(#fffaf0, #f6ecd8); border: 3px solid #8a6a45; border-radius: 14px;
+  background: #fffaf0; border: 3px solid #8a6a45; border-radius: 14px; /* ベタ塗り（game-b で。それまでは linear-gradient(#fffaf0, #f6ecd8)） */
   box-shadow: 0 10px 24px rgba(0,0,0,.35), inset 0 0 0 4px #fffaf0, inset 0 0 0 5px #d9c3a1;
   transition: transform .45s cubic-bezier(.2,.9,.3,1.2), box-shadow .45s ease;
   animation: nameTagIn .5s cubic-bezier(.2,.9,.3,1.2) backwards; /* 名札は傾けず、まっすぐに出す（Ver.5.0〜） */
 }
-.name-tag-clip { position: absolute; top: -14px; left: 50%; width: 58px; height: 22px; transform: translateX(-50%); background: linear-gradient(#c9ced4, #8d949c); border-radius: 6px; box-shadow: 0 2px 4px rgba(0,0,0,.3); }
+.name-tag-clip { position: absolute; top: -14px; left: 50%; width: 58px; height: 22px; transform: translateX(-50%); background: #aab0b7; border-radius: 6px; box-shadow: 0 2px 4px rgba(0,0,0,.3); }
 .name-tag-clip::after { content: ""; position: absolute; left: 10px; right: 10px; top: 8px; height: 5px; border-radius: 3px; background: rgba(0,0,0,.25); }
 .name-tag-input {
   display: block; width: 100%; margin: 6px 0 4px; padding: 6px 4px; border: 0; border-bottom: 2px dashed #b89a74; background: transparent;
@@ -2233,3 +2233,9 @@ html, body, button, a, [data-act] { -webkit-tap-highlight-color: transparent; }
 @media (prefers-reduced-motion: reduce) {
   .dex-grid li.dex-pop, .rv-pop, .case-stars.fresh { animation: none; opacity: 1; transform: none; }
 }
+
+/* game-b：地の文（narration）の吹き出しを、心の声（think）と同じ見た目に（白・縁なし・影） */
+.textbox.narration { background: #fff; border-color: transparent; color: #2c3e5c; box-shadow: 0 4px 14px rgba(0,0,0,.18); }
+/* game-b：「はじめから」の確認の題と文をまん中ぞろえ。文の \n で改行 */
+.modal-box.modal-centered .modal-title, .modal-box.modal-centered .modal-center { text-align: center; }
+.modal-box .modal-center { white-space: pre-line; }
