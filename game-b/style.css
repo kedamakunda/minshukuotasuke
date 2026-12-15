@@ -2239,3 +2239,7 @@ html, body, button, a, [data-act] { -webkit-tap-highlight-color: transparent; }
 /* game-b：「はじめから」の確認の題と文をまん中ぞろえ。文の \n で改行 */
 .modal-box.modal-centered .modal-title, .modal-box.modal-centered .modal-center { text-align: center; }
 .modal-box .modal-center { white-space: pre-line; }
+
+/* SNSの写真の投稿の時刻（「52分前」）を押せるボタンに（game-b で。見た目は今までの文字のまま） */
+.story-head .story-time { all: unset; cursor: pointer; text-decoration: underline dotted; text-underline-offset: 2px; }
+.story-head .story-time:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }

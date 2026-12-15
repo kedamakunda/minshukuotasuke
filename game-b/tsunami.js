@@ -614,8 +614,11 @@
   }
 
   /* ---------------- SNSの写真（ストーリー形式。5枚を自由な順番で） ---------------- */
-  function storyHead(p) {
-    return `<div class="story-head">${snsIcon()}<span><b>${esc(T.sns.user)}</b><small>${T.sns.handle ? `${esc(T.sns.handle)}・` : ""}${esc(p.time)}</small></span></div>`; // アプリ名（PhotoLog）の札は Ver.5.8 のあとでなくした。「ワタルさんの友達」（handle）は Ver.6.0 のあとでなくした（書くとまた出る）
+  // tap：時刻を押せるボタンにする（SNSの写真の画面だけ。押すと T.clues.p_time の心の声。game-b で追加）
+  function storyHead(p, tap) {
+    const tc = p.timeClue || "p_time";
+    const time = tap && T.clues[tc] ? `<button class="story-time" data-act="clue" data-arg="${tc}">${esc(p.time)}</button>` : esc(p.time);
+    return `<div class="story-head">${snsIcon()}<span><b>${esc(T.sns.user)}</b><small>${T.sns.handle ? `${esc(T.sns.handle)}・` : ""}${time}</small></span></div>`; // アプリ名（PhotoLog）の札は Ver.5.8 のあとでなくした。「ワタルさんの友達」（handle）は Ver.6.0 のあとでなくした（書くとまた出る）
   }
   // SNSの写真を開く。前の画面からゆっくり重ねて切り替える（Ver.5.5〜 crossfade）。after：切り替わりきったら呼ぶ
   function openStory(ret, index, after) {
@@ -646,7 +649,7 @@
       bg: "dark",
       cls: "story-view",
       body: `<div class="story-bars" aria-hidden="true">${bars}</div>
-        <div class="story-top">${storyHead(p)}<span class="story-count">${i + 1} / ${PHOTOS.length}</span>${
+        <div class="story-top">${storyHead(p, true)}<span class="story-count">${i + 1} / ${PHOTOS.length}</span>${
           // マップから開いたときは、下のバーの「マップ」で戻る（Ver.6.0 のあとで。それまでは右上の「マップへ」）
           toMapBtn ? "" : K.closeBtn(P.close)
         }</div>
@@ -811,7 +814,7 @@
   function clueView(id) {
     const c = T.clues[id];
     const p = PHOTOS.find((x) => x.id === c.photo);
-    const spot = p.clues.find((x) => x.id === id);
+    const spot = p && p.clues.find((x) => x.id === id); // p がないのは、写真に属さない手がかり（投稿の時刻 p_time。game-b で）
     const added = addClue(id);
     recordOpen("clue:" + id);
     // 写真①の標識をはじめて見つけたとき：拡大だけ見せて、その画面でワタルさんとの会話になる（説明の注釈は出さない。Ver.4.7〜）
@@ -882,7 +885,7 @@
       mark = photo.lastElementChild;
     }
     // 心の声（text）のあとに、会話と同じ形の lines（[話し手, 文] を並べたもの）を続けて出せる（Ver.6.0 のあとで）
-    sayOver([c.text].concat(c.lines || []), () => mark && mark.remove());
+    sayOver((c.text ? [c.text] : []).concat(c.lines || []), () => mark && mark.remove()); // text が空なら lines だけ（game-b で）
   }
   /* ---------- 写真①の標識の会話（Ver.4.7〜）：わかる → 穴埋め／わからない → 説明 → 同じ条件の施設を調べる ---------- */
   function signTalk(id) {

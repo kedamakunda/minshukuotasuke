@@ -207,7 +207,7 @@ window.TSUNAMI_DATA = {
     photos: [
       {
         id: 1,
-        time: "52分前",
+        time: "32分前", // game-b で 52分前から
         text: "うちの🐈にそっくり",
         image: "assets/tsunami/sns-1.jpg",
         overlay: { sign: { kind: "area", x: 16, y: 54, w: 17 } }, // 仮の絵のとき
@@ -219,7 +219,7 @@ window.TSUNAMI_DATA = {
       },
       {
         id: 2,
-        time: "51分前", // 1枚目（52分前）と同じ場所とわかるように（Ver.6.2 のあとで。それまでは47分前）
+        time: "31分前", // game-b で 51分前から。 1枚目（52分前）と同じ場所とわかるように（Ver.6.2 のあとで。それまでは47分前）
         text: "降りてきた、着いていってみる",
         image: "assets/tsunami/sns-2.jpg",
         overlay: { plate: { value: "3.0", x: 33, y: 44, w: 20 } },
@@ -227,12 +227,14 @@ window.TSUNAMI_DATA = {
         clues: [
           { id: "p2_elev", label: "電柱の海抜表示", x: 56.5, y: 0.5, w: 28, h: 18 },
           // 押すとメッセージが出るだけの手がかり（Ver.6.0 のあとで追加。位置は仮。DEV の位置合わせモードで動かして数値を書き写す）
-          { id: "p2_corner", label: "分かれ道の端", x: 38, y: 34, w: 15, h: 11 },
+          { id: "p2_corner", label: "分かれ道の端", x: 40.6, y: 0.3, w: 15, h: 28.5 }, // game-b で、ユーザーの決めた範囲に
+          { id: "p2_cat", label: "歩く猫", x: 36, y: 50, w: 46, h: 44 }, // game-b で追加（範囲は仮。DEV の位置合わせモードで動かせる）
         ],
       },
       {
         id: 3,
-        time: "43分前",
+        time: "20分前", // game-b で 43分前から
+        timeClue: "p_time3", // 時刻を押したときの心の声（ほかの写真は p_time。game-b で）
         text: "どこまで行くの？",
         image: "assets/tsunami/sns-3.jpg",
         overlay: { guide: { x: 56, y: 26, w: 38 } },
@@ -277,7 +279,31 @@ window.TSUNAMI_DATA = {
     p2_corner: {
       photo: 2,
       title: "分かれ道の端",
-      text: "（仮）分かれ道の端を押したときの心の声。",
+      text: "分かれ道だ。\nどちらの道を進んだんだろう。", // game-b で、ユーザーの文に
+      inline: true,
+    },
+    // 写真②の猫を押すと会話だけ（game-b で追加。調査メモには入れない）。text を空にすると、心の声なしで lines だけ出す
+    p2_cat: {
+      photo: 2,
+      title: "歩く猫",
+      text: "",
+      inline: true,
+      lines: [
+        ["me", "猫について行くなんて、コウキさんって面白い人ですね"],
+        ["wataru", "昔からマイペースで、気づいたらいなくなっていることがありました…。"],
+      ],
+    },
+    // 投稿の時刻（「32分前」など）を押したとき（game-b で追加。写真③は p_time3〈写真の timeClue〉。調査メモには入れない。tsunami.js の storyHead）
+    p_time3: {
+      photo: null,
+      title: "投稿の時刻",
+      text: "20分前…２枚目からは少し時間が経っている",
+      inline: true,
+    },
+    p_time: {
+      photo: null,
+      title: "投稿の時刻",
+      text: "投稿があった時間だ。1枚目の投稿から2枚目の投稿までは、ほとんど時間が経っていない。",
       inline: true,
     },
     p3_sign: {
