@@ -1622,11 +1622,16 @@
   }
   // Ver.6.4 のあとで：再会の会話のあとはエンディングのカードを出さず、画面を暗くして「後日」の文字を出し、口コミ（スマホに通知が届く場面）へ
   // （T.later を空にすると、今までどおりエンディングのカード endCard）
+  // 口コミはエンディングごと（Ver.6.8 のあとで。innReview に good・normal がなければ、そのまま1つ）
+  function reviewOf() {
+    const R = T.innReview;
+    return (R && R[S.ending]) || (R && R.good) || R;
+  }
   function afterReunion() {
     blackout(
       () => {
         logScene("review");
-        K.innReview(T.innReview, reflection, { scene: T.scenes.ending, bg: "lobby" }); // 後ろは民宿のロビー（Ver.6.4 のあとで）
+        K.innReview(reviewOf(), reflection, { scene: T.scenes.ending, bg: "lobby" }); // 後ろは民宿のロビー（Ver.6.4 のあとで）
       },
       2600,
       null,
@@ -1645,7 +1650,7 @@
     });
     K.actions.go = () => {
       logScene("review");
-      K.innReview(T.innReview, reflection, { scene: T.scenes.ending, bg: "town" });
+      K.innReview(reviewOf(), reflection, { scene: T.scenes.ending, bg: "town" });
     };
   }
   /* ---------------- 調査メモの防災ページ（Ver.6.7 のあとで） ----------------
