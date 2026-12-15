@@ -146,7 +146,7 @@
     const tr = document.querySelector("#screen .top-right");
     if (!tr) return;
     const U2 = K.D.ui;
-    tr.insertAdjacentHTML("afterbegin", `<button class="icon-btn skip-btn" data-act="skipTalk">${esc(U2.skipTalk)} ≫</button>`);
+    tr.insertAdjacentHTML("afterbegin", `<button class="icon-btn skip-btn" data-act="skipTalk">${esc(U2.skipTalk)}</button>`);
     K.actions.skipTalk = () =>
       K.confirmModal({ title: U2.skipTalkTitle, body: `<p>${esc(U2.skipTalkBody)}</p>`, yes: U2.skipYes, no: U2.skipNo, onYes: skipTalk });
   }

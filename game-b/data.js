@@ -19,7 +19,7 @@ window.GAME_DATA = {
     title: "雨の日の観光プランナー",
     subtitle: "エピソード：土砂災害",
     scenarioId: "landslide", // 将来：flood（洪水）／tsunami（津波）
-    version: "B1.1", // game-b（もう1パターン）の番号。Ver.7.0 から分けて B1.0 から数える
+    version: "B1.2", // game-b（もう1パターン）の番号。Ver.7.0 から分けて B1.0 から数える
     town: "花守町",
     inn: "花守荘",
     disclaimer:
@@ -32,17 +32,18 @@ window.GAME_DATA = {
     think: { name: "わたし（心の声）", color: "#4a7bd0", icon: "" },
     // 母の立ち絵は assets/chara/mom.png を置くと表示される（ないあいだは仮の立ち絵。Ver.4.3〜）
     mom: {
-      name: "母", color: "#d07a4a", icon: "母", portrait: "assets/chara/mom.png",
+      name: "ハハ", color: "#d07a4a", icon: "ハ", portrait: "assets/chara/mom.png",
       faces: { sad: "assets/chara/mom-sad.png", happy: "assets/chara/mom-happy.png" }, // 表情（Ver.5.8〜）：困った顔・笑顔
+      adjustLandslide: {}, // 土砂災害編ではミサキ・ユイと同じ大きさ・位置（共通の値）に（game-b で、ユーザーの指示で。script.js の inLandslide）
       adjust: { scale: 1.2, y: 26 }, // ワタル・コウキと同じ大きさ・位置に（game-b で、ユーザーの指示で 1.2 倍にし、少し下げた〈y：共通は 22.4〉。絵は同じ縮尺）
     },
     misaki: {
-      name: "美咲", color: "#3f9a6b", icon: "美", portrait: "assets/chara/misaki.png",
+      name: "ミサキ", color: "#3f9a6b", icon: "ミ", portrait: "assets/chara/misaki.png",
       // 表情（Ver.5.5〜）：会話の行の3つ目に { face: "sad" } などと書くと、その行だけこの絵になる
       faces: { sad: "assets/chara/misaki-sad.png", happy: "assets/chara/misaki-happy.png" },
     },
     yui: {
-      name: "結衣", color: "#c25a8a", icon: "結", portrait: "assets/chara/yui.png",
+      name: "ユイ", color: "#c25a8a", icon: "ユ", portrait: "assets/chara/yui.png",
       faces: { sad: "assets/chara/yui-sad.png", happy: "assets/chara/yui-happy.png" }, // 表情（Ver.5.8〜）：困った顔・喜んだ顔
     },
     // 近所のおじいさん（Ver.4.4〜）。assets/chara/neighbor.png を置くと表示される（ないあいだは仮の立ち絵）
@@ -175,7 +176,7 @@ window.GAME_DATA = {
       brief: "古い民家を改装したカフェ。モーニングが人気。",
       detail: [
         "朝だけ営業している（モーニング）。",
-        "民宿からは離れた古町地区にある。",
+        "民宿からは離れた場所にある。",
         "昔ながらの建物の雰囲気を楽しめる。",
       ],
       features: { relax: true, cafe: true, local: true },
@@ -288,18 +289,13 @@ window.GAME_DATA = {
       lines: [
         ["sys", "民宿「花守荘」のロビー。夕方。"],
         ["sys", "ソファに座った2人の宿泊客が、観光ガイドブックを広げている。"],
-        ["misaki", "うーん……どうしよう", { face: "sad" }],
-        ["yui", "明日、雨なんだよね……", { face: "sad" }],
-        ["misaki", "せっかく自然がきれいなところに来たのに〜！", { face: "sad" }],
-        ["yui", "行きたいところはいっぱいあるんだけど、雨でも楽しめるのかな……", { face: "sad" }],
+        ["misaki", "うーん…どうしよう", { face: "sad" }],
         ["sys", "2人は顔を見合わせ、小さくため息をついた。"],
-        ["think", "あのお客さん、なんだか困ってるみたい……。", { button: "話しかける" }],
+        ["think", "あのお客さん、なんだか困ってるみたい…。", { button: "話しかける" }],
         ["me", "あの、何かお困りですか？"],
-        ["yui", "あっ、実は明日の予定のことで困っていて", { face: "sad" }],
-        ["misaki", "明日も雨みたいなんです。", { face: "sad" }],
-        ["yui", "私たち、晴れのつもりで予定を立ててしまったから、予定を組み直さないといけないんですけど", { face: "sad" }],
-        ["misaki", "どこか、おすすめの場所ってありますか？"],
-        ["me", "雨の日でも楽しめる場所ですか…"],
+        ["yui", "実は明日の予定のことで困っていて", { face: "sad" }],
+        ["misaki", "明日の天気、雨みたいなんです。", { face: "sad" }],
+        ["yui", "山でアウトドアを楽しもうと思っていたのですが、\n予定を組み直さないといけなくて", { face: "sad" }],
       ],
     },
     {
@@ -308,20 +304,20 @@ window.GAME_DATA = {
         // 「そこへ母が温かいお茶を持ってやってきた。」の行は Ver.6.4 のあとでなくした（母が出てくるだけで足りるため。ユーザーの指示）
         ["mom", "お待たせしました。よろしければお茶でもどうぞ。", { face: "happy" }],
         ["yui", "ありがとうございます！", { face: "happy" }],
-        ["mom", "こんなに雨が続くとは思いませんよね。予定を組み直すの、大変ですよね", { face: "sad" }],
-        ["misaki", "そうなんです……", { face: "sad" }],
-        ["yui", "晴れのつもりで予定を立ててしまったから", { face: "sad" }],
-        ["misaki", "考えるにもここまでの移動でへとへとで、2人とも頭が回らなくて……", { face: "sad" }],
-        ["mom", "{なまえ}、代わりにプランを考えてみたら"],
-        ["me", "えっ、プランを！？"],
-        ["me", "おすすめの場所は知ってるけど、人の旅行プランを考えるなんて初めてだし……"],
+        ["mom", "ここのところ雨続きで。そろそろ晴れるかと期待していたのですが。", { face: "sad" }],
+        ["yui", "私たち、楽しみすぎて天気のことに気づいていなくて", { face: "sad" }],
+        ["misaki", "今から考え直すにも、2人とも移動でへとへとで、頭が回らなくて…", { face: "sad" }],
+        ["yui", "いっそ、おすすめしてもらった場所に行きたい気分です", { face: "sad" }], 
+        ["mom", "あら、それいいじゃない、{なまえ}、プランを考えてみたら"],
+        ["me", "えっ、自分が！？"],
+        ["me", "お客さんの旅行プランを考えるなんてしたことないよ"],
         ["mom", "大丈夫。観光ガイドブックも地図もあるし、調べながら考えてみればいいよ"],
-        ["misaki", "ありがとうございます！地元の人のおすすめなら安心ですね", { face: "happy" }],
+        ["misaki", "えっ！冗談のつもりだったのに…いいんですか？", { face: "happy" }],
+        ["misaki", "地元の方のおすすめなら安心です、ぜひお願いします！", { face: "happy" }],
         ["yui", "楽しみにしてます！", { face: "happy" }],
-        ["sys", "2人はほっとして笑った。"],
         ["mom", "お2人にも、どんなことがしたいか聞いてみて、提案してあげてね"],
-        ["mom", "でも、この頃雨も続いてるし、危険なところに行かせちゃだめよ。提案する前に、安全に行けるか一緒に確認しよう。"],
-        ["me", "わかった、やってみる！"],
+        ["mom", "でも、この頃雨も続いてるし、危険なところに行かせちゃだめよ。提案する前に、私も一緒に確認するから。"],
+        ["me", "わかった、考えてみる！"],
         ["think", "よし、2人に喜んでもらえるプランを考えよう！"],
       ],
     },
@@ -331,8 +327,8 @@ window.GAME_DATA = {
     title: "2人の希望に合う、明日の観光プランを作ろう！",
     // items と button は Ver.3.6 から画面に出していない（ミッションは遊び方の上に見出しだけ表示）。残しておく
     items: [
-      { label: "美咲", text: "自然を楽しみたい" },
-      { label: "結衣", text: "旅行の思い出になることがしたい" },
+      { label: "ミサキ", text: "自然を楽しみたい" },
+      { label: "ユイ", text: "旅行の思い出になることがしたい" },
       { label: "明日の天気", text: "雨の予報" },
       { label: "プラン", text: "朝・昼・夕のうち2つか3つの時間帯に、1か所ずつ" },
     ],
@@ -354,7 +350,7 @@ window.GAME_DATA = {
       {
         icon: "✅",
         title: "お母さんのチェック → 2人に提案",
-        text: "プランができたら、まずお母さんが安全かどうかをチェックします。合格したら、2人に提案！ 2人が喜んでくれるプランを目指そう。",
+        text: "プランができたら、安全に行けるかどうかお母さんとチェックします。合格したら、2人に提案！ 2人が喜んでくれるプランを目指そう。",
       },
     ],
     back: "もどる",
@@ -381,7 +377,7 @@ window.GAME_DATA = {
       pamphlet: "まずはテーブルに置いてあるガイドブックを見てみよう",
       list: "いろんな観光地がのってる。気になるところをタッチして詳しく見てみよう",
       detail: "プラン作りに役立つ情報は、メモに書いておこう",
-      memo: "調査メモを開いてみよう",
+      memo: "見つけた情報は調査メモに書いていくよ。\n必要になったら見直してみよう。", // game-b で：調査メモは開かせず、下のバーの「調査メモ」を矢印で示して、このひとことだけ（それまでは「調査メモを開いてみよう」）
       memoOpen: "ガイドブックで見た情報が残ってる。あとで見比べるときはここを見よう",
       // プランの組み方（Ver.3.8〜。調査メモのあと）
       plan: "プランの組み方を確かめておこう",
@@ -415,7 +411,7 @@ window.GAME_DATA = {
     talk: { name: "宿泊客の2人" },
     pamphlet: { name: "観光ガイドブック" },
     map: { name: "観光マップ" },
-    reviews: { name: "たびログ（口コミ）" },
+    reviews: { name: "ここれぽ（口コミ）" },
     weather: { name: "天気予報" },
     notice: { name: "地域のお知らせ" },
     visitor: { name: "近所のおじいさんの話" },
@@ -432,8 +428,8 @@ window.GAME_DATA = {
       { id: "other", label: "その他", color: "#c9eeec" },
     ],
     groups: [
-      { who: "misaki", label: "美咲さん" },
-      { who: "yui", label: "結衣さん" },
+      { who: "misaki", label: "ミサキさん" },
+      { who: "yui", label: "ユイさん" },
       { who: "both", label: "2人のこと・予約" },
     ],
     hiddenHint: "2人に話を聞くと、わかることが増えるかもしれない。",
@@ -592,7 +588,7 @@ window.GAME_DATA = {
     time: "18:42",
     apps: [
       { id: "weather", name: "天気予報", icon: "☂️", color: "#5b8fd6" },
-      { id: "reviews", name: "たびログ", icon: "🧳", color: "#e39a2d" },
+      { id: "reviews", name: "ここれぽ", icon: "🧳", color: "#e39a2d" },
     ],
     back: "‹ 戻る",
     home: "ホーム",
@@ -602,7 +598,7 @@ window.GAME_DATA = {
   // 口コミサイト「たびログ」（利用者の体験談が中心。ランキングにはしない）
   // photos：口コミの添付写真（写真番号。1＝口コミ用の写真）。gallery：検索結果の上に出す投稿写真の写真番号（Ver.4.8〜 口コミ用の1枚だけ）
   reviews: {
-    brand: "たびログ",
+    brand: "ここれぽ",
     placeholder: "観光地を選んでください",
     searchBtn: "検索",
     hint: "気になる観光地を選んで、口コミを確認できます",
@@ -776,7 +772,7 @@ window.GAME_DATA = {
   reservation: {
     title: "予約台帳",
     found: "お客様の予約内容だ。",
-    guest: "美咲様・結衣様（2名）",
+    guest: "ミサキ様・ユイ様（2名）",
     stay: "2泊",
     today: "本日：21日",
     rows: [
@@ -884,7 +880,7 @@ window.GAME_DATA = {
   propose: {
     transition: "その夜",
     before: [
-      ["sys", "夕食のあと、美咲さんと結衣さんがロビーへやってきた。"],
+      ["sys", "夕食のあと、ミサキさんとユイさんがロビーへやってきた。"],
       ["misaki", "こんばんは！"],
       ["yui", "さっきのおすすめ、考えてもらえましたか？"],
       ["me", "はい！ こちらのプランはいかがでしょう？"],
@@ -1047,7 +1043,7 @@ window.GAME_DATA = {
     no: "続ける",
     tapToNext: "タップで次へ",
     // スキップ（Ver.3.7〜。最初の会話とチュートリアルで別々のボタン）
-    skipTalk: "会話をスキップ",
+    skipTalk: "スキップ",
     skipTalkTitle: "会話をスキップしますか？",
     skipTalkBody: "最初の会話を飛ばして、ミッションの説明に進みます。",
     skipTutorial: "チュートリアルをスキップ",

@@ -120,6 +120,12 @@
   function fillName(s) {
     return String(s).replace(/\{なまえ\}/g, playerName);
   }
+  // 主人公の吹き出しの名前は、名札に書いた名前（game-b で。まだ名前がないときは data.js の me.name「わたし」）
+  {
+    const me = D.characters.me;
+    const fallback = me.name;
+    Object.defineProperty(me, "name", { get: () => playerName || fallback, configurable: true });
+  }
   function esc(s) {
     return fillName(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   }
@@ -170,8 +176,10 @@
   }
   // 立ち絵の人ごとの微調整（Ver.5.5〜。characters.○○.adjust = { scale, x, y }。x・y は立ち絵の幅・高さに対する％。位置合わせモードで数値を確かめる）
   // 書いていない値は、style.css の .portrait の共通の値（全員の会話中の位置）のまま
+  // inLandslide：土砂災害編のあいだは、characters.○○.adjustLandslide があればそちらを使う（game-b で。母はミサキ・ユイと同じ大きさに）
+  let inLandslide = false;
   function portraitFit(c) {
-    const a = c.adjust || {};
+    const a = (inLandslide && c.adjustLandslide) || c.adjust || {};
     // ox：2人並ぶとき（絵の左右を切るとき）に、絵のどこを残すか（％。50 でまん中。Ver.6.9 のあとで。人物が絵のまん中にいないときに）
     return [a.scale !== undefined ? `--ps:${a.scale}` : "", a.x !== undefined ? `--px:${a.x}%` : "", a.y !== undefined ? `--py:${a.y}%` : "", a.ox !== undefined ? `--ox:${a.ox}%` : ""].filter(Boolean).join(";");
   }
@@ -206,7 +214,7 @@
       gameState.knownWishes.push(id);
       gameState.wishLog.push({ id, source, round: gameState.round, at: now() });
     });
-    if (added.length) toast(D.memo.added);
+    // 「調査メモに追加しました」の通知は出さない（game-b で、ユーザーの指示で。文言 D.memo.added は残す）
     return added;
   }
   function addFacts(ids, source) {
@@ -215,7 +223,7 @@
       gameState.knownFacts.push(id);
       gameState.factLog.push({ id, source, round: gameState.round, at: now() });
     });
-    if (added.length) toast(D.memo.added);
+    // 「調査メモに追加しました」の通知は出さない（game-b で、ユーザーの指示で。文言 D.memo.added は残す）
     return added;
   }
   // 観光地の情報（ID → 表示文）
@@ -276,7 +284,7 @@
   }
   function photo(spot, index, cls, label) {
     const real = hasImage(spotPhotoPath(spot, index));
-    return `<span class="photo ${cls || ""}"><img src="${photoSrc(spot, index)}" alt="${esc(SPOTS[spot].name)}の写真${real ? "" : "（仮）"}" loading="lazy" decoding="async">${label && !real ? `<span class="photo-tag">${esc(label)}</span>` : ""}</span>`;
+    return `<span class="photo ${cls || ""}"><img src="${photoSrc(spot, index)}" alt="${esc(SPOTS[spot].name)}の写真${real ? "" : "（仮）"}" decoding="sync">${label && !real ? `<span class="photo-tag">${esc(label)}</span>` : ""}</span>`;
   }
 
   /* ---------------- 判定（Ver.2.2 から変更なし） ---------------- */
@@ -768,7 +776,7 @@
       // 文字を出している途中にタップしたら、まず全文を出す
       // スキップ（opts.skip があるときだけ。最初の会話用。Ver.3.7〜）：上の帯に「会話をスキップ」を出す
       if (opts.skip) {
-        addTopButton(`<button class="icon-btn skip-btn" data-act="skipTalk">${esc(D.ui.skipTalk)} ≫</button>`);
+        addTopButton(`<button class="icon-btn skip-btn" data-act="skipTalk">${esc(D.ui.skipTalk)}</button>`);
         actions.skipTalk = () =>
           confirmModal({
             title: D.ui.skipTalkTitle,
@@ -838,6 +846,12 @@
     return `<div class="speech think">${avatar("me")}<p>${esc(text)}</p></div>`;
   }
   // 見つけたときのメッセージ（タップで次へ）
+  // 見つけたときのひとことを閉じる：画面は描き直さず、ひとことだけ消す（game-b で。描き直すと背景が一瞬消えて見えたため）
+  function closeFound(key) {
+    gameState.firstSeen[key] = true;
+    const b = screenEl.querySelector(".found-bubble");
+    if (b) b.remove();
+  }
   function foundBubble(text) {
     return `<button class="found-bubble" data-act="found" data-autofocus><span>${esc(text)}</span><span class="tap">▼</span></button>`;
   }
@@ -1349,6 +1363,7 @@
   }
   // 名札をつけた直後のお母さんのひとこと → 最初の依頼（firstScenario）へ（Ver.5.0〜）
   function afterNameTalk() {
+    inLandslide = false;
     const G = window.INN_GAME;
     const fin = () => {
       markIntroSeen();
@@ -1482,7 +1497,8 @@
   /* ---------------- ① 宿泊客からの相談 ---------------- */
   function scene1() {
     logScene("s1");
-    bgm.off();
+    inLandslide = true;
+    bgm.on(); // game-b で：土砂災害編は一旦、全編ロビーの曲（タイトルからの曲）を流し続ける（それまでは bgm.off() で止めていた）
     dialogueSegments(D.intro, missionScreen, { scene: D.scenes.s1, bg: "lobby", skip: missionScreen });
   }
 
@@ -1536,7 +1552,7 @@
     if (key === "article") return D.article.title;
     if (key === "site") return D.site.title;
     if (key.startsWith("spot:")) return SPOTS[key.slice(5)].name;
-    if (key.startsWith("reviews:")) return "たびログ：" + SPOTS[key.slice(8)].name;
+    if (key.startsWith("reviews:")) return "ここれぽ：" + SPOTS[key.slice(8)].name;
     return key;
   }
 
@@ -1570,12 +1586,16 @@
     clearTimeout(ui.autoTimer);
     document.body.classList.remove("voice-wait", "tut-blink");
     const same = ui.viewKey === key;
+    // 同じ画面の中で描き直すとき（スマホのページの切りかえ・選択など）は、出てくる動きをつけない（game-b で。押すたびにチカチカして見えたため）
+    const family = (k) => String(k || "").split(/[-:]/)[0];
+    const again = !!ui.lastKey && family(ui.lastKey) === family(key); // ui.viewKey はページを替える前に空にすることがあるので、別に覚える
+    ui.lastKey = key;
     ui.viewKey = key;
     if (!opts.overlay) ui.current = opts.self;
     render({
       // 上の「やること」の帯は出さない（Ver.3.1〜。DEV・タイトルへ戻るボタンだけの帯にする）
       bg: opts.bg || "lobby-dim",
-      cls: "explore " + (opts.cls || ""),
+      cls: "explore " + (opts.cls || "") + (again ? " re-render" : ""),
       body: opts.raw ? body : `<div class="ex-scroll" data-scroll="ex">${body}</div>${opts.bubble || ""}`,
       footer: navFooter(opts.active),
       keepScroll: same,
@@ -1584,7 +1604,7 @@
     tutNav();
     // チュートリアル中は、上の帯に「チュートリアルをスキップ」を出す（会話のスキップとは別。Ver.3.7〜）
     if (tutStep() !== "done") {
-      addTopButton(`<button class="icon-btn skip-btn" data-act="skipTutorial">${esc(D.ui.skipTutorial)} ≫</button>`);
+      addTopButton(`<button class="icon-btn skip-btn" data-act="skipTutorial">${esc(D.ui.skipTutorial)}</button>`);
       actions.skipTutorial = () =>
         confirmModal({
           title: D.ui.skipTutorialTitle,
@@ -1772,6 +1792,23 @@
     return `<button class="x-btn" data-act="back" aria-label="${esc(label || "閉じる")}">× ${esc(label || "閉じる")}</button>`;
   }
 
+  // 操作がないまま10秒たったら、ロビーの調べられる場所を光らせて案内する（game-b で。「気になる場所をタップして調べよう」のかわり）。
+  // 画面のどこかを押したら光を止めて、数え直す。心の声などの枠が出ているあいだは光らせない
+  const IDLE_GUIDE_MS = 10000;
+  let idleT = null;
+  function idleGuide() {
+    clearTimeout(idleT);
+    document.body.classList.remove("idle-guide");
+    if (ui.viewKey !== "lobby" || tutStep() !== "done") return;
+    idleT = setTimeout(() => {
+      if (ui.viewKey !== "lobby") return;
+      if (document.body.classList.contains("voice-wait") || screenEl.querySelector(".voice-box, .modal-box, .textbox")) return idleGuide();
+      document.body.classList.add("idle-guide");
+    }, IDLE_GUIDE_MS);
+  }
+  document.addEventListener("pointerdown", () => idleGuide(), true);
+  document.addEventListener("keydown", () => idleGuide(), true);
+
   function lobby() {
     logScene(gameState.round === 1 ? "s2" : "s5");
     // チュートリアル：パンフレットを閉じたら調査メモへ、調査メモを閉じたら自由探索へ
@@ -1810,6 +1847,7 @@
       { bg: "lobby-explore", cls: "lobby-view", self: lobby, raw: true }
     );
     fitLeadLine();
+    idleGuide();
     if (voiceKey === "intro")
       tutVoice("intro", D.explore.lead, () => {
         // 「ほかにも、…」は、枠を消したあと同じ文章を上に1行で出す
@@ -1818,7 +1856,25 @@
         if (content) content.insertAdjacentHTML("afterbegin", lobbyLeadHtml(D.explore.lead));
         fitLeadLine();
       });
-    else if (voiceKey) tutVoice(voiceKey, T[voiceKey]);
+    // 調査メモの説明（game-b で）：開かせずに、「調査メモ」のボタンを上からの矢印で示してひとことだけ。消したらチュートリアルはおしまい
+    else if (voiceKey === "memo") {
+      const memoBtn = screenEl.querySelector('.footer [data-act="navMemo"]');
+      if (memoBtn) {
+        // 矢印は別の要素で（「調査メモ」のボタンは ::after をノートの針金に使っているので、nav-nudge の矢印は使えない）
+        memoBtn.classList.add("memo-nudge-btn");
+        memoBtn.insertAdjacentHTML("beforeend", '<span class="nudge-arrow" aria-hidden="true"></span>');
+        memoBtn.disabled = true;
+      }
+      document.body.classList.add("memo-nudge"); // 矢印が見えるように、ひとことの枠を少し上げる（style.css）
+      tutVoice("memo", T.memo, () => {
+        document.body.classList.remove("memo-nudge");
+        gameState.tutorial = "done";
+        ui.introHint = true;
+        ui.introVoiceDone = false;
+        delete ui.voiceDone.intro;
+        lobby();
+      });
+    } else if (voiceKey) tutVoice(voiceKey, T[voiceKey]);
     actions.hot = openHotspot;
     actions.phone = () => (tutStep() === "done" ? openPhone() : null);
     actions.back = null;
@@ -1886,7 +1942,7 @@
   // ロビーの上の1行の文章（と、調べ方のヒント）
   function lobbyLeadHtml(lead) {
     if (!lead) return "";
-    const hint = tutStep() === "done" ? `<p class="lobby-hint">${esc(D.explore.hint)}</p>` : "";
+    const hint = ""; // 「気になる場所をタップして調べよう」は出さない（game-b で。かわりに操作がないまま10秒で、調べられる場所を光らせる：idleGuide）
     return `<div class="lobby-lead"><p class="lead-line">${esc(lead)}</p>${hint}</div>`;
   }
 
@@ -1962,7 +2018,7 @@
     const P = D.pamphlet;
     const ids = Object.keys(SPOTS);
     // 一覧でわかる情報を調査メモへ（短い紹介文は Ver.3.6 から詳細ページでだけ見せるので、詳細を開いたときに追加する）
-    addFacts(ids.flatMap((id) => [`${id}:hours`, `${id}:district`]), "pamphlet");
+    addFacts(ids.map((id) => `${id}:hours`), "pamphlet"); // 「場所：○○地区」は調査メモに入れない（game-b で）
     const item = (id) => {
       const s = SPOTS[id];
       // 一覧では写真を出さず、すべての観光地を1つの見開きに収める（Ver.3.4〜）。
@@ -1972,7 +2028,10 @@
           ${hoursIcons(s.hours, s.hoursLabel)}
         </button>`;
     };
-    const half = Math.ceil(ids.length / 2);
+    // 1ページに4か所ずつ（見開きで8か所）。足りない分は空いた枠にして、どちらのページも4段に均等に並べる（game-b で、ユーザーの指示で。それまでは半分ずつ）
+    const PER_PAGE = 4;
+    const half = Math.max(PER_PAGE, Math.ceil(ids.length / 2));
+    const pageOf = (list) => list.map(item).join("") + '<span class="guide-empty" aria-hidden="true"></span>'.repeat(Math.max(0, PER_PAGE - list.length));
     // チュートリアル中は「閉じる」を出さず、観光地を1つ開くまで戻れない（Ver.3.1〜）
     const tutList = tutStep() === "pamphlet";
     exploreRender(
@@ -1981,8 +2040,8 @@
        ${tutList ? "" : `<p class="guide-tip">${esc(P.guide)}</p>`}
        <div class="pam-stage"><div class="pam-center">
        <div class="book${opening ? " opening" : ""}" data-scroll="book">
-         <div class="page left">${ids.slice(0, half).map(item).join("")}<span class="page-no">2</span></div>
-         <div class="page right">${ids.slice(half).map(item).join("")}<span class="page-no">3</span></div>
+         <div class="page left">${pageOf(ids.slice(0, half))}<span class="page-no">2</span></div>
+         <div class="page right">${pageOf(ids.slice(half))}<span class="page-no">3</span></div>
        </div>
        ${opening ? `<div class="book-cover cover-flap" aria-hidden="true">${coverInner()}</div>` : ""}
        </div></div>`,
@@ -2018,7 +2077,7 @@
          <div class="page left">
            ${photo(id, 0, "detail-photo", P.photoNote)}
            <h2 class="d-name">${esc(s.name)}</h2>
-           <p class="small">${esc(s.district)}／${esc(D.roads[s.road].name)}沿い</p>
+           <p class="small">${esc(D.roads[s.road].name)}沿い</p>
            <p class="d-brief">${esc(s.brief)}</p>
          </div>
          <div class="page right">
@@ -2072,9 +2131,7 @@
        <div class="clipboard" data-scroll="doc">
          <div class="clip" aria-hidden="true"></div>
          <div class="sheet">
-           <p class="sheet-tag">${esc(N.title)}｜${esc(N.tag)}</p>
-           <h2>${esc(N.sub)}</h2>
-           <ul class="notice-others">${N.others.map((o) => `<li>${esc(o)}</li>`).join("")}</ul>
+           ${/* 「回覧板｜ゲーム内の架空のお知らせ」・「花守町 地域のお知らせ」・ほかのお知らせの一覧は出さない（game-b で、ユーザーの指示で。文言は data.js に残す） */ ""}
            <div class="article">
              <p class="article-title">⚠ ${esc(N.articleTitle)}</p>
              <ul class="notice-body">${N.body.map((p) => `<li>${esc(p)}</li>`).join("")}</ul>
@@ -2086,10 +2143,7 @@
        </div>`,
       { self: noticeView, cls: "doc-view ls-open", bubble: first ? foundBubble(N.found) : "" }
     );
-    actions.found = () => {
-      gameState.firstSeen.notice = true;
-      noticeView();
-    };
+    actions.found = () => closeFound("notice");
     actions.back = backToLobby;
   }
 
@@ -2118,10 +2172,7 @@
        </div>`,
       { self: ledgerView, cls: "doc-view ls-open", bubble: first ? foundBubble(R.found) : "" }
     );
-    actions.found = () => {
-      gameState.firstSeen.reservation = true;
-      ledgerView();
-    };
+    actions.found = () => closeFound("reservation");
     actions.back = backToLobby;
   }
 
@@ -2221,10 +2272,7 @@
       phoneShell({ home: page === "home", time: Ph.time, back: Ph.back, close: Ph.close, inner, found: first ? Ph.found : "" }),
       { self: phoneView, cls: "phone-view ls-open", raw: true, bubble: "" }
     );
-    actions.found = () => {
-      gameState.firstSeen.phone = true;
-      phoneView();
-    };
+    actions.found = () => closeFound("phone");
     actions.app = (id) => phoneGo(id);
     actions.phoneBack = () => {
       ui.phonePage = PHONE_PARENT[ui.phonePage] || "home";
@@ -2256,6 +2304,20 @@
   }
 
   // スマホの外観（ほかのシナリオでも共通）。home のときは時刻、それ以外は「戻る」
+  // スマホの画面は本物のスマホの縦横比（9:19.5）で固定し、入りきらない下のほうは画面の下に隠す（game-b で。津波編の口コミの通知と同じ形）。
+  // 隠れた分だけ、スマホの中の下に余白を足して、最後までスクロールして読めるようにする
+  function fitPhoneScreen() {
+    screenEl.querySelectorAll(".phone-frame").forEach((f) => {
+      const sc = f.querySelector(".phone-screen");
+      const box = f.closest(".content");
+      if (!sc || !box) return;
+      sc.style.paddingBottom = "";
+      const hidden = Math.max(0, f.getBoundingClientRect().bottom - box.getBoundingClientRect().bottom);
+      if (hidden) sc.style.paddingBottom = Math.round(hidden + 18) + "px";
+    });
+  }
+  new MutationObserver(fitPhoneScreen).observe(screenEl, { childList: true });
+  window.addEventListener("resize", fitPhoneScreen);
   function phoneShell({ home, time, back, close, inner, found }) {
     return `${closeBtn(close)}
        <div class="phone-frame">
@@ -2388,7 +2450,7 @@
     } else if (tab === "spots") {
       const rows = Object.keys(SPOTS)
         .map((id) => {
-          const facts = gameState.knownFacts.filter((f) => f.startsWith(id + ":"));
+          const facts = gameState.knownFacts.filter((f) => f.startsWith(id + ":") && !f.endsWith(":district")); // ○○地区は出さない（game-b で）
           if (!facts.length) return "";
           const openRow = !!ui.memoOpen[id];
           return `<section class="memo-acc ${openRow ? "open" : ""}">
@@ -2419,9 +2481,76 @@
       <div class="nb-paper" style="--tc:${tabs.find((t) => t.id === tab).color}" data-scroll="memo">${content}</div>
     </div>`;
   }
+  // 調査メモの紙を A判の縦横比（1:√2）で固定し、入りきらない分は次のページへ（game-b で。土砂災害編の調査メモの画面だけ）
+  const MEMO_RATIO = Math.SQRT2;
+  function layoutMemo() {
+    const paper = screenEl.querySelector(".memo-view .nb-paper");
+    const ex = screenEl.querySelector(".memo-view .ex-scroll");
+    if (!paper || !ex) return;
+    const nb = paper.parentElement;
+    nb.style.width = "";
+    paper.style.height = "";
+    // 大きさ：横幅いっぱいか、下の端までの高さに収まるほうに合わせる
+    const fullW = nb.getBoundingClientRect().width;
+    const availH = ex.getBoundingClientRect().bottom - paper.getBoundingClientRect().top - 10;
+    const w = Math.max(160, Math.min(fullW, availH / MEMO_RATIO));
+    nb.style.width = w + "px";
+    paper.style.height = w * MEMO_RATIO + "px";
+    // ページ分け：中身を上から順に、紙の高さに入るところまでで区切る。長いまとまりは箇条書きの1行ごとに分ける（見出しは最初の1行と一緒に）
+    paper.querySelectorAll(".nb-pager").forEach((el) => el.remove());
+    paper.querySelectorAll("[hidden]").forEach((el) => (el.hidden = false));
+    const units = [];
+    Array.from(paper.children).forEach((el) => {
+      const lis = Array.from(el.querySelectorAll(":scope > .memo-ul > li"));
+      if (!lis.length) return units.push({ els: [el], top: el, end: el });
+      const head = Array.from(el.children).filter((c) => !c.classList.contains("memo-ul"));
+      units.push({ els: head.concat(lis[0]), top: head[0] || lis[0], end: lis[0], sec: el });
+      lis.slice(1).forEach((li) => units.push({ els: [li], top: li, end: li, sec: el }));
+    });
+    const cs = getComputedStyle(paper);
+    const PAGER_H = 30;
+    const cap = paper.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom) - PAGER_H;
+    const pages = [[]];
+    let start = null;
+    units.forEach((u) => {
+      const top = u.top.offsetTop;
+      const bottom = u.end.offsetTop + u.end.offsetHeight;
+      if (start === null) start = top;
+      if (pages[pages.length - 1].length && bottom - start > cap) {
+        pages.push([]);
+        start = top;
+      }
+      pages[pages.length - 1].push(u);
+    });
+    const n = pages.length;
+    ui.memoPage = Math.min(Math.max(ui.memoPage || 0, 0), n - 1);
+    const shownSec = new Set();
+    pages.forEach((list, i) =>
+      list.forEach((u) => {
+        u.els.forEach((el) => (el.hidden = i !== ui.memoPage));
+        if (u.sec && i === ui.memoPage) shownSec.add(u.sec);
+      })
+    );
+    units.forEach((u) => u.sec && (u.sec.hidden = !shownSec.has(u.sec)));
+    // 次のページに続くまとまりは、そのページでも見出しを出す
+    shownSec.forEach((sec) => Array.from(sec.children).forEach((c) => !c.classList.contains("memo-ul") && (c.hidden = false)));
+    if (n > 1) {
+      const M = D.memo;
+      paper.insertAdjacentHTML(
+        "beforeend",
+        `<div class="nb-pager"><button class="nb-pg" data-act="memoPage" data-arg="-1" aria-label="${esc(M.prevPage || "前のページ")}" ${ui.memoPage === 0 ? "disabled" : ""}>‹</button><span>${ui.memoPage + 1} / ${n}</span><button class="nb-pg" data-act="memoPage" data-arg="1" aria-label="${esc(M.nextPage || "次のページ")}" ${ui.memoPage === n - 1 ? "disabled" : ""}>›</button></div>`
+      );
+    }
+    actions.memoPage = (d) => {
+      ui.memoPage = (ui.memoPage || 0) + Number(d);
+      layoutMemo();
+    };
+  }
+  window.addEventListener("resize", () => layoutMemo());
   function bindMemo(rerender) {
     actions.memoTab = (t) => {
       ui.memoTab = t;
+      ui.memoPage = 0;
       rerender();
     };
     actions.acc = (id) => {
@@ -2448,6 +2577,7 @@
     if (tut)
       tutVoice("memoOpen", D.explore.tutorial.memoOpen, () => tutAutoBack("memo", TUT_AUTO_BACK_MEMO, () => ui.current()));
     bindMemo(memoView);
+    layoutMemo();
     actions.back = () => ui.current();
   }
 
@@ -2554,18 +2684,14 @@
          ${mapTabs()}
          ${hz ? `<p class="map-sub">${esc(D.hazard.title)}</p>` : ""}
          <div class="map-box${tut ? " tut-map" : ""}${bare ? " tut-bare" : ""}">${mapSvg(ui.mapMode, { pins: !tut })}
-           ${sel ? `<div class="pin-pop"><b>${esc(sel.name)}</b><span class="small">${esc(sel.district)}／${esc(D.roads[sel.road].name)}沿い</span><button class="pin-x" data-act="pinClose" aria-label="閉じる">×</button></div>` : ""}
+           ${sel ? `<div class="pin-pop"><b>${esc(sel.name)}</b><span class="small">${esc(D.roads[sel.road].name)}沿い</span><button class="pin-x" data-act="pinClose" aria-label="閉じる">×</button></div>` : ""}
          </div>
          ${
            hz
              ? hazardLegend()
              : `${tut ? "" : `<p class="small">${esc(M.pinHint)}</p>`}
                 <div class="map-legend">${M.legend.map((l) => `<span><i class="lg-${l.cls}"></i>${esc(l.label)}</span>`).join("")}</div>
-                <h3 class="sub-h">${esc(M.roadsTitle)}</h3>
-                <ul class="road-list">${Object.values(D.roads)
-                  .map((r) => `<li><b>${esc(r.name)}</b><span>${esc(r.to)}</span>${r.note ? `<span class="small">${esc(r.note)}</span>` : ""}</li>`)
-                  .join("")}</ul>
-                <p class="small">${esc(M.note)}</p>`
+                ${/* 「主な道路と行き先」の一覧と「※ゲーム内の架空の町の地図です（仮の配置図）。」は出さない（game-b で、ユーザーの指示で） */ ""}`
          }
        </div>`,
       { overlay: true, active: "map", cls: "map-view" }
@@ -2674,7 +2800,7 @@
           ? s.activities.map((a) => `<span class="pc-act">${esc(a.short)}：${a.slots.map((x) => esc(SLOTS[x].label)).join("・")}</span>`).join("")
           : "";
         pop = `<div class="pin-pop plan">
-            <div class="pop-top">${photo(sel, 0, "pop-photo")}<div><b>${esc(s.name)}</b><span class="small">${esc(s.district)}</span>${hoursIcons(s.hours, s.hoursLabel)}${acts}</div></div>
+            <div class="pop-top">${photo(sel, 0, "pop-photo")}<div><b>${esc(s.name)}</b>${hoursIcons(s.hours, s.hoursLabel)}${acts}</div></div>
             <div class="pop-actions">${btn}<button class="pin-x" data-act="pinClose" aria-label="${esc(B.pinClose)}">×</button></div>
           </div>`;
       }
@@ -2769,7 +2895,7 @@
       if (!ok) b.disabled = true;
     });
     actions.back = null;
-    addTopButton(`<button class="icon-btn skip-btn" data-act="skipTutorial">${esc(D.ui.skipTutorial)} ≫</button>`);
+    addTopButton(`<button class="icon-btn skip-btn" data-act="skipTutorial">${esc(D.ui.skipTutorial)}</button>`);
     actions.skipTutorial = () =>
       confirmModal({ title: D.ui.skipTutorialTitle, body: `<p>${esc(D.ui.skipTutorialBody)}</p>`, yes: D.ui.skipYes, no: D.ui.skipNo, onYes: skipTutorial });
     if (step === "planSlot") tutVoice("planSlot", [T.planIntro, T.planSlot]);
@@ -2809,7 +2935,7 @@
       <div class="spot-card">
         ${photo(id, 0, "spot-photo")}
         <div class="spot-body">
-          <div class="spot-name">${esc(s.name)} <span class="area-tag">${esc(s.district)}</span></div>
+          <div class="spot-name">${esc(s.name)}</div>
         </div>
       </div>`;
   }
@@ -3430,6 +3556,7 @@
     bgmOn: (delay) => bgm.on(delay),
     // シナリオを始める：人物を追加し、進行状態を登録する
     begin(info, characters) {
+      inLandslide = false;
       // keepBgm：はじめの会話の途中まで BGM を流し続ける（津波編。止める行は会話のデータに { bgm: "off" }。Ver.5.2〜）
       if (!(info && info.keepBgm)) bgm.off();
       bgm.stopLoop();
