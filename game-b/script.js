@@ -1355,7 +1355,7 @@
                 const prev = lock && !soon ? G.scenarios.find((x) => x.id === c.after) : null;
                 // 災害の種類（津波・土砂災害など）は、その依頼を終えるまで出さない（Ver.4.9〜）
                 // game-b：最後（口コミの星）まで進んだときだけ出す。それまでは「NEW」
-                const dis = starsMap()[c.id] ? c.disaster : "";
+                const dis = ""; // game-b：災害の種類（「津波」など）は出さない（ユーザーの指示。scenarios.js の disaster は残す）
                 const head = dis || c.tag ? `<span class="case-dis">${esc(dis)}${c.tag ? `<span class="case-tag">${esc(c.tag)}</span>` : ""}</span>` : "";
                 return `<button class="case-card${lock ? " locked" : ""}" ${lock ? "disabled" : `data-act="pick" data-arg="${esc(c.id)}"`} ${i === 0 ? "data-autofocus" : ""}>
                   ${lock || !(c.faces && c.faces.length) ? `<span class="case-no">${lock ? "🔒" : esc(c.no)}</span>` : caseFaces(c.faces)}
