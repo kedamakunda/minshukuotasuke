@@ -199,7 +199,7 @@
          <p class="place-chip">📍 ${esc(P.name)}</p>
          ${lead ? K.thinkBubble(P.lead) : ""}
        </div>
-       <button class="hot phone-hot" data-act="phone"><span class="hot-ring" aria-hidden="true"></span><span class="hot-label">📱 ${esc(F.ui.phone)}</span></button>
+       <button class="hot phone-hot" data-act="phone"><span class="hot-ring" aria-hidden="true"></span><span class="hot-label">${esc(F.ui.phone)}</span></button>
        ${companion}`,
       { bg: P.lobby ? "lobby-explore" : "town-explore", cls: "lobby-view", self: placeView, raw: true }
     );
@@ -653,7 +653,7 @@
       footer: `
         <div class="nav-row">
           <button class="pill dark ${U.deduceMemo ? "on" : ""}" data-act="toggleMemo" aria-pressed="${U.deduceMemo}">${esc(U.deduceMemo ? Dd.closeMemo : Dd.openMemo)}</button>
-          <button class="pill dark" data-act="phone">📱 ${esc(Dd.openPhone)}</button>
+          <button class="pill dark" data-act="phone">${esc(Dd.openPhone)}</button>
         </div>
         <button class="pill orange" data-act="decide">${esc(Dd.decide)}</button>`,
     });

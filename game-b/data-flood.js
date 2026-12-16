@@ -79,7 +79,7 @@ window.FLOOD_DATA = {
   },
 
   ui: {
-    nav: { map: "町マップ", memo: "調査メモ", deduce: "推理する" },
+    nav: { map: "町マップ", memo: "メモ", deduce: "推理する" },
     phone: "スマホ",
     companion: "芳江さん",
     mapTitle: "花守町マップ（現在）",

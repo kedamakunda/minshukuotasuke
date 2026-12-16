@@ -953,6 +953,14 @@
       localStorage.setItem(PLAYED_KEY, JSON.stringify(v));
     } catch (err) {}
   }
+  // 星の並び（game-b：半分の星も描く。n は 0.5 きざみ。左半分だけ色のついた星 .star-half）
+  function starRow(n) {
+    n = Math.max(0, Math.min(5, Math.round(n * 2) / 2));
+    const full = Math.floor(n);
+    const half = n - full ? 1 : 0;
+    return `${"★".repeat(full)}${half ? `<i class="star-half">★</i>` : ""}<span>${"★".repeat(5 - full - half)}</span>`;
+  }
+  const clampStars = (n) => Math.max(0.5, Math.min(5, Math.round((n == null ? 5 : n) * 2) / 2));
   function starsMap() {
     try {
       const v = JSON.parse(localStorage.getItem(STARS_KEY) || "{}");
@@ -1353,7 +1361,7 @@
                   ${lock || !(c.faces && c.faces.length) ? `<span class="case-no">${lock ? "🔒" : esc(c.no)}</span>` : caseFaces(c.faces)}
                   <span class="case-body">${head}
                   <b class="case-title">${esc(c.title)}</b>${
-                    !lock && starsMap()[c.id] ? `<span class="case-stars${starsFresh === c.id ? " fresh" : ""}" role="img" aria-label="${esc((G.starsLabel || "").replace("{n}", starsMap()[c.id]))}">${"★".repeat(starsMap()[c.id])}<span>${"★".repeat(5 - starsMap()[c.id])}</span></span>` : ""
+                    !lock && starsMap()[c.id] ? `<span class="case-stars${starsFresh === c.id ? " fresh" : ""}" role="img" aria-label="${esc((G.starsLabel || "").replace("{n}", starsMap()[c.id]))}">${starRow(starsMap()[c.id])}</span>` : ""
                   }${
                     // まだ一度も始めていない依頼は、星のところに「NEW」（game-b。始めたけれど最後まで進んでいないときは、NEW も星も出さない）
                     !lock && G.newLabel && !starsMap()[c.id] && !playedList().includes(c.id) && !isCleared(c.id) ? `<span class="case-new">${esc(G.newLabel)}</span>` : ""
@@ -2527,7 +2535,7 @@
         .map((g) => {
           const items = Object.entries(D.wishes).filter(([id, w]) => w.who === g.who && knows(id));
           if (!items.length) return "";
-          return `<section class="memo-sec"><h4>${g.who === "both" ? "👥" : avatar(g.who)} ${esc(g.label)}</h4><ul class="memo-ul">${items.map(([, w]) => `<li>${esc(w.text)}</li>`).join("")}</ul></section>`;
+          return `<section class="memo-sec"><h4>${g.who === "both" ? "" : avatar(g.who) + " "}${esc(g.label)}</h4><ul class="memo-ul">${items.map(([, w]) => `<li>${esc(w.text)}</li>`).join("")}</ul></section>`;
         })
         .join("");
       const hidden = Object.keys(D.wishes).some((id) => !knows(id));
@@ -2539,7 +2547,7 @@
           if (!facts.length) return "";
           const openRow = !!ui.memoOpen[id];
           return `<section class="memo-acc ${openRow ? "open" : ""}">
-              <button class="acc-head" data-act="acc" data-arg="${id}" aria-expanded="${openRow}"><span>${SPOTS[id].emoji} ${esc(SPOTS[id].name)}</span><span class="acc-n">${facts.length}件 ${openRow ? "▲" : "▼"}</span></button>
+              <button class="acc-head" data-act="acc" data-arg="${id}" aria-expanded="${openRow}"><span>${esc(SPOTS[id].name)}</span><span class="acc-n">${facts.length}件 ${openRow ? "▲" : "▼"}</span></button>
               ${openRow ? `<ul class="memo-ul">${facts.map((f) => `<li>${esc(spotFactText(f))}</li>`).join("")}</ul>` : ""}
             </section>`;
         })
@@ -3158,7 +3166,7 @@
     opts = opts || {};
     // 口コミまで進んだら、その依頼を終えたことにする（次の依頼が解放される。Ver.4.5〜）
     markCleared(ext && ext.id ? ext.id : D.meta.scenarioId);
-    saveStars(ext && ext.id ? ext.id : D.meta.scenarioId, Math.max(1, Math.min(5, R.stars || 5)));
+    saveStars(ext && ext.id ? ext.id : D.meta.scenarioId, clampStars(R.stars));
     const U = D.innReviewUi;
     const app = D.phone.apps.find((a) => a.id === "reviews");
     const icon = `<span class="app-icon rv-icon" style="--c:${app.color}" aria-hidden="true">${app.icon}</span>`;
@@ -3196,7 +3204,7 @@
       // 通知を押したときの音と、口コミが出てくるときの音（Ver.6.9 のあとで。data.js の innReviewUi の tapSe・openSe・openMs）
       bgm.se(U.tapSe);
       bgm.se(U.openSe, 0.8, U.openMs || 0);
-      const n = Math.max(1, Math.min(5, R.stars || 5));
+      const n = clampStars(R.stars);
       render(Object.assign({}, base, {
         body: frame(`
           <div class="tl rv-open rv-kk">
@@ -3204,7 +3212,7 @@
             <h3 class="tl-heading">${esc(U.heading)}</h3>
             <article class="tl-post rv-post rv-pop" style="--pop:${U.openMs || 0}ms">
               <div class="tl-person"><span class="tl-avatar" aria-hidden="true">${esc(R.name.slice(0, 1))}</span><div><p class="tl-name">${esc(R.name)}</p><p class="tl-date">${esc(U.date)}</p></div></div>
-              <p class="rv-stars" aria-label="${esc(U.starsLabel.replace("{n}", n))}">${"★".repeat(n)}<span>${"★".repeat(5 - n)}</span></p>
+              <p class="rv-stars" aria-label="${esc(U.starsLabel.replace("{n}", n))}">${starRow(n)}</p>
               <p class="tl-text">${esc(R.text)}</p>
             </article>
           </div>`),
@@ -3232,6 +3240,7 @@
       saveLog();
     }
     const R = D.reflection;
+    if (R.memoPage) return reflectionPage();
     const did = (k) => (k === "hazard" ? !!gameState.hazardDiscovered : k === "reviews" ? gameState.searchedReviews.length > 0 : opened(k));
     render({
       scene: D.scenes.reflection,
@@ -3253,6 +3262,98 @@
     });
     actions.toMenu = scenarioMenu;
   }
+
+  /* ---------------- 振り返り：今回の調査メモ（game-b。津波編の1ページの形を土砂災害編に） ----------------
+   * いちばん上に「今回の調査メモ」。A判の紙に、オレンジの見出しごとに帯を並べる。
+   * 防災の手がかり（D.facts）・お客様の希望（D.wishes）は、手に入るものを全部並べ、見落としたものは空の帯。
+   * 観光地は、プランに入れたところだけ。入りきらない分は「‹ 1 / 2 ›」でページをめくる。 */
+  function reflectionPage() {
+    const R = D.reflection;
+    const P = R.memoPage;
+    const row = (t) => `<li${t ? "" : ' class="blank" aria-label="見つけていない"'}>${esc(t)}</li>`;
+    const sec = (label, items) => (items.length ? `<section class="ref-sec"><p class="ref-label">${esc(label)}</p><ul class="memo-rows">${items.map(row).join("")}</ul></section>` : "");
+    const who = (w) => (w.who === "both" ? "" : (D.characters[w.who] ? D.characters[w.who].name + "さん：" : ""));
+    const bosai = Object.keys(D.facts).map((f) => (gameState.knownFacts.includes(f) ? D.facts[f].text : ""));
+    const guest = Object.entries(D.wishes).map(([id, w]) => (knows(id) ? who(w) + w.text : ""));
+    const plan = gameState.finalPlan || gameState.firstPlan || {};
+    const spots = SLOT_KEYS.filter((k) => plan[k]).map((k) => `${SLOTS[k].label}：${typeof plan[k] === "string" ? SPOTS[plan[k]].name : plan[k].name}`);
+    ui.refPage = 0;
+    render({
+      scene: D.scenes.reflection,
+      bg: "paper",
+      body: `
+        <h2 class="reflect-title">${esc(P.title)}</h2>
+        <section class="reflect dex-section ls-ref"><div class="notebook"><div class="nb-paper ref-page" style="--tc:#c9eeec">
+          ${sec(P.bosai, bosai)}${sec(P.guest, guest)}${sec(P.spots, spots)}
+        </div></div></section>
+        ${R.sections
+          .map((s) => `<section class="reflect"><h3>${esc(s.head)}</h3>${s.body.map((p) => `<p>${esc(p)}</p>`).join("")}</section>`)
+          .join("")}
+        <section class="reflect last"><h3>${esc(R.lastHead)}</h3><p>「${esc(R.last)}」</p></section>
+        <p class="small">${esc(R.realNote)}</p>`,
+      footer: `<div class="row"><button class="btn primary" data-act="toMenu" data-autofocus>${esc(R.next || "次へ")}</button></div>`,
+    });
+    actions.toMenu = scenarioMenu;
+    layoutRefPage();
+  }
+  // 紙に入るところまでで区切ってページにする（帯1本ずつ。見出しは続きのページにも出す）
+  function layoutRefPage() {
+    const paper = screenEl.querySelector(".ls-ref .nb-paper");
+    if (!paper) return;
+    paper.querySelectorAll(".nb-pager").forEach((el) => el.remove());
+    paper.querySelectorAll("[hidden]").forEach((el) => (el.hidden = false));
+    paper.querySelectorAll(".ref-label").forEach((el) => (el.style.marginTop = ""));
+    const units = [];
+    paper.querySelectorAll(":scope > .ref-sec").forEach((sec) => {
+      const label = sec.querySelector(".ref-label");
+      sec.querySelectorAll(".memo-rows > li").forEach((li, i) => units.push({ els: i ? [li] : [label, li], top: i ? li : label, end: li, sec, label }));
+    });
+    const cs = getComputedStyle(paper);
+    const PAGER_H = 34;
+    const cap = paper.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom) - PAGER_H;
+    const pages = [[]];
+    let start = null;
+    units.forEach((u) => {
+      // offsetTop で測る（画面が出てくる動きの拡大・縮小に左右されない。紙が position: relative なので紙の中の位置）
+      const top = u.top.offsetTop;
+      const bottom = u.end.offsetTop + u.end.offsetHeight;
+      if (start === null) start = top - (u.top === u.label ? parseFloat(getComputedStyle(u.label).marginTop) || 0 : 0); // ページの頭の見出しは上の余白なしで出す
+      if (pages[pages.length - 1].length && bottom - start > cap) {
+        pages.push([]);
+        start = top - (u.label.offsetHeight + 8); // 続きのページにも見出しを出す分
+      }
+      pages[pages.length - 1].push(u);
+    });
+    const n = pages.length;
+    ui.refPage = Math.min(Math.max(ui.refPage || 0, 0), n - 1);
+    const shown = new Set();
+    units.forEach((u) => u.els.forEach((el) => (el.hidden = true)));
+    pages[ui.refPage].forEach((u) => {
+      u.els.forEach((el) => (el.hidden = false));
+      shown.add(u.sec);
+    });
+    let firstSec = true;
+    paper.querySelectorAll(":scope > .ref-sec").forEach((sec) => {
+      sec.hidden = !shown.has(sec);
+      if (!shown.has(sec)) return;
+      const label = sec.querySelector(".ref-label");
+      label.hidden = false;
+      label.style.marginTop = firstSec ? "0" : ""; // ページのいちばん上の見出しは、上の余白なし
+      firstSec = false;
+    });
+    if (n > 1) {
+      const M = D.memo;
+      paper.insertAdjacentHTML(
+        "beforeend",
+        `<div class="nb-pager"><button class="nb-pg" data-act="refPage" data-arg="-1" aria-label="${esc(M.prevPage || "前のページ")}" ${ui.refPage === 0 ? "disabled" : ""}>‹</button><span>${ui.refPage + 1} / ${n}</span><button class="nb-pg" data-act="refPage" data-arg="1" aria-label="${esc(M.nextPage || "次のページ")}" ${ui.refPage === n - 1 ? "disabled" : ""}>›</button></div>`
+      );
+    }
+    actions.refPage = (d) => {
+      ui.refPage = (ui.refPage || 0) + Number(d);
+      layoutRefPage();
+    };
+  }
+  window.addEventListener("resize", () => layoutRefPage());
 
   /* ---------------- ログ（ブラウザ内のみ） ---------------- */
   function saveLog() {

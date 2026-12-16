@@ -48,7 +48,9 @@
       found: false,
       signQuizDone: false, // 写真①の標識の災害を選び終えたか（それまで、マップで絞り込まない。Ver.5.8 のあとで）
       hzPick: null, // 写真①の標識の場所が対応すると選んだ災害（hazards の id。選んだとおりに絞り込む）
-      ending: null, // good / normal
+      ending: null, // good / normal（再会の会話。コウキからの電話があったか）
+      hzMiss: false, // 写真①の標識の災害を、一度でもちがう組み合わせで選んだか（game-b。口コミの分岐）
+      rank: null, // 口コミの分岐 good / normal / bad（game-b。まちがいの点 reviewScore で決める）
       sceneLog: [],
     };
   }
@@ -479,7 +481,20 @@
         const blink = t[2] && ((t[2].low && "low-blink") || (t[2].roads && "roads-blink"));
         const lowMap = blink && document.querySelector("#screen .map-svg");
         if (lowMap) lowMap.classList.add(blink);
-        sayOver(t[1], lowMap ? () => (lowMap.classList.remove(blink), next && next()) : next, t[0]);
+        // [話し手, 文, { mark: 施設の id }]：その文のあいだ、その施設の札をオレンジで点滅させる（game-b）
+        const markPin = t[2] && t[2].mark && document.querySelector(`#screen .ts-pin[data-arg="${t[2].mark}"]`);
+        if (markPin) markPin.classList.add("ts-pin-mark");
+        // [話し手, 文, { part: "top" | "bottom" }]：その文のあいだ、拡大した海抜表示の上・下を枠で囲む（game-b）
+        const partEl = t[2] && t[2].part && document.querySelector("#screen .ts-plate-big");
+        const partCls = partEl && "hl-" + t[2].part;
+        if (partEl) partEl.classList.add(partCls);
+        const after = () => {
+          if (lowMap) lowMap.classList.remove(blink);
+          if (markPin) markPin.classList.remove("ts-pin-mark");
+          if (partEl) partEl.classList.remove(partCls);
+          next && next();
+        };
+        sayOver(t[1], lowMap || markPin || partEl ? after : next, t[0]);
         // [話し手, 文, { sign: true }]：写真①の標識をもう一度出し、災害の種類のマークをオレンジの枠で囲む（Ver.6.1 のあとで）
         // [話し手, 文, { photo: 写真の番号 }]：その文のあいだ、SNSの写真（標識などを重ねた絵）を枠の上に出す（Ver.6.3 のあとで）
         const pv = t[2] && t[2].photo && document.querySelector("#screen .ts-voice");
@@ -864,7 +879,8 @@
     const rt = typeBox(document.querySelector("#screen .ts-read-next"), T.sns.reflect);
     K.actions.toMap = goMap;
     void rt;
-    if (elevFound) sayOver(T.mapUi.elevFound, goMap);
+    // 海抜の説明のあとは、マップへゆるやかに切り替える（game-b）
+    if (elevFound) sayOver(T.mapUi.elevFound, () => ((U.viewKey = null), crossfade(mapView)));
   }
   // 写真の画面のまま、タッチしたところに小さな丸（タッチの残像）を出して、心の声で注釈（c.text）を出す。注釈を閉じると丸も消える
   function clueInline(id, added) {
@@ -911,12 +927,14 @@
         U.hzIntro = true;
         mapView();
       }, opts);
+    const explain = () => signExplain(zoom, () => talk(ST.explained, common, opts));
     const quiz = (n) => {
       if (n >= ST.quiz.length) return ST.know && ST.know.length ? talk(ST.know, common, opts) : common();
       const q = ST.quiz[n];
       pickScreen(q.blank, "me", q.options, (i) => {
         const right = i === q.answer;
         S.signTalk.quiz.push({ q: n, pick: q.options[i], right, at: now() });
+        if (!right && q.explainOnWrong) return talk(q.wrong, explain, opts); // game-b：まちがえたら調べる（「わからない」と同じ説明へ）
         talk(right ? q.right : q.wrong, () => quiz(n + 1), opts);
       }, opts);
     };
@@ -926,7 +944,7 @@
         S.signTalk.choice = ch.id;
         logScene("signTalk:" + ch.id);
         if (ch.id === "know") return quiz(0);
-        talk(ST.unknown, () => signExplain(zoom, () => talk(ST.explained, common, opts)), opts);
+        talk(ST.unknown, explain, opts);
       }, opts), opts);
   }
   // 写真③の誘導標識をはじめて調べたとき（Ver.6.2 のあとで）：signTalk と同じ形（平らな標識の拡大＋後ろにSNSの画面を暗くして）で会話。
@@ -1005,8 +1023,30 @@
         </div>
         <div class="textbox ${ch ? "" : "think"} choice-prompt"${ch ? ` style="--c:${ch.color}"` : ""}>${ch ? `<span class="speaker" style="--c:${ch.color}">${esc(ch.name)}</span>` : ""}<span class="line" aria-label="${esc(prompt)}"><span class="typed"></span><span class="untyped" aria-hidden="true">${esc(prompt)}</span></span></div>`,
     });
-    typeBox(document.querySelector("#screen .choice-prompt"), prompt);
-    K.actions.pick = (i) => onPick(Number(i));
+    const box = document.querySelector("#screen .choice-prompt");
+    typeBox(box, prompt);
+    // 選択肢は、吹き出しの文が出きってから出す（game-b。途中で吹き出しを押して全文を出したときも、そこで出す）
+    const list = document.querySelector("#screen .choice-list");
+    if (box && list && box.classList.contains("typing")) {
+      list.classList.add("choice-wait");
+      const timer = setInterval(() => {
+        if (!list.isConnected) return clearInterval(timer);
+        if (box.classList.contains("typing")) return;
+        clearInterval(timer);
+        list.classList.remove("choice-wait");
+        list.classList.add("choice-in");
+      }, 50);
+    }
+    // 押した選択肢をオレンジに光らせてから、次へ進む（game-b。光っているあいだはほかを押せない）
+    let picking = false;
+    K.actions.pick = (i) => {
+      if (picking) return;
+      picking = true;
+      const btn = document.querySelector(`#screen .choice-btn[data-arg="${i}"]`);
+      if (btn) btn.classList.add("picked");
+      if (list) list.classList.add("picking");
+      setTimeout(() => onPick(Number(i)), T.ui.pickFlashMs || 450);
+    };
   }
   // 「わからない」：調べて読む防災標識の説明
   function signExplain(zoom, done) {
@@ -1036,17 +1076,49 @@
   }
 
   /* ---------------- 調査メモ（SNSの写真・調べた場所・防災の知識） ---------------- */
-  function memoContent() {
+  // 振り返りの帯の並び（SNSの写真・調べた場所）。見落としたものは空の帯（game-b）
+  // hint：見落とした帯を押すと、その手がかりがあった写真を見せる（振り返りのときだけ。game-b）
+  function refRows(tab, hint) {
+    const M = T.memo;
+    const one = (t, id) =>
+      t ? `<li>${esc(t)}</li>` : hint && id ? `<li class="blank hint"><button class="ref-hint-btn" data-act="refHint" data-arg="${id}" aria-label="${esc(T.reflection.hint.aria)}"><span>${esc(T.reflection.hint.tap)}</span></button></li>` : `<li class="blank" aria-label="見つけていない"></li>`;
+    const rows = (list) => `<ul class="memo-rows">${list.map((x) => (Array.isArray(x) ? one(x[0], x[1]) : one(x))).join("")}</ul>`;
+    // 「写真①：」と（ ）の中の文は出さない
+    const short = (t) => t.replace(/^写真[①-⑨]：/, "").replace(/（[^）]*）/g, "");
+    if (tab === "photo") return rows(memoClues().map((id) => [hasClue(id) ? short(T.clues[id].memo) : "", id]));
+    const v = S.visits.find((x) => x.fac === T.answer);
+    const road = (r) => `${T.fork.names[r.road]}：${r.right ? M.visitRight : M.visitWrong}`;
+    const ok = S.roads.find((r) => r.right);
+    return rows([
+      v ? `${T.facilities[v.fac].name}：${M.visitRight}` : "",
+      ...S.roads.filter((r) => !r.right).map(road), // まちがえた道は、通ったときだけ
+      ok ? road(ok) : "",
+    ]);
+  }
+  // 振り返りの1ページの形（game-b。ユーザーの見本）：タブはなくし、オレンジの見出しの下に「街中の標識」のカード、「SNSの写真」の帯を1枚の紙に続けて並べる（見本どおり「調べた場所」は入れていない）
+  function refPage(pop, hint) {
+    const tabs = T.memo.tabs;
+    const label = (id) => `<p class="ref-label">${esc((tabs.find((t) => t.id === id) || {}).label || "")}</p>`;
+    return `<div class="notebook"><div class="nb-paper ref-page" style="--tc:${tabs[0].color}">
+        ${label("kinds")}<div class="ref-cards"><ul class="dex-grid">${dexCards(pop, true, hint)}</ul></div>
+        ${label("photo")}${refRows("photo", hint)}
+      </div></div>`;
+  }
+  // pop：防災の知識のカードを1枚ずつ出す（振り返りで、はじめて出したとき）
+  function memoContent(pop) {
     const M = T.memo;
     const tab = U.memoTab;
     const empty = `<p class="memo-empty">${esc(M.empty)}</p>`;
     let html = "";
-    if (tab === "photo") {
+    // game-b：振り返りのノートでは、手に入る手がかりをシナリオで出会う順に1行ずつ並べ、見落としたものは空の行のまま（何を見落としたかがわかるように）
+    if (U.memoRef && tab !== "kinds") {
+      html = refRows(tab);
+    } else if (tab === "photo") {
       const all = memoClues();
       const got = all.filter(hasClue);
-      html = `<button class="btn ts-memo-open" data-act="openSns">📱 ${esc(M.open)}</button>
-        <p class="memo-sub">${esc(fill(M.found, { n: got.length, all: all.length }))}</p>
-        ${got.length ? `<ul class="memo-ul">${got.map((id) => `<li>${esc(T.clues[id].memo)}</li>`).join("")}</ul>` : empty}`;
+      // game-b：ボタンの絵文字（📱）と「見つけた手がかり（n/all）」の数はなくした
+      // game-b：「SNSの写真を見る」のボタンもなくした（写真は下のバーから開く）
+      html = `${got.length ? `<ul class="memo-ul">${got.map((id) => `<li>${esc(T.clues[id].memo)}</li>`).join("")}</ul>` : empty}`;
     } else if (tab === "town") {
       const items = [
         ...S.visits.map((v) => `<li>${esc(T.facilities[v.fac].name)}：${esc(v.right ? M.visitRight : M.visitWrong)}</li>`),
@@ -1054,18 +1126,46 @@
       ];
       html = items.length ? `<ul class="memo-ul">${items.join("")}</ul>` : empty;
     } else {
-      html = S.know.length ? `<ul class="memo-ul">${S.know.map((id) => `<li>${esc(T.knowledge[id])}</li>`).join("")}</ul>` : empty;
+      // game-b：防災の知識は、振り返りの「あなたにも役立つ防災メモ」と同じカードの並び（押すと、くわしい説明）
+      html = `<ul class="dex-grid">${dexCards(pop)}</ul>`;
     }
-    return K.notebook(M.tabs, tab, `<p class="memo-goal">🎯 ${esc(taskText())}</p>${html}`);
+    // game-b：上の「🎯 やること」の行はなくした
+    return K.notebook(M.tabs, tab, html);
+  }
+  // タブを替えるときは、画面を描き直さず、ノートだけ差し替える（描き直すと画面の出てくる動きでチカチカするため。game-b）
+  // ノートの紙とタブはそのまま残し、紙の中身・タブの選ばれた見た目・紙の色だけを替える（ノートを丸ごと作り直さない）
+  function swapNotebook() {
+    const nb = document.querySelector("#screen .notebook");
+    const paper = nb && nb.querySelector(".nb-paper");
+    if (!paper) return false;
+    const tmp = document.createElement("div");
+    tmp.innerHTML = memoContent();
+    const np = tmp.querySelector(".nb-paper");
+    if (!np) return false;
+    paper.innerHTML = np.innerHTML;
+    paper.style.setProperty("--tc", np.style.getPropertyValue("--tc"));
+    paper.scrollTop = 0;
+    nb.querySelectorAll(".nb-tab").forEach((t) => {
+      const on = t.dataset.arg === U.memoTab;
+      t.classList.toggle("on", on);
+      t.setAttribute("aria-selected", on);
+    });
+    return true;
   }
   function memoView() {
+    U.memoRef = false;
     recordOpen("memo");
-    exRender("memo", `${K.closeBtn()}${memoContent()}`, { overlay: true, active: "memo", cls: "memo-view" });
+    // game-b：本編の調査メモも、振り返りと同じ1ページの形（タブなし・A判で大きさ固定・見落としは空の帯）
+    const page = T.reflection.memoNotebook === "page";
+    const inner = page ? `<section class="ts-ref-memo ts-ref-page ts-memo-page">${refPage(null)}</section>` : memoContent();
+    exRender("memo", `${K.closeBtn()}${inner}`, { overlay: true, active: "memo", cls: "memo-view" });
     K.actions.memoTab = (t) => {
       U.memoTab = t;
-      memoView();
+      if (!swapNotebook()) memoView();
     };
     K.actions.openSns = () => openStory(memoView);
+    K.actions.dexOpen = (k) => dexDetail(k, memoView);
+
     K.actions.back = backToCurrent;
   }
 
@@ -1093,7 +1193,7 @@
   const pinsShown = () => signsKnown();
   const listShown = () => pinsShown() && Object.values(T.mapUi.filters).some((f) => useClue(f.clue));
   // 行けるのは、写真の手がかりで1つに絞りこめた施設（正解の浜通り公民館）だけ（Ver.4.8〜）
-  const canGo = (k) => matchCount() === 1 && !misses(k).length;
+  const canGo = (k) => matchCount() === 1 && !misses(k).length && k === T.answer && !pickWrong(); // game-b：正解の施設だけ
   function facCard(k) {
     const M = T.mapUi;
     const L = M.labels;
@@ -1118,7 +1218,11 @@
   // 写真①の標識の条件（Ver.5.8 のあとで）：プレイヤーが選んだ災害（S.hzPick）にすべて対応している避難場所。
   // 正しく選べば2か所。多く選ぶと消えすぎ、少なく選ぶと残る（まちがえても、選んだとおりに絞り込む）
   const hzPicked = () => S.hzPick || T.match.hazards;
-  const signMatch = (f) => f.signs.includes("area") && hzPicked().every((h) => f.emergency.includes(h));
+  // game-b：選んだ災害と、施設の標識の○が「ちょうど同じ」ときだけ当てはまる（それまでは、選んだ災害をすべて含めば当てはまった。選び足りなくても正解に着けたため）
+  const sameHz = (a, b) => a.length === b.length && a.every((h) => b.includes(h));
+  const signMatch = (f) => f.signs.includes("area") && sameHz(hzPicked(), f.emergency);
+  // 選んだ災害が写真①の標識とちがうとき（game-b）。絞り込みを見せたあと、選び直す画面をもう一度出す
+  const pickWrong = () => !!S.hzPick && !sameHz(S.hzPick, T.match.hazards);
   const matchCount = () => FAC.filter((k) => !misses(k).length).length;
   // 照らし合わせの欄。写真①の標識は「指定緊急避難場所 → 対応する災害」の2段で絞り込む（Ver.4.7〜。demo のときはアニメーション）
   function filterBox(demo) {
@@ -1133,7 +1237,7 @@
       ? `<div class="tf-steps">
           <p class="tf-step s1"><span class="tf-check">✔</span><span class="tf-l">${esc(D2.step1)}</span>${cnt(n1)}</p>
           <div class="tf-step s2"><p><span class="tf-check">✔</span><span class="tf-l">${esc(D2.step2)}</span>${cnt(n2)}</p>${hzTable(hzPicked())}
-            ${S.hzPick && matchCount() !== 1 ? `<button class="btn ts-hz-redo" data-act="hzRedo">${esc(M.hzPick.redo)}</button>` : ""}</div>
+            ${S.hzPick && (matchCount() !== 1 || pickWrong()) ? `<button class="btn ts-hz-redo" data-act="hzRedo">${esc(M.hzPick.redo)}</button>` : ""}</div>
         </div>`
       : "";
     const chips = on.filter((f) => f !== M.filters.sign).map((f) => `<span class="tf-chip">✔ ${esc(f.label)}</span>`).join("");
@@ -1142,7 +1246,8 @@
   // 絞り込みの動きのあいだはほかの操作を止め、終わったら（またはタッチしたら）ひとこと
   // 写真①の標識の場所が対応する災害を選ぶ（Ver.5.8 のあとで）。マップの上に、さっきの標識と災害のボタンを出す。選んだとおりに絞り込む
   // redo：選び直し（Ver.5.8 のあとで。1つに絞りこめないときに、照らし合わせの欄のボタンから。前に選んだ災害を選んだ状態で出す）
-  function hzPick(redo) {
+  // force：選び直さないといけないとき（選んだ災害がちがったとき。game-b）。「選び直さずにもどる」を出さない
+  function hzPick(redo, force) {
     const M = T.mapUi;
     const scr = document.getElementById("screen");
     if (!scr || U.viewKey !== "map") return redo ? null : (U.hzAsked = false);
@@ -1156,7 +1261,7 @@
             ${T.hazards.map((h) => `<button class="ts-hz-btn" data-hz="${h.id}" aria-pressed="${picked.has(h.id)}"><span>${esc(h.name).replace(/(・|大規模な)/g, "$1<wbr>")}</span></button>`).join("")}
           </div>
           <button class="btn primary ts-hz-ok"${picked.size ? "" : " disabled"}>${esc(M.hzPick.ok)}</button>
-          ${redo ? `<button class="btn ts-hz-cancel">${esc(M.hzPick.cancel)}</button>` : ""}
+          ${redo && !force ? `<button class="btn ts-hz-cancel">${esc(M.hzPick.cancel)}</button>` : ""}
         </div>
         <div class="textbox think ts-hz-prompt"><span class="line" aria-label="${esc(M.hzPick.prompt)}"><span class="typed"></span><span class="untyped" aria-hidden="true">${esc(M.hzPick.prompt)}</span></span></div>
       </div>`
@@ -1178,6 +1283,7 @@
       S.hzPick = T.hazards.map((h) => h.id).filter((h) => picked.has(h)); // 表の順にそろえる
       S.signQuizDone = true; // ここから絞り込む
       logScene((redo ? "hzRedo:" : "hzPick:") + S.hzPick.join(","));
+      if (!sameHz(S.hzPick, T.match.hazards)) S.hzMiss = true; // game-b：口コミの分岐に使う
       el.remove();
       // 選び直したときも、絞り込みのアニメーションを最初から見せる
       U.dimShown.sign = false;
@@ -1257,6 +1363,11 @@
     );
     // 絞り込んだ結果のひとこと（写真①の標識のアニメーションのあと。または候補が1つになったとき。1つになったときは1回だけ）
     const n = matchCount();
+    // game-b：選んだ災害がちがったら、絞り込みを見せたあと「もう一度よく見てみよう」→ 選び直す画面へ（ちがう施設が1つだけ残っても、行けない）
+    if (demo && pickWrong()) {
+      afterDemo(3600 + PIN_IN_MS, n === 0 ? [M.demo.none, M.demo.wrong] : [M.demo.wrong], () => hzPick(true, true));
+      return;
+    }
     const sayOne = n === 1 && !U.oneShown;
     // 標識で絞り込んだあとに、写真②の海抜で絞り込んだとき（Ver.6.2 のあとで）：「3.0mって書いてあるから…」→ 1つなら「…！場所が一つに絞られたぞ」…
     const elevNow = !demo && animate && fresh.some(([key]) => key === "elev");
@@ -1515,7 +1626,8 @@
       return talkSegments(segs.filter((g) => g.lines.length), () => (T.straight.toBench ? K.transition(T.straight.toBench, toGreenway) : toGreenway()), talkOpts(extra));
     }
     // 道B（まちがい）：景色の背景と写真④との見比べは出さない（Ver.4.8〜）
-    setScene("ts-road-b", "", []);
+    // game-b：背景を、深い緑の森の絵（forestArt。ゲームで描いた仮の絵）に
+    setScene("ts-road-b", forestArt(), []);
     const extra = placeTop(T.tower.name, "");
     addWrong("road:tower");
     talk(T.tower.wrong, () => (needRescue() ? rescue() : K.transition(T.tower.back, forkView)), talkOpts(extra));
@@ -1625,7 +1737,9 @@
     S.found = true;
     S.stage = "met";
     S.ending = S.called ? "normal" : "good";
+    S.rank = reviewRank();
     logScene("found");
+    logScene("rank:" + S.rank + ":" + reviewScore());
     U.viewKey = null;
     setScene("ts-bench-koki", sceneArt("bench", true), []);
     const lines = [...T.found, ...(S.ending === "good" ? T.reunionGood : T.reunionNormal)];
@@ -1640,9 +1754,27 @@
   // Ver.6.4 のあとで：再会の会話のあとはエンディングのカードを出さず、画面を暗くして「後日」の文字を出し、口コミ（スマホに通知が届く場面）へ
   // （T.later を空にすると、今までどおりエンディングのカード endCard）
   // 口コミはエンディングごと（Ver.6.8 のあとで。innReview に good・normal がなければ、そのまま1つ）
+  // game-b：口コミは「まちがいの点」で3つに分ける（標識クイズのまちがい＝1点・「わからない」＝0.5点、災害・道のまちがい＝0.5点〈T.reviewWeight〉。
+  // ① 標識クイズ ② 写真①の標識の災害を選ぶ（一度でもちがえば×）③ 分かれ道（道Bを選んだら×）。
+  // 口コミの文は 0点 → good、0.5〜1点 → normal、1.5点以上 → bad。くぎりは T.reviewRank）
+  function reviewScore() {
+    const st = S.signTalk || {};
+    const quiz = st.choice === "know" ? ((st.quiz || []).some((q) => !q.right) ? 1 : 0) : st.choice ? 0.5 : 0;
+    const W = T.reviewWeight || { hz: 0.5, road: 0.5 };
+    const hz = S.hzMiss ? W.hz : 0;
+    const road = S.roads.some((r) => !r.right) ? W.road : 0;
+    return quiz + hz + road;
+  }
+  function reviewRank() {
+    const n = reviewScore();
+    const R = T.reviewRank || { good: 0.5, normal: 1.5 };
+    return n <= R.good ? "good" : n <= R.normal ? "normal" : "bad";
+  }
+  // 星は5から、まちがいの点をそのまま引く（0.5点なら★4.5。game-b）。文は rank（good／normal／bad）で選ぶ
   function reviewOf() {
     const R = T.innReview;
-    return (R && R[S.ending]) || (R && R.good) || R;
+    const r = (R && R[S.rank || S.ending]) || (R && R[S.ending]) || (R && R.good) || R;
+    return S.rank ? Object.assign({}, r, { stars: 5 - reviewScore() }) : r;
   }
   function afterReunion() {
     // 再会の曲を止め、口コミの画面が出てきたら、タイトルからの曲（ロビーの曲）を流す（Ver.6.9 のあとで。blackout が次の画面を描くのは 1600ミリ秒後）
@@ -1693,10 +1825,14 @@
     return "";
   }
   // pop：カードを1枚ずつ出す（振り返りをはじめて出したとき。Ver.6.9 のあとで）
-  function dexPage(pop) {
+  // カードの並び（振り返りと、調査メモの防災の知識で使う。game-b）
+  // thisPlay：今回の回で見つけた手がかりのカードだけを出す（1ページの形の調査メモ・振り返り。ほかの回で集めたカードは「？」のまま。game-b）
+  function dexCards(pop, thisPlay, hint) {
     const X = K.dex();
     const C = T.reflection.cards || {};
-    const cards = (X.slots || [])
+    // game-b：このシナリオで手に入る枠だけを出す（ほかのシナリオの分・中身のない枠は、今はまだ出さない）
+    return (X.slots || [])
+      .filter((k) => k && C[k])
       .map((k) => {
         const own = k && C[k];
         // 1枚ずつ、少しずつ遅らせて出す。集めたカードが出るときは音も（K.playSe の delay）
@@ -1706,16 +1842,22 @@
           if (found && T.sounds.dexPop) K.playSe(T.sounds.dexPop, 0.7, t);
           return ` class="dex-pop" style="--pop:${t}ms"`;
         };
-        if (!own || !K.dexHas(k)) return `<li${popAt()}><span class="dex-card locked" role="img" aria-label="${esc(X.locked)}"><span class="dex-q" aria-hidden="true">？</span></span></li>`;
+        if (thisPlay && hint && !hasClue(own.clue))
+          return `<li${popAt()}><button type="button" class="dex-card locked hint" data-act="refHint" data-arg="${esc(own.clue)}" aria-label="${esc(T.reflection.hint.aria)}"><span class="dex-q" aria-hidden="true">？</span></button></li>`;
+        if (thisPlay ? !hasClue(own.clue) : !K.dexHas(k)) return `<li${popAt()}><span class="dex-card locked" role="img" aria-label="${esc(X.locked)}"><span class="dex-q" aria-hidden="true">？</span></span></li>`;
         const isNew = (S.dexNew || []).includes(k);
         return `<li${popAt(true)}><button type="button" class="dex-card" data-act="dexOpen" data-arg="${esc(k)}" aria-label="${esc(own.name)}">
             <span class="dex-art">${dexArt(k)}</span>${isNew ? `<span class="dex-new">${esc(X.newMark)}</span>` : ""}</button></li>`;
       })
       .join("");
+  }
+  function dexPage(pop) {
+    const X = K.dex();
+    const cards = dexCards(pop);
     return `<section class="reflect dex-section">
         <div class="notebook">
-          ${X.tab ? `<div class="nb-tabs"><span class="nb-tab on" style="--tc:#f4cfd2">${esc(X.tab)}</span></div>` : ""}
-          <div class="nb-paper dex-paper" style="--tc:#f4cfd2">
+          ${X.tab ? `<div class="nb-tabs"><span class="nb-tab on" style="--tc:#c9eeec">${esc(X.tab)}</span></div>` : ""}
+          <div class="nb-paper dex-paper" style="--tc:#c9eeec">
             ${X.lead ? `<p class="dex-lead">${esc(X.lead)}</p>` : ""}
             <ul class="dex-grid">${cards}</ul>
           </div>
@@ -1723,7 +1865,8 @@
       </section>`;
   }
   // カードを押したとき：くわしい説明
-  function dexDetail(k) {
+  // ret：「もどる」で戻る画面（調査メモから開いたとき。なければ振り返り）
+  function dexDetail(k, ret) {
     const R = T.reflection;
     const X = K.dex();
     const card = R.cards[k];
@@ -1744,12 +1887,31 @@
         ${card.nearby && R.nearby && window.NearbyShelters ? `<section class="reflect ns-section"><h3>${esc(R.nearby.title)}</h3><div class="ns-root"></div></section>` : ""}`,
       footer: `<div class="row"><button class="btn primary" data-act="dexBack" data-autofocus>${esc(X.back)}</button></div>`,
     });
-    K.actions.dexBack = () => reflection(k);
+    K.actions.dexBack = ret || (() => reflection(k));
     // あなたの近くの避難場所・避難所（Ver.6.7〜。Ver.6.7 のあとで災害ごとに、避難場所のカードの中に）
     const nsRoot = document.querySelector("#screen .ns-root");
     if (nsRoot) window.NearbyShelters.mount(nsRoot, R.nearby);
   }
 
+  // 振り返りのヒント（game-b）：見落とした手がかりを押すと、その写真を出して、手がかりのあった場所を光らせる
+  function refHint(id) {
+    const H = T.reflection.hint;
+    const c = T.clues[id];
+    const p = c && PHOTOS[c.photo - 1];
+    const spot = p && p.clues.find((x) => x.id === id);
+    if (!spot) return;
+    logScene("refHint:" + id);
+    K.render({
+      scene: T.scenes.reflection,
+      bg: "paper",
+      body: `<div class="ref-hint-view">
+          <p class="ref-hint-lead">${esc(fill(H.lead, { n: "①②③④⑤"[p.id - 1] }))}</p>
+          <div class="ref-hint-photo">${photoSvg(p)}<span class="ref-hint-ring" style="left:${spot.x}%;top:${spot.y}%;width:${spot.w}%;height:${spot.h}%" aria-hidden="true"></span></div>
+        </div>`,
+      footer: `<div class="row"><button class="btn primary" data-act="refBack" data-autofocus>${esc(H.back)}</button></div>`,
+    });
+    K.actions.refBack = () => reflection("hint");
+  }
   // from：カードのくわしい説明から戻ったときのカード（そのカードが見えるところまでスクロールする）
   function reflection(from) {
     logScene("reflection");
@@ -1760,12 +1922,17 @@
     const R = T.reflection;
     // 前のバージョンで見つけた手がかりも、カードに入れておく
     S.clues.forEach(dexCollect);
+    // game-b（試し）：防災メモのところに、本編の調査メモのノートを置く。はじめは「防災の知識」のタブを開き、ほかのタブも見られる
+    const first = typeof from !== "string";
+    U.memoRef = true; // 調査メモのノートを、振り返りの形（見落としは空の行）で出す
+    if (R.memoNotebook && first) U.memoTab = "kinds";
+    const dexHtml = R.memoNotebook === "page" ? `<section class="reflect dex-section ts-ref-memo ts-ref-page">${refPage(first ? { i: 0 } : null, !!R.hint)}</section>` : R.memoNotebook ? `<section class="reflect dex-section ts-ref-memo">${memoContent(first && U.memoTab === "kinds" ? { i: 0 } : null)}</section>` : dexPage(first ? { i: 0 } : null);
     K.render({
       scene: T.scenes.reflection,
       bg: "paper",
       body: `
-        <h2 class="reflect-title">${esc(R.title)}</h2>
-        ${dexPage(typeof from === "string" ? null : { i: 0 })}
+        ${R.showTitle ? `<h2 class="reflect-title">${esc(R.title)}</h2>` : R.pageTitle ? `<h2 class="reflect-title">${esc(R.pageTitle)}</h2>` : ""}
+        ${dexHtml}
         <section class="reflect"><h3>${esc(R.linksTitle)}</h3>
           <ul class="ts-links">${R.links.map((l) => `<li><a href="${esc(l.url)}" target="_blank" rel="noopener noreferrer">${esc(l.label)}</a></li>`).join("")}</ul>
         </section>
@@ -1775,6 +1942,12 @@
     });
     K.actions.toMenu = K.scenarioMenu; // 依頼一覧へ（口コミの星がカードに出る。Ver.6.7 のあとで）
     K.actions.dexOpen = (k) => dexDetail(k);
+    K.actions.refHint = (id) => refHint(id);
+    K.actions.memoTab = (t) => {
+      U.memoTab = t;
+      if (!swapNotebook()) reflection("tab");
+    };
+
     if (typeof from === "string") {
       const el = document.querySelector(`#screen .dex-card[data-arg="${from}"]`);
       if (el) el.scrollIntoView({ block: "center" });
@@ -1937,18 +2110,41 @@
       ${pictoInner(kind)}<rect y="102" width="100" height="26" fill="${GREEN}"/><rect x="18" y="112" width="64" height="6" rx="3" fill="#fff" opacity=".85"/></g>`;
   }
   // 海抜表示（その地点の地面の高さ）。景色の中と、拡大表示で共通。
-  // Ver.6.3 のあとで、ユーザーの用意した海抜表示の絵（assets/signs/elev.png。168×296。元は「7.2」）の数字だけを青で消して、value を白い字で書く。
-  // 幅100の座標で、高さは 296×100/168 ≒ 176
-  const PLATE_H = (296 * 100) / 168;
-  function plateInner(value) {
-    return `<g transform="scale(${100 / 168})">
-      <image href="assets/signs/elev.png" width="168" height="296"/>
-      <rect x="15" y="184" width="103" height="74" fill="#006095"/>
-      <text x="18" y="253" font-family="Arial, Helvetica, sans-serif" font-size="${String(value).length > 3 ? 70 : 90}" font-weight="bold" fill="#fff" textLength="${String(value).length > 3 ? 97 : 93}" lengthAdjust="spacingAndGlyphs">${esc(value)}</text>
+  // 海抜表示（game-b：ユーザーの見本〈実際の電柱の「津波注意／ここの地盤は 海抜 ○m」の札〉に合わせた白い札。幅 100×高さ PLATE_H）
+  // 上に津波注意の図記号（assets/signs/tsunami-warn.png。ユーザーの絵）と「津波注意」、青い地に「ここの地盤は 海抜 ○m」、下に町の名前
+  const PLATE_H = 150;
+  const PLATE_BLUE = "#1f5f86";
+  const PLATE_FONT = "'Hiragino Sans','Hiragino Kaku Gothic ProN','Noto Sans JP','Yu Gothic',sans-serif";
+  function plateBoard(value, icon) {
+    const v = String(value);
+    const vw = v.length > 3 ? 46 : 38; // 数字の幅
+    const ruby = (x, y, t, fill) => `<text x="${x}" y="${y}" font-size="3.6" font-weight="700" fill="${fill}" text-anchor="middle">${t}</text>`;
+    return `<g font-family="${PLATE_FONT}">
+      <rect x="0.6" y="0.6" width="98.8" height="${PLATE_H - 1.2}" rx="9" fill="#fff" stroke="#b9b9b9" stroke-width="1.2"/>
+      ${icon ? `<image href="assets/signs/tsunami-warn.png" x="5" y="11.5" width="19" height="17.4"/>` : ""}
+      ${ruby(33.5, 11.5, "つ", "#111")}${ruby(45, 11.5, "なみ", "#111")}${ruby(62, 11.5, "ちゅう", "#111")}${ruby(83, 11.5, "い", "#111")}
+      <text x="26" y="28" font-size="17" font-weight="800" fill="#111" textLength="69" lengthAdjust="spacingAndGlyphs">津波注意</text>
+      <text x="26" y="35.5" font-size="6.2" font-weight="600" fill="#111" textLength="69" lengthAdjust="spacingAndGlyphs">Tsunami Hazard Zone</text>
+      <rect x="5" y="40" width="90" height="76" rx="6" fill="${PLATE_BLUE}"/>
+      ${ruby(48, 47.5, "じ ばん", "#fff")}
+      <text x="12" y="57" font-size="9.4" font-weight="700" fill="#fff" textLength="62" lengthAdjust="spacingAndGlyphs">ここの地盤は</text>
+      ${ruby(19.5, 74, "かい ばつ", "#fff")}
+      <text x="9" y="90" font-size="12.5" font-weight="700" fill="#fff" textLength="22" lengthAdjust="spacingAndGlyphs">海抜</text>
+      <text x="33" y="92" font-family="Arial, Helvetica, sans-serif" font-size="33" font-weight="bold" fill="#fff" textLength="${vw}" lengthAdjust="spacingAndGlyphs">${esc(v)}</text>
+      <text x="${34 + vw}" y="92" font-family="Arial, Helvetica, sans-serif" font-size="20" font-weight="bold" fill="#fff">m</text>
+      <text x="50" y="108" font-size="7" font-weight="600" fill="#fff" text-anchor="middle" textLength="56" lengthAdjust="spacingAndGlyphs">Above Sea Level</text>
+      ${ruby(50, 127, "はな もり まち", PLATE_BLUE)}
+      <text x="50" y="140" font-size="12" font-weight="800" fill="${PLATE_BLUE}" text-anchor="middle">${esc(T.plateTown || "花守町")}</text>
     </g>`;
   }
+  function plateInner(value) {
+    return plateBoard(value, true);
+  }
   function plateFigure(value) {
-    return `<svg viewBox="-2 -2 104 ${PLATE_H + 4}" role="img" aria-label="海抜 ${esc(value)}m の表示"><g>${plateInner(value)}</g></svg>`;
+    // 強調の枠（game-b）：上＝津波注意、下＝海抜 ○m。ふだんは隠し、.ts-plate-big に hl-top・hl-bottom をつけると出る
+    return `<svg viewBox="-2 -2 104 ${PLATE_H + 4}" role="img" aria-label="海抜 ${esc(value)}m の表示"><g>${plateInner(value)}</g>
+      <rect class="plate-hl plate-hl-top" x="2" y="3" width="96" height="35.5" rx="5"/>
+      <rect class="plate-hl plate-hl-bottom" x="6.5" y="64" width="87" height="33" rx="5"/></svg>`;
   }
   function plateInScene(value, x, y, w) {
     return `<g transform="translate(${x} ${y}) scale(${w / 100})">${plateInner(value)}</g>`;
@@ -2056,6 +2252,13 @@
       g.removeAttribute("data-persp-wait");
       g.innerHTML = `<image href="${url}" x="${a.x}" y="${a.y}" width="${a.w}" height="${a.h}" preserveAspectRatio="none"/>`;
     });
+    document.querySelectorAll("[data-guide-wait]").forEach((g) => {
+      const a = JSON.parse(g.getAttribute("data-guide-wait"));
+      const url = guideBlend(a.dir, a.arc, a.squeeze);
+      if (!url) return;
+      g.removeAttribute("data-guide-wait");
+      g.innerHTML = plateImgTag(url, a);
+    });
     document.querySelectorAll("[data-plate-wait]").forEach((g) => {
       const a = JSON.parse(g.getAttribute("data-plate-wait"));
       const url = plateBlend(a.value, a.taper);
@@ -2122,31 +2325,27 @@
   function plateBlend(value, taper) {
     const key = ["plate", value, taper].join("|");
     if (PERSP_CACHE[key]) return PERSP_CACHE[key];
-    const base = persImg("elev.png");
-    if (!base) return null;
-    const S = 4;
-    const W = 168 * S;
-    const H = 296 * S;
+    // 札の絵（plateBoard の SVG を画像にしたもの）と、津波注意の図記号を重ねて描く
+    const icon = persImg("tsunami-warn.png");
+    const svgKey = "board|" + value;
+    if (!persImgs[svgKey]) {
+      const im = new Image();
+      im.onload = () => perspRetry();
+      im.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 ${PLATE_H}" width="400" height="${PLATE_H * 4}">${plateBoard(value, false)}</svg>`);
+      persImgs[svgKey] = im;
+    }
+    const board = persImgs[svgKey];
+    if (!icon || !board.complete || !board.naturalWidth) return null;
+    const S = 6;
+    const W = 100 * S;
+    const H = PLATE_H * S;
     const flat = document.createElement("canvas");
     flat.width = W;
     flat.height = H;
     const c = flat.getContext("2d");
     c.scale(S, S);
-    c.drawImage(base, 0, 0, 168, 296);
-    c.fillStyle = "#006095";
-    c.fillRect(15, 184, 103, 74);
-    const v = String(value);
-    const fs = v.length > 3 ? 70 : 90;
-    const tw = v.length > 3 ? 97 : 93;
-    c.font = `bold ${fs}px Arial, Helvetica, sans-serif`;
-    c.fillStyle = "#fff";
-    c.textBaseline = "alphabetic";
-    const mw = c.measureText(v).width || tw;
-    c.save();
-    c.translate(18, 253);
-    c.scale(tw / mw, 1);
-    c.fillText(v, 0, 0);
-    c.restore();
+    c.drawImage(board, 0, 0, 100, PLATE_H);
+    c.drawImage(icon, 5, 11.5, 19, 17.4);
     // 下を細く＋縁のがたつき（1行ずつ幅を変えて描く）
     const out = document.createElement("canvas");
     out.width = W;
@@ -2190,6 +2389,112 @@
     o.globalCompositeOperation = "source-over";
     return (PERSP_CACHE[key] = out.toDataURL("image/png"));
   }
+  // 縦長の誘導標識を写真の絵になじませる（game-b。海抜表示の plateBlend と同じ考え方）。canvas に描いてから、
+  // ・電柱に巻きついて見えるように、横を円柱に貼ったように詰め（端ほど詰まる）、全体の横幅を squeeze 倍に
+  // ・下の辺を弧に（まん中ほど下へ。arc：標識の高さに対する、まん中の下がりの割合）
+  // ・左右の縁のがたつき・電柱の丸みの陰・紙のざらつき・少し落ちついた色
+  // 返す絵の大きさは 幅 260×squeeze・高さ GUIDE_V_H×(1+arc) の割合
+  function guideBlend(dir, arc, squeeze) {
+    const key = ["guide", dir, arc, squeeze, T.guideSign.dist].join("|");
+    if (PERSP_CACHE[key]) return PERSP_CACHE[key];
+    const picImg = persImg("guide-bldg-right.png");
+    if (!picImg) return null;
+    const S = 3;
+    const W = 260 * S;
+    const H = GUIDE_V_H * S;
+    // 平らな標識（guideVertical と同じ配置）
+    const flat = document.createElement("canvas");
+    flat.width = W;
+    flat.height = H;
+    const c = flat.getContext("2d");
+    c.scale(S, S);
+    const rr = (x, y, w, h, r) => {
+      c.beginPath();
+      c.moveTo(x + r, y);
+      c.arcTo(x + w, y, x + w, y + h, r);
+      c.arcTo(x + w, y + h, x, y + h, r);
+      c.arcTo(x, y + h, x, y, r);
+      c.arcTo(x, y, x + w, y, r);
+      c.closePath();
+    };
+    c.fillStyle = "#bbb";
+    rr(0, 0, 260, GUIDE_V_H, 8);
+    c.fill();
+    c.fillStyle = "#fff";
+    rr(1, 1, 258, GUIDE_V_H - 2, 7);
+    c.fill();
+    c.save();
+    if (dir === "right") {
+      c.translate(260, 0);
+      c.scale(-1, 1);
+    }
+    c.fillStyle = "#2f6f58";
+    c.fill(new Path2D("M20 100 L105 18 H142 L74 84 H240 V116 H74 L142 182 H105 Z"));
+    c.restore();
+    const G = T.guideSign;
+    if (G.dist) {
+      c.font = "900 74px Arial, Helvetica, sans-serif";
+      c.fillStyle = "#1d1d1d";
+      const tw = Math.min(220, G.dist.length * 44);
+      const mw = c.measureText(G.dist).width || tw;
+      c.save();
+      c.translate(130 - tw / 2, 272);
+      c.scale(tw / mw, 1);
+      c.fillText(G.dist, 0, 0);
+      c.restore();
+    }
+    c.fillStyle = "#fff";
+    c.fillRect(10, 308, 240, 242);
+    c.strokeStyle = "#555";
+    c.lineWidth = 3;
+    c.strokeRect(10, 308, 240, 242);
+    c.drawImage(picImg, 0, 0, picImg.naturalWidth * (222 / 444), picImg.naturalHeight, 20, 318, 220, 222);
+    // 円柱に貼ったように横を詰め、下を弧に（1列ずつ描く）
+    const OW = Math.round(W * squeeze);
+    const OH = Math.round(H * (1 + arc));
+    const out = document.createElement("canvas");
+    out.width = OW;
+    out.height = OH;
+    const o = out.getContext("2d");
+    const SPAN = 1.1; // 円柱の見えている角度の半分（ラジアン）。大きいほど端が詰まる
+    let seed = 11;
+    const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    for (let u = 0; u < OW; u++) {
+      const t = (u + 0.5) / OW * 2 - 1; // -1〜1（出す絵の横の位置）
+      const src = Math.asin(Math.max(-1, Math.min(1, t * Math.sin(SPAN)))) / SPAN; // 元の標識の横の位置（-1〜1）
+      const sx = Math.min(W - 1, Math.max(0, Math.floor(((src + 1) / 2) * W)));
+      const drop = H * arc * (1 - t * t); // 下の辺の下がり（まん中ほど大きい）
+      const top = H * arc * 0.25 * (1 - t * t); // 上の辺も少しだけ同じ向きに
+      o.drawImage(flat, sx, 0, 1, H, u, top, 1, H + drop - top);
+    }
+    // 縁のがたつき（左右の端を少し削る）
+    o.globalCompositeOperation = "destination-out";
+    for (let y = 0; y < OH; y += 6) {
+      o.fillRect(0, y, rnd() * 1.4 * S, 6);
+      o.fillRect(OW - rnd() * 1.4 * S, y, 2 * S, 6);
+    }
+    // 色を少し落ちつかせ、電柱の丸みの陰、紙のざらつき
+    o.globalCompositeOperation = "source-atop";
+    o.fillStyle = "rgba(120,120,120,.12)";
+    o.fillRect(0, 0, OW, OH);
+    const g = o.createLinearGradient(0, 0, OW, 0);
+    g.addColorStop(0, "rgba(0,0,0,.38)");
+    g.addColorStop(0.22, "rgba(0,0,0,.08)");
+    g.addColorStop(0.55, "rgba(255,255,255,.06)");
+    g.addColorStop(0.8, "rgba(0,0,0,.1)");
+    g.addColorStop(1, "rgba(0,0,0,.4)");
+    o.fillStyle = g;
+    o.fillRect(0, 0, OW, OH);
+    for (let i = 0; i < (OW * OH) / 40; i++) {
+      const px = rnd() * OW;
+      const py = rnd() * OH;
+      const d = rnd();
+      o.fillStyle = d < 0.5 ? `rgba(0,0,0,${0.08 + d * 0.12})` : `rgba(255,255,255,${0.05 + (d - 0.5) * 0.15})`;
+      o.fillRect(px, py, S * (0.6 + rnd()), S * (0.6 + rnd()));
+    }
+    o.globalCompositeOperation = "source-over";
+    return (PERSP_CACHE[key] = out.toDataURL("image/png"));
+  }
   const plateImgTag = (url, a) => `<image href="${url}" x="${a.x}" y="${a.y}" width="${a.w}" height="${a.h}" preserveAspectRatio="none"/>`;
   /* ---------- SNSの写真（縦長 360×640）。画像があれば画像＋重ねる絵 ---------- */
   function photoOverlay(p) {
@@ -2219,14 +2524,14 @@
       let inner = plateInScene(pl.value, X(pl.x), Y(pl.y), X(pl.w));
       let wait = "";
       if (pl.taper != null) {
-        const a = { value: pl.value, taper: pl.taper, x: X(pl.x), y: Y(pl.y), w: X(pl.w), h: (X(pl.w) * 296) / 168 };
+        const a = { value: pl.value, taper: pl.taper, x: X(pl.x), y: Y(pl.y), w: X(pl.w), h: (X(pl.w) * PLATE_H) / 100 };
         const url = plateBlend(a.value, a.taper);
         if (url) inner = plateImgTag(url, a);
         else wait = ` data-plate-wait='${JSON.stringify(a)}'`;
       }
       // rot：少し傾ける（度。プラスで右〈時計回り〉。電柱の絵の傾きに合わせる）
       const pw = X(pl.w);
-      const rot = pl.rot ? ` transform="rotate(${pl.rot} ${X(pl.x) + pw / 2} ${Y(pl.y) + (pw * 296) / 168 / 2})"` : "";
+      const rot = pl.rot ? ` transform="rotate(${pl.rot} ${X(pl.x) + pw / 2} ${Y(pl.y) + (pw * PLATE_H) / 100 / 2})"` : "";
       s += `<g${rot}><g data-ov="plate"${wait}>${inner}</g></g>`;
     }
     if (o.guide && o.guide.board) {
@@ -2236,6 +2541,15 @@
       const gh = (gw * guideH(GDIR())) / 260;
       s += `<g data-ov="guide"><rect x="${X(g.x)}" y="${Y(g.y)}" width="${X(g.w)}" height="${Y(g.h)}" rx="4" fill="#f2f1ec" stroke="#c9c6bd" stroke-width="1.5"/>`;
       s += guideInScene(GDIR(), X(g.x) + (X(g.w) - gw) / 2, Y(g.y) + (Y(g.h) - gh) / 2, gw) + `</g>`;
+    } else if (o.guide && o.guide.blend && guideV() && GDIR() !== "up") {
+      // 絵になじませる（game-b）：blend = { arc, squeeze } で、下を弧に・横幅を詰め、電柱の丸みの陰とざらつきをつけた絵を重ねる（まん中の位置は今までと同じ）
+      const g = o.guide;
+      const bl = g.blend;
+      const sq = bl.squeeze || 1;
+      const w = X(g.w) * sq;
+      const a = { dir: GDIR(), arc: bl.arc || 0, squeeze: sq, x: X(g.x) + (X(g.w) - w) / 2, y: Y(g.y), w, h: ((X(g.w) * GUIDE_V_H) / 260) * (1 + (bl.arc || 0)) };
+      const url = guideBlend(a.dir, a.arc, a.squeeze);
+      s += url ? `<g data-ov="guide">${plateImgTag(url, a)}</g>` : `<g data-ov="guide" data-guide-wait='${JSON.stringify(a)}'>${guideInScene(GDIR(), X(g.x), Y(g.y), X(g.w))}</g>`;
     } else if (o.guide) s += `<g data-ov="guide">${guideInScene(GDIR(), X(o.guide.x), Y(o.guide.y), X(o.guide.w))}</g>`;
     return s;
   }
@@ -2304,6 +2618,10 @@
   }
   function sceneArt(key, kOrKoki) {
     return `${ART_HEAD}${sceneInner(key, key === "fac" ? kOrKoki : null, key === "bench" ? kOrKoki : false)}</svg>`;
+  }
+  // 道Bを進んだ先の背景（game-b）：濃い緑のベタ塗り（一度、森の木を描いたが、ユーザーの指示でベタ塗りに）
+  function forestArt() {
+    return `${ART_HEAD}<rect x="-20" y="-50" width="400" height="740" fill="#1f3d2b"/></svg>`;
   }
   // 画像を使っているかで場面の名前を変え、画像が後から読み込まれても描き直されるようにする
   function setScene(key, art, list) {

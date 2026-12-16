@@ -19,7 +19,7 @@ window.GAME_DATA = {
     title: "雨の日の観光プランナー",
     subtitle: "エピソード：土砂災害",
     scenarioId: "landslide", // 将来：flood（洪水）／tsunami（津波）
-    version: "B1.3", // game-b（もう1パターン）の番号。Ver.7.0 から分けて B1.0 から数える
+    version: "B1.4", // game-b（もう1パターン）の番号。Ver.7.0 から分けて B1.0 から数える
     town: "花守町",
     inn: "花守荘",
     disclaimer:
@@ -28,7 +28,7 @@ window.GAME_DATA = {
 
   characters: {
     // portrait：立ち絵の画像パス（未完成のあいだは null → 仮の立ち絵を表示）
-    me: { name: "わたし", color: "#4a7bd0", icon: "私", portrait: null },
+    me: { name: "わたし", color: "#4a9468", icon: "私", portrait: null }, // game-b：吹き出しの色を青 #4a7bd0 から緑 #4a9468 に（ユーザーの指示）
     think: { name: "わたし（心の声）", color: "#4a7bd0", icon: "" },
     // 母の立ち絵は assets/chara/mom.png を置くと表示される（ないあいだは仮の立ち絵。Ver.4.3〜）
     mom: {
@@ -368,7 +368,7 @@ window.GAME_DATA = {
     lead: "ほかにも、2人の話や町の情報を調べてみよう！",
     retryLead: "何か見落としていたのかな……。もう一度、資料を確認してみよう。",
     hint: "気になる場所をタップして調べよう",
-    nav: { map: "マップ", memo: "調査メモ", plan: "プラン作成へ" },
+    nav: { map: "マップ", memo: "メモ", plan: "プラン作成へ" },
     // 最初の調査のチュートリアル（パンフレット → 詳細 → 調査メモ → 自由探索）。主人公の心の声で案内する
     tutorial: {
       // マップの説明（Ver.3.7〜。パンフレットの前）
@@ -983,6 +983,8 @@ window.GAME_DATA = {
 
   /* ---------- 振り返り（全エンディング共通） ---------- */
   reflection: {
+    // game-b：いちばん上を「今回の調査メモ」の1ページに（津波編と同じ形）。消すと今までの「今回あなたが調べたこと」の形
+    memoPage: { title: "今回の調査メモ", bosai: "防災の手がかり", guest: "お客様の希望", spots: "プランに入れた観光地" },
     title: "今回の旅で知っておきたいこと",
     sections: [
       {
