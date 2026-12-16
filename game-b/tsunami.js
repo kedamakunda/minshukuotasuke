@@ -1880,7 +1880,7 @@
         ${secs
           .map((s) => {
             let fig = "";
-            if (s.visual) fig = signPlates(s.visual, s.hz ? "big" : "pair", s.hz ? answerHz() : null);
+            if (s.visual) fig = signPlates(s.visual, s.hz ? "big" : "pair", s.hz ? answerHz() : null, s.hz ? T.facilities[T.answer].name : null); // 災害の種類の表つきの標識には、施設の名前も（game-b）
             return `<section class="reflect"><h3>${esc(s.head)}</h3>${fig}${s.body.map((p) => `<p>${esc(p)}</p>`).join("")}</section>`;
           })
           .join("")}
@@ -2076,17 +2076,18 @@
     const ng = T.hazards.filter((h) => !hz.includes(h.id)).map((h) => h.name);
     return `${s.name}（${ng.length ? ng.join("・") + "は×" : "すべて○"}）`;
   }
-  function signFigure(kind, small, hz) {
+  // place：標識のいちばん下に書く施設の名前（game-b：振り返りだけ。本物の標識のように、線の下に施設名）
+  function signFigure(kind, small, hz, place) {
     const s = T.signs[kind];
     const table = kind === "area" && hz ? hzTable(hz) : "";
-    return `<figure class="ts-sign ${small ? "small" : ""} ${table ? "with-hz" : ""}" role="img" aria-label="${esc(s.name)}の標識（${esc(s.desc)}${hz && kind === "area" ? "。" + esc(hzLabel(hz)) : ""}）">
+    return `<figure class="ts-sign ${small ? "small" : ""} ${table ? "with-hz" : ""}${place ? " with-place" : ""}" role="img" aria-label="${esc(s.name)}の標識（${esc(s.desc)}${hz && kind === "area" ? "。" + esc(hzLabel(hz)) : ""}${place ? "。" + esc(place) : ""}）">
         <span class="ts-sign-main"><svg viewBox="0 0 100 100" aria-hidden="true">${pictoInner(kind)}</svg>
-        <figcaption><b>${esc(s.name)}</b><small>${esc(s.en)}</small></figcaption></span>${table}
+        <figcaption><b>${esc(s.name)}</b><small>${esc(s.en)}</small></figcaption></span>${table}${place ? `<span class="ts-sign-place">${esc(place)}</span>` : ""}
       </figure>`;
   }
-  // hz：避難場所の標識に付ける「対応する災害」（省くと表なし）
-  function signPlates(kinds, size, hz) {
-    return `<span class="ts-signs ${size || ""}">${kinds.map((s) => signFigure(s, false, size === "mini" ? null : hz)).join("")}</span>`;
+  // hz：避難場所の標識に付ける「対応する災害」（省くと表なし）。place：施設の名前（省くと出さない）
+  function signPlates(kinds, size, hz, place) {
+    return `<span class="ts-signs ${size || ""}">${kinds.map((s) => signFigure(s, false, size === "mini" ? null : hz, place)).join("")}</span>`;
   }
   const answerHz = () => T.facilities[T.answer].emergency;
   // 景色の中の小さな標識（図記号＋名称の帯。小さいので文字は読めない）

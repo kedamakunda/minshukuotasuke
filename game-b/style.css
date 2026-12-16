@@ -2456,3 +2456,5 @@ body.idle-guide .hot:not(.tut-lock), body.idle-guide #screen .phone-device:not(.
 .talk-screen.ts-sign-talk .talk-extra:has(.ts-guide-zoom) .ts-sign-zoom { align-items: center; }
 .talk-screen.ts-sign-talk.choice-screen .choice-list { position: absolute; left: 10px; right: 10px; bottom: calc(100% + 10px); margin: 0; z-index: 3; }
 .talk-screen.ts-sign-talk .ts-guide-zoom svg.guide-v { height: 100%; max-height: 360px; }
+/* game-b：振り返りの「災害の種類で指定が違う」の避難場所の標識に、本物の標識のように線の下に施設の名前を書く（tsunami.js の signFigure の place） */
+.ts-sign .ts-sign-place { display: block; width: 100%; margin-top: 6px; padding-top: 6px; border-top: 2px solid #1d1d1d; text-align: center; font-size: var(--fs-l); font-weight: 700; color: #1d1d1d; letter-spacing: .08em; }
