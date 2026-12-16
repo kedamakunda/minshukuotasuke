@@ -2593,7 +2593,12 @@
 
   function sceneInner(key, k, koki) {
     const file = sceneFile(key, k);
-    const img = K.hasImage(file) ? `<image href="${esc(file)}" x="0" y="-50" width="360" height="740" preserveAspectRatio="xMidYMid slice"/>` : "";
+    // 背景の画像を少し拡大するときは backgrounds の zoom（倍率）と focus（拡大のまん中。枠に対する％）（game-b。再会の場面の背景）
+    const bz = (BGD[key] && BGD[key].zoom) || 1;
+    const bf = (BGD[key] && BGD[key].focus) || { x: 50, y: 50 };
+    const bx = AX(bf.x) * (1 - bz);
+    const by = AY(bf.y) - (AY(bf.y) + 50) * bz;
+    const img = K.hasImage(file) ? `<image href="${esc(file)}" x="${bx}" y="${by}" width="${360 * bz}" height="${740 * bz}" preserveAspectRatio="xMidYMid slice"/>` : "";
     let art = "";
     let over = "";
     if (key === "fork") {

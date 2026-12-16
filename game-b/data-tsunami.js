@@ -840,7 +840,7 @@ window.TSUNAMI_DATA = {
   backgrounds: {
     dir: "assets/tsunami/",
     fork: { file: "fork.jpg", guide: { x: 58, y: 31, w: 34 } },
-    bench: { file: "bench.jpg", koki: { x: 46, y: 46, w: 9 } },
+    bench: { file: "bench.jpg", koki: { x: 46, y: 46, w: 9 }, zoom: 1.30, focus: { x: 50, y: 60 } }, // game-b：ユーザーの新しい絵（公園のベンチ）を少し拡大
     arrive: { file: "arrive.jpg" }, // 浜通り公民館に着いた場面（写真②の場所。Ver.6.6 のあとで）
   },
 

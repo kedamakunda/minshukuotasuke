@@ -2445,3 +2445,14 @@ body.idle-guide .hot:not(.tut-lock), body.idle-guide #screen .phone-device:not(.
 /* game-b：半分の星（口コミ・依頼一覧のカード）。灰色の星の上に、左半分だけ色のついた星を重ねる */
 .star-half { position: relative; display: inline-block; font-style: normal; color: #d9d9d9; }
 .star-half::before { content: "★"; position: absolute; left: 0; top: 0; width: .5em; overflow: hidden; color: #e7a516; }
+
+/* game-b：標識の拡大と一緒に出す会話（.ts-sign-talk）は、標識を吹き出しより上の空きに収める（スマホのブラウザでは 48vh が見えている高さより大きくなり、
+   吹き出しが画面の外へ押し出されていたため）。標識は空きの高さいっぱい（最大360px）にし、選ぶ画面の選択肢は標識に重ねて吹き出しのすぐ上に出す
+   （選ぶ画面と会話の画面で標識の大きさと位置は変わらない） */
+.talk-screen.ts-sign-talk .content { position: relative; flex: 1 1 auto; min-height: 0; overflow: hidden; }
+.talk-screen.ts-sign-talk .talk-extra { position: absolute; inset: 14px 10px 8px; padding-top: 0; }
+.talk-screen.ts-sign-talk .ts-sign-zoom { height: 100%; max-height: none; align-items: flex-start; }
+.talk-screen.ts-sign-talk .ts-sign-zoom .ts-sign-flat { height: 100%; max-height: 360px; }
+.talk-screen.ts-sign-talk .talk-extra:has(.ts-guide-zoom) .ts-sign-zoom { align-items: center; }
+.talk-screen.ts-sign-talk.choice-screen .choice-list { position: absolute; left: 10px; right: 10px; bottom: calc(100% + 10px); margin: 0; z-index: 3; }
+.talk-screen.ts-sign-talk .ts-guide-zoom svg.guide-v { height: 100%; max-height: 360px; }
