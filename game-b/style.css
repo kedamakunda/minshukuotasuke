@@ -2275,9 +2275,9 @@ body.idle-guide .hot:not(.tut-lock), body.idle-guide #screen .phone-device:not(.
 .memo-view .notebook { margin: 0 auto; max-width: 100%; }
 .memo-view .nb-paper { min-height: 0; overflow: hidden; }
 .memo-view .nb-paper [hidden] { display: none !important; }
-.memo-view .nb-pager { position: absolute; left: 0; right: 0; bottom: 8px; display: flex; align-items: center; justify-content: center; gap: 14px; font-size: var(--fs-xs); color: #666; line-height: 1; }
-.memo-view .nb-pg { width: 30px; height: 26px; border-radius: 999px; border: 2px solid var(--tc); background: #fff; color: #555; font: inherit; font-size: var(--fs-l); font-weight: bold; line-height: 1; cursor: pointer; }
-.memo-view .nb-pg:disabled { opacity: .3; cursor: default; }
+.memo-view .nb-pager, .plan-view .plan-center .nb-pager { position: absolute; left: 0; right: 0; bottom: 8px; display: flex; align-items: center; justify-content: center; gap: 14px; font-size: var(--fs-xs); color: #666; line-height: 1; }
+.memo-view .nb-pg, .plan-view .plan-center .nb-pg { width: 30px; height: 26px; border-radius: 999px; border: 2px solid var(--tc); background: #fff; color: #555; font: inherit; font-size: var(--fs-l); font-weight: bold; line-height: 1; cursor: pointer; }
+.memo-view .nb-pg:disabled, .plan-view .plan-center .nb-pg:disabled { opacity: .3; cursor: default; }
 
 /* 同じ画面の中で描き直すときは、出てくる動きをつけない（game-b で。script.js の exploreRender の again。押すたびにチカチカしないように） */
 .screen.re-render .phone-frame, .screen.re-render.doc-view .content > *, .screen.re-render .notebook, .screen.re-render .ex-scroll, .screen.re-render .content > * { animation: none !important; }
@@ -2458,3 +2458,14 @@ body.idle-guide .hot:not(.tut-lock), body.idle-guide #screen .phone-device:not(.
 .talk-screen.ts-sign-talk .ts-guide-zoom svg.guide-v { height: 100%; max-height: 360px; }
 /* game-b：振り返りの「災害の種類で指定が違う」の避難場所の標識に、本物の標識のように線の下に施設の名前を書く（tsunami.js の signFigure の place） */
 .ts-sign .ts-sign-place { display: block; width: 100%; margin-top: 6px; padding-top: 6px; border-top: 2px solid #1d1d1d; text-align: center; font-size: var(--fs-l); font-weight: 700; color: #1d1d1d; letter-spacing: .08em; }
+/* game-b：土砂災害編の調査メモは、タブ・開け閉めで中身だけを書き替える（script.js の swapMemo）。そのとき出てくる動きをつけない */
+.notebook.no-anim, .notebook.no-anim * { animation: none !important; }
+/* game-b：土砂災害編のマップで、前兆の資料を見たあと青葉峠の上に出す注意の印（data.js の mapLayout.passWarn） */
+.mp-place.mp-warn { font-size: max(14px, 4.6cqw); font-weight: normal; line-height: 1; filter: drop-shadow(0 1px 1px rgba(0,0,0,.35)); }
+/* game-b：プランの画面の「‹ 探索に戻る」は、左上の角丸の四角のボタン */
+.plan-back { display: block; width: fit-content; margin-right: auto; padding: 6px 14px; border-radius: 10px; border: 1.5px solid #cfc6b4; background: #fff; color: #3a3a3a; font: inherit; font-size: var(--fs-s); font-weight: bold; line-height: 1.4; box-shadow: 0 2px 5px rgba(0,0,0,.12); cursor: pointer; }
+.plan-back:active { transform: translateY(1px); box-shadow: 0 1px 2px rgba(0,0,0,.12); }
+/* game-b：プランの画面の中の調査メモも、ロビーの調査メモと同じ A判の縦横比で固定し、入りきらない分はページをめくる（script.js の layoutMemo） */
+.plan-view .plan-center .notebook { margin: 0 auto; max-width: 100%; }
+.plan-view .plan-center .nb-paper { min-height: 0; overflow: hidden; }
+.plan-view .plan-center .nb-paper [hidden] { display: none !important; }

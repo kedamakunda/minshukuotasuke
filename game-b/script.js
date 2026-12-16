@@ -245,7 +245,7 @@
   /* --- 営業時間アイコン --- */
   function hoursIcons(hours, label) {
     return `<span class="hours">${label ? `<span class="hours-label">${esc(label)}</span>` : ""}${SLOT_KEYS.map(
-      (s) => `<span class="h ${hours.includes(s) ? "on" : "off"}" title="${esc(SLOTS[s].label)}${hours.includes(s) ? "：営業" : "：時間外"}"><span aria-hidden="true">${SLOTS[s].icon}</span>${esc(SLOTS[s].label)}</span>`
+      (s) => `<span class="h ${hours.includes(s) ? "on" : "off"}" title="${esc(SLOTS[s].label)}${hours.includes(s) ? "：営業" : "：時間外"}">${SLOTS[s].icon ? `<span aria-hidden="true">${SLOTS[s].icon}</span>` : ""}${esc(SLOTS[s].label)}</span>`
     ).join("")}</span>`;
   }
 
@@ -2445,7 +2445,7 @@
       <div class="wx-strip">${W.strip.map(day).join("")}</div>
       <p class="wx-h">${esc(W.dayLabel)}</p>
       <div class="wx-slots">${W.forecast
-        .map((f) => `<div class="wday"><span class="d-label">${SLOTS[f.slot].icon} ${esc(SLOTS[f.slot].label)}</span><span class="d-icon" aria-hidden="true">${f.icon}</span><span class="d-w">${esc(f.weather)}</span></div>`)
+        .map((f) => `<div class="wday"><span class="d-label">${slotIcon(f.slot)}${esc(SLOTS[f.slot].label)}</span><span class="d-icon" aria-hidden="true">${f.icon}</span><span class="d-w">${esc(f.weather)}</span></div>`)
         .join("")}</div>
       <p class="wx-note">${esc(W.recent)}</p>
       <p class="wx-note warn">${esc(W.outlook)}</p>
@@ -2577,8 +2577,9 @@
   // 調査メモの紙を A判の縦横比（1:√2）で固定し、入りきらない分は次のページへ（game-b で。土砂災害編の調査メモの画面だけ）
   const MEMO_RATIO = Math.SQRT2;
   function layoutMemo() {
-    const paper = screenEl.querySelector(".memo-view .nb-paper");
-    const ex = screenEl.querySelector(".memo-view .ex-scroll");
+    // ロビーから開く調査メモの画面と、プランの画面の中の調査メモ（game-b：プランの画面のメモも同じ縦横比に。ユーザーの指示）
+    const paper = screenEl.querySelector(".memo-view .nb-paper, .plan-view .plan-center .nb-paper");
+    const ex = screenEl.querySelector(".memo-view .ex-scroll, .plan-view .plan-center");
     if (!paper || !ex) return;
     const nb = paper.parentElement;
     nb.style.width = "";
@@ -2586,7 +2587,9 @@
     // 大きさ：横幅いっぱいか、下の端までの高さに収まるほうに合わせる
     const fullW = nb.getBoundingClientRect().width;
     const availH = ex.getBoundingClientRect().bottom - paper.getBoundingClientRect().top - 10;
-    const w = Math.max(160, Math.min(fullW, availH / MEMO_RATIO));
+    // プランの画面の中では、下が切れてもよいので横幅いっぱいに大きく出す（game-b：ユーザーの指示。切れた分はスクロールで見られる）
+    const inPlan = !!paper.closest(".plan-view");
+    const w = inPlan ? fullW : Math.max(160, Math.min(fullW, availH / MEMO_RATIO));
     nb.style.width = w + "px";
     paper.style.height = w * MEMO_RATIO + "px";
     // ページ分け：中身を上から順に、紙の高さに入るところまでで区切る。長いまとまりは箇条書きの1行ごとに分ける（見出しは最初の1行と一緒に）
@@ -2644,12 +2647,30 @@
     actions.memoTab = (t) => {
       ui.memoTab = t;
       ui.memoPage = 0;
-      rerender();
+      swapMemo(rerender);
     };
     actions.acc = (id) => {
       ui.memoOpen[id] = !ui.memoOpen[id];
-      rerender();
+      swapMemo(rerender);
     };
+  }
+  // 調査メモの中身だけを書き替える（game-b：押すたびに画面ごと描き直すと点滅して見えたため）。
+  // ノートの紙はそのまま残し、タブと紙の中身だけを入れ替える。チュートリアルのあいだは今までどおり描き直す
+  function swapMemo(rerender) {
+    const nb = screenEl.querySelector(".notebook");
+    if (!nb || tutStep() !== "done") return rerender();
+    const tmp = document.createElement("div");
+    tmp.innerHTML = memoPanel();
+    const fresh = tmp.querySelector(".notebook");
+    if (!fresh) return rerender();
+    const scroller = nb.querySelector(".nb-paper");
+    const top = scroller ? scroller.scrollTop : 0;
+    nb.replaceChildren(...fresh.childNodes);
+    Array.from(fresh.attributes).forEach((a) => nb.setAttribute(a.name, a.value));
+    nb.classList.add("no-anim");
+    const paper = nb.querySelector(".nb-paper");
+    if (paper) paper.scrollTop = top;
+    layoutMemo();
   }
 
   function openMemo() {
@@ -2677,6 +2698,8 @@
   /* ---------------- マップ（観光マップ・ハザードマップ） ---------------- */
   // Ver.3.3〜：背景画像（mapLayout.image）の上に、ピン・ラベルを HTML で重ねる。
   // 位置は背景画像の px を ％ にして置くので、地図を縮小してもずれない。ピンとラベルのどちらを押しても同じ観光地を選ぶ
+  // 朝・昼・夕の絵文字（game-b では空。空なら何も出さない）
+  const slotIcon = (s) => (SLOTS[s].icon ? SLOTS[s].icon + " " : "");
   function mapSvg(mode, opts) {
     opts = opts || {};
     const L = D.mapLayout;
@@ -2717,7 +2740,7 @@
       <img class="mp-bg" src="${esc(L.image)}" alt="" decoding="async">
       ${zones}
       ${roadLabels}
-      <span class="mp-place pass" style="${at(L.pass)}">${esc(L.pass.label)}</span>
+      <span class="mp-place pass" style="${at(L.pass)}">${esc(L.pass.label)}</span>${L.passWarn && ["notice_signs", "aoba_sound"].some((f) => gameState.knownFacts.includes(f)) ? `<span class="mp-place mp-warn" style="${at(L.passWarn)}" role="img" aria-label="注意">${esc(L.passWarn.label)}</span>` : ""}
       <span class="mp-place station" style="${at(L.station)}">${esc(L.station.label)}</span>
       <span class="mp-place inn" style="${at(L.inn)}">${esc(L.inn.label)}</span>
       ${shelters}
@@ -2866,7 +2889,7 @@
       const id = plan[s];
       const breakfast = s === "morning" && knows("breakfast");
       return `<button class="slot2 ${active === s ? "active" : ""} ${id ? "filled" : ""}" data-act="slot" data-arg="${s}" aria-pressed="${active === s}">
-          <span class="s-label">${SLOTS[s].icon} ${esc(SLOTS[s].label)}</span>
+          <span class="s-label">${slotIcon(s)}${esc(SLOTS[s].label)}</span>
           <span class="s-val">${id ? esc(SPOTS[id].name) : esc(B.empty)}</span>
           ${breakfast ? `<span class="s-note">🍚 ${esc(B.breakfastNote)}</span>` : ""}
         </button>`;
@@ -2904,9 +2927,10 @@
       bg: "paper",
       cls: "plan-view",
       keepScroll: same,
+      topLeft: `<button class="plan-back" data-act="toLobby">${esc(B.toLobby)}</button>`, // game-b：「探索に戻る」は左上の角丸の四角のボタンに（ユーザーの指示）
       body: `
         <div class="plan-row">
-          <div class="plan-row-head"><span>${esc(B.planLabel)}</span><button class="link-mini" data-act="toLobby">${esc(B.toLobby)}</button></div>
+          <div class="plan-row-head"><span>${esc(B.planLabel)}</span></div>
           <div class="slots3">${SLOT_KEYS.map(slotBtn).join("")}</div>
           <p class="plan-hint">${esc(count >= J.basic.count ? B.ready : retry ? B.retryLead : B.howTo)}</p>
         </div>
@@ -2958,6 +2982,7 @@
     };
     bindMemo(board);
     bindMapTabs(board);
+    if (ui.planMemo) layoutMemo(); // 調査メモの紙を A判の縦横比に（game-b）
     actions.toLobby = () => {
       ui.mapPin = null;
       backToLobby();
@@ -3035,7 +3060,7 @@
   function planSummary(p) {
     return `<div class="plan-summary">
         ${planEntries(p)
-          .map(([s, id]) => `<div><span class="slot-label">${SLOTS[s].icon} ${esc(SLOTS[s].label)}</span>${spotCard(id)}</div>`)
+          .map(([s, id]) => `<div><span class="slot-label">${slotIcon(s)}${esc(SLOTS[s].label)}</span>${spotCard(id)}</div>`)
           .join("")}
       </div>`;
   }
