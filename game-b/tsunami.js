@@ -2161,7 +2161,7 @@
   const guideH = (dir) => (dir === "up" ? 100 : guideV() ? GUIDE_V_H : GUIDE_IMG_H);
   function guideVertical(dir) {
     const G = T.guideSign;
-    const C = "#2f6f58"; // 標識の絵の緑
+    const C = "#0ca15e"; // 標識の絵の緑（game-b：図記号の絵を JIS の絵にしたので、その緑にそろえた。それまでは #2f6f58）
     // 矢印（左向き。右のときは左右を反転）
     const arrow = `<path d="M20 100 L105 18 H142 L74 84 H240 V116 H74 L142 182 H105 Z" fill="${C}"${dir === "right" ? ` transform="translate(260 0) scale(-1 1)"` : ""}/>`;
     const dist = G.dist ? `<text x="130" y="272" text-anchor="middle" font-size="74" font-weight="900" fill="#1d1d1d" font-family="Arial, Helvetica, sans-serif" textLength="${Math.min(220, G.dist.length * 44)}" lengthAdjust="spacingAndGlyphs">${esc(G.dist)}</text>` : "";
@@ -2428,7 +2428,7 @@
       c.translate(260, 0);
       c.scale(-1, 1);
     }
-    c.fillStyle = "#2f6f58";
+    c.fillStyle = "#0ca15e"; // 図記号の絵の緑にそろえる（game-b）
     c.fill(new Path2D("M20 100 L105 18 H142 L74 84 H240 V116 H74 L142 182 H105 Z"));
     c.restore();
     const G = T.guideSign;
