@@ -1633,7 +1633,7 @@
     const cut = lines.findIndex((l) => !(l[2] && l[2].noKoki));
     const segs = [
       { cast: ["wataru"], lines: lines.slice(0, Math.max(0, cut)) },
-      { cast: ["wataru", "koki"], lines: lines.slice(Math.max(0, cut)) },
+      { cast: ["koki", "wataru"], lines: lines.slice(Math.max(0, cut)) }, // game-b：コウキが左、ワタルが右
     ].filter((g) => g.lines.length);
     talkSegments(segs, T.later ? afterReunion : endCard, { scene: T.scenes.ending, bg: "town" });
   }

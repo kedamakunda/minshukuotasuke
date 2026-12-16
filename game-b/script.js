@@ -662,7 +662,22 @@
       // bgm: "on" で、タイトルからの曲（止めたところの続き）に戻す
       if (lineOpt && lineOpt.bgm === "on") bgm.on();
       // この行で効果音を1回鳴らす（[話す人, 文章, { se: "音のファイル" }]。ドアの開け閉めなど。Ver.5.2〜）
-      if (lineOpt && lineOpt.se) bgm.se(lineOpt.se);
+      if (lineOpt && lineOpt.se) {
+        const a = bgm.se(lineOpt.se, lineOpt.seVolume);
+        // seMs：長い音を、鳴らしはじめて何ミリ秒かで少しずつ小さくして止める（game-b。地鳴りの音など）
+        if (a && lineOpt.seMs > 0) {
+          setTimeout(() => {
+            const v0 = a.volume, t0 = Date.now(), FADE = 800;
+            const tick = () => {
+              const k = Math.min(1, (Date.now() - t0) / FADE);
+              try { a.volume = Math.max(0, v0 * (1 - k)); } catch (e) {}
+              if (k < 1) requestAnimationFrame(tick); else a.pause();
+            };
+            tick();
+            setTimeout(() => a.pause(), FADE + 100); // スマホ（iPhone）は音量を変えられないので、時間で必ず止める
+          }, lineOpt.seMs);
+        }
+      }
       const ch = CHARS[who];
       const speaking = who === "think" ? "me" : who;
       // { face: "happy" } の行は、話している人をその表情の絵にする（Ver.5.5〜）
@@ -920,6 +935,24 @@
   }
   // 口コミの星（Ver.6.7 のあとで）：依頼ごとに、いちばん多かった星の数を覚えて、依頼一覧のカードに出す。「はじめから」で消す
   const STARS_KEY = "amePlanner.reviewStars";
+  // 始めたことのある依頼（game-b。依頼一覧の「NEW」を、一度始めたら出さないため。「はじめから」で消す）
+  const PLAYED_KEY = "amePlanner.played";
+  function playedList() {
+    try {
+      const v = JSON.parse(localStorage.getItem(PLAYED_KEY) || "[]");
+      return Array.isArray(v) ? v : [];
+    } catch (err) {
+      return [];
+    }
+  }
+  function markPlayed(id) {
+    const v = playedList();
+    if (!id || v.includes(id)) return;
+    v.push(id);
+    try {
+      localStorage.setItem(PLAYED_KEY, JSON.stringify(v));
+    } catch (err) {}
+  }
   function starsMap() {
     try {
       const v = JSON.parse(localStorage.getItem(STARS_KEY) || "{}");
@@ -1257,7 +1290,7 @@
   }
   // 名前・一人称・はじめの物語を見た記録・終えた依頼の記録・3シナリオの行動ログを消す
   function resetAllRecords() {
-    const keys = [NAME_KEY, FP_KEY, INTRO_KEY, CLEAR_KEY, LOG_KEY, DEX_KEY, STARS_KEY];
+    const keys = [NAME_KEY, FP_KEY, INTRO_KEY, CLEAR_KEY, LOG_KEY, DEX_KEY, STARS_KEY, PLAYED_KEY];
     [window.FLOOD_DATA, window.TSUNAMI_DATA].forEach((d) => d && d.meta && d.meta.logKey && keys.push(d.meta.logKey));
     keys.forEach((k) => {
       try {
@@ -1280,12 +1313,19 @@
   }
   // 依頼一覧の、依頼者の顔（立ち絵の顔のまわりを丸く切り抜く。Ver.4.9〜）
   function caseFaces(faces) {
-    const one = (f) => {
-      const k = 3.0; // 顔の幅が丸の大きさに合うくらいの拡大
-      const h = (k * 2000) / 1200; // 立ち絵は 1200×2000
-      return `<span class="case-face"><img src="${esc(f.src)}" alt="" style="width:calc(var(--s) * ${k});left:calc(var(--s) * ${(0.5 - (f.x / 100) * k).toFixed(3)});top:calc(var(--s) * ${(0.5 - (f.y / 100) * h).toFixed(3)})"></span>`;
+    // 丸の地の色（game-b）：その人の吹き出しの色（characters.○○.color。土砂災害編は data.js、津波編は data-tsunami.js）
+    const colorOf = (f) => {
+      const c = (f.who && (D.characters[f.who] || ((window.TSUNAMI_DATA || {}).characters || {})[f.who])) || null;
+      return c && c.color ? c.color : "";
     };
-    return `<span class="case-faces n${faces.length}" aria-hidden="true">${faces.map(one).join("")}</span>`;
+    const one = (f) => {
+      const k = f.k || 3.0; // 顔の幅が丸の大きさに合うくらいの拡大（game-b：顔ごとに k で変えられる。大きいほど顔が大きく写る）
+      const h = (k * 2000) / 1200; // 立ち絵は 1200×2000
+      const fc = colorOf(f);
+      return `<span class="case-face"${fc ? ` style="--fc:${esc(fc)}"` : ""}><img src="${esc(f.src)}" alt="" style="width:calc(var(--s) * ${k});left:calc(var(--s) * ${(0.5 - (f.x / 100) * k).toFixed(3)});top:calc(var(--s) * ${(0.5 - (f.y / 100) * h).toFixed(3)})"></span>`;
+    };
+    const fc2 = faces[1] ? colorOf(faces[1]) : ""; // 2人分のときの右の丸の地は、うしろの丸で描くため（style.css の .case-faces.n2）
+    return `<span class="case-faces n${faces.length}"${fc2 ? ` style="--fc2:${esc(fc2)}"` : ""} aria-hidden="true">${faces.map(one).join("")}</span>`;
   }
   function scenarioMenu() {
     resetTop();
@@ -1306,13 +1346,17 @@
                 const lock = soon || locked(c);
                 const prev = lock && !soon ? G.scenarios.find((x) => x.id === c.after) : null;
                 // 災害の種類（津波・土砂災害など）は、その依頼を終えるまで出さない（Ver.4.9〜）
-                const dis = isCleared(c.id) ? c.disaster : "";
+                // game-b：最後（口コミの星）まで進んだときだけ出す。それまでは「NEW」
+                const dis = starsMap()[c.id] ? c.disaster : "";
                 const head = dis || c.tag ? `<span class="case-dis">${esc(dis)}${c.tag ? `<span class="case-tag">${esc(c.tag)}</span>` : ""}</span>` : "";
                 return `<button class="case-card${lock ? " locked" : ""}" ${lock ? "disabled" : `data-act="pick" data-arg="${esc(c.id)}"`} ${i === 0 ? "data-autofocus" : ""}>
                   ${lock || !(c.faces && c.faces.length) ? `<span class="case-no">${lock ? "🔒" : esc(c.no)}</span>` : caseFaces(c.faces)}
                   <span class="case-body">${head}
                   <b class="case-title">${esc(c.title)}</b>${
                     !lock && starsMap()[c.id] ? `<span class="case-stars${starsFresh === c.id ? " fresh" : ""}" role="img" aria-label="${esc((G.starsLabel || "").replace("{n}", starsMap()[c.id]))}">${"★".repeat(starsMap()[c.id])}<span>${"★".repeat(5 - starsMap()[c.id])}</span></span>` : ""
+                  }${
+                    // まだ一度も始めていない依頼は、星のところに「NEW」（game-b。始めたけれど最後まで進んでいないときは、NEW も星も出さない）
+                    !lock && G.newLabel && !starsMap()[c.id] && !playedList().includes(c.id) && !isCleared(c.id) ? `<span class="case-new">${esc(G.newLabel)}</span>` : ""
                   }${
                     lock && !soon ? `<span class="case-lock">${esc(G.lockedNote.replace("{title}", prev ? prev.title : ""))}</span>` : ""
                   }</span>
@@ -1325,6 +1369,7 @@
       footer: `<p class="disclaimer">${esc(G.disclaimer)}</p><p class="ver">ver ${esc(D.meta.version)}</p>`,
     });
     actions.pick = (id) => {
+      markPlayed(id);
       if (id === D.meta.scenarioId) return startGame();
       const sc = (window.InnScenarios || {})[id];
       if (sc) sc.start();
@@ -1369,6 +1414,7 @@
       markIntroSeen();
       // 最初の依頼（scenarios.js の firstScenario。Ver.4.5〜は津波編）へ
       const first = G.firstScenario;
+      markPlayed(first);
       if (first === D.meta.scenarioId) return scene1();
       const sc = (window.InnScenarios || {})[first];
       if (sc) sc.start();
@@ -1506,8 +1552,47 @@
   // 上にミッションの見出し、その下に遊び方を数ページ。ミッションの希望の一覧（D.mission.items）は表示しない。
   function missionScreen() {
     ui.howSeen = false; // 遊び方を最後のページまで見たか（Ver.5.5〜）
-    howtoScreen(0);
+    if (D.howto.off || !D.howto.steps.length) missionCard();
+    else howtoScreen(0);
     bgm.se((window.INN_GAME || {}).missionSe); // 依頼開始のカードが出たときの音（Ver.5.5〜。scenarios.js の missionSe）
+  }
+
+  // 本日のおしごとのカード（game-b）：津波編と同じ形。見出し（依頼の題）とあらすじだけのカードと、そのすぐ下の「調査をはじめる」。
+  // 押すとオレンジの塗りに変わり、0.5秒見せてから画面全体を1秒かけて白くし、白いあいだにロビーを描いて0.5秒で晴らす（津波編の whiteOut と同じ）
+  function missionCard() {
+    const M = D.mission;
+    render({
+      scene: D.scenes.s1,
+      bg: "lobby-dim",
+      cls: "howto-screen",
+      body: `<div class="ts-mission-wrap"><div class="mission big ts-mission">
+          <span class="mission-tag">${esc(M.tag)}</span>
+          <p class="mission-title">${esc(M.title)}</p>
+          ${M.lead ? `<p class="mission-lead">${esc(M.lead)}</p>` : ""}
+        </div>
+        <button class="btn primary ts-mission-go" data-act="howStart" data-autofocus>${esc(D.howto.start)}</button></div>`,
+    });
+    actions.howStart = () => {
+      const btn = document.querySelector("#screen .ts-mission-go");
+      if (!btn || btn.classList.contains("pressed")) return;
+      btn.classList.add("pressed");
+      setTimeout(() => {
+        const app = document.getElementById("app");
+        const reduce = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
+        if (!app || reduce) return lobby();
+        const f = document.createElement("div");
+        f.className = "ts-fade ts-white";
+        f.setAttribute("aria-hidden", "true");
+        app.appendChild(f);
+        void f.offsetWidth;
+        f.classList.add("in");
+        setTimeout(() => {
+          lobby();
+          f.classList.add("out");
+          setTimeout(() => f.remove(), 600);
+        }, 1000);
+      }, 500);
+    };
   }
 
   function howtoScreen(i) {

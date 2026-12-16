@@ -19,7 +19,7 @@ window.GAME_DATA = {
     title: "雨の日の観光プランナー",
     subtitle: "エピソード：土砂災害",
     scenarioId: "landslide", // 将来：flood（洪水）／tsunami（津波）
-    version: "B1.2", // game-b（もう1パターン）の番号。Ver.7.0 から分けて B1.0 から数える
+    version: "B1.3", // game-b（もう1パターン）の番号。Ver.7.0 から分けて B1.0 から数える
     town: "花守町",
     inn: "花守荘",
     disclaimer:
@@ -32,13 +32,13 @@ window.GAME_DATA = {
     think: { name: "わたし（心の声）", color: "#4a7bd0", icon: "" },
     // 母の立ち絵は assets/chara/mom.png を置くと表示される（ないあいだは仮の立ち絵。Ver.4.3〜）
     mom: {
-      name: "ハハ", color: "#d07a4a", icon: "ハ", portrait: "assets/chara/mom.png",
+      name: "お母さん", color: "#d07a4a", icon: "母", portrait: "assets/chara/mom.png",
       faces: { sad: "assets/chara/mom-sad.png", happy: "assets/chara/mom-happy.png" }, // 表情（Ver.5.8〜）：困った顔・笑顔
       adjustLandslide: {}, // 土砂災害編ではミサキ・ユイと同じ大きさ・位置（共通の値）に（game-b で、ユーザーの指示で。script.js の inLandslide）
       adjust: { scale: 1.2, y: 26 }, // ワタル・コウキと同じ大きさ・位置に（game-b で、ユーザーの指示で 1.2 倍にし、少し下げた〈y：共通は 22.4〉。絵は同じ縮尺）
     },
     misaki: {
-      name: "ミサキ", color: "#3f9a6b", icon: "ミ", portrait: "assets/chara/misaki.png",
+      name: "ミサキ", color: "#d6a21c", icon: "ミ", portrait: "assets/chara/misaki.png",
       // 表情（Ver.5.5〜）：会話の行の3つ目に { face: "sad" } などと書くと、その行だけこの絵になる
       faces: { sad: "assets/chara/misaki-sad.png", happy: "assets/chara/misaki-happy.png" },
     },
@@ -324,7 +324,8 @@ window.GAME_DATA = {
   ],
   mission: {
     tag: "本日のおしごと", // Ver.5.5〜（それまでは「MISSION」。津波編とそろえた）
-    title: "2人の希望に合う、明日の観光プランを作ろう！",
+    title: "雨の日の観光プランナー", // game-b：津波編と同じく、依頼の題に（それまでは「2人の希望に合う、明日の観光プランを作ろう！」）
+    lead: "2人の希望に合う、\n明日の観光プランを作ろう！", // 見出しの下のひとこと（game-b。空にすると出さない）
     // items と button は Ver.3.6 から画面に出していない（ミッションは遊び方の上に見出しだけ表示）。残しておく
     items: [
       { label: "ミサキ", text: "自然を楽しみたい" },
@@ -356,6 +357,7 @@ window.GAME_DATA = {
     back: "もどる",
     next: "次へ",
     start: "調査をはじめる",
+    off: true, // game-b：遊び方のページを出さず、津波編と同じ見出し・あらすじだけのカードにする（ユーザーの指示。steps は残す）
   },
 
   /* ---------- ② 資料調査（ロビー探索） ---------- */
@@ -735,7 +737,7 @@ window.GAME_DATA = {
       ["sys", "ロビーに戻ると、玄関の戸が開く音がした。", { se: "assets/se/引き戸を開ける2.mp3" }], // 戸を開ける音（Ver.5.2〜）
       ["neighbor", "ごめんください。いやあ、よく降るねえ"],
       ["mom", "あら、こんにちは。雨の中どうしたんですか？"],
-      ["neighbor", "さっき青葉峠のあたりを通ったらね、山の中から、ゴーッていう聞いたことのない音がしたんだよ"],
+      ["neighbor", "さっき青葉峠のあたりを通ったらね、山の中から、ゴーッていう聞いたことのない音がしたんだよ", { se: "assets/se/zinari.mp3", seMs: 6000 }], // 地鳴りの音（game-b。約76秒の音なので6秒で小さくして止める）
       ["neighbor", "なんだか気味が悪くてねえ。お客さんが来てるなら、伝えておこうと思って"],
     ],
     prompt: "なんて返そう？",

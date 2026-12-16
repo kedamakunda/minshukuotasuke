@@ -36,6 +36,7 @@ window.INN_GAME = {
     back: "防災ページにもどる",
     slots: ["tsunami:elev", "tsunami:guide", "tsunami:area", null, null, null],
   },
+  newLabel: "NEW", // まだ遊んでいない依頼のカードで、星のところに出す札（game-b。空にすると出さない）
   starsLabel: "口コミ 5点中{n}点", // 依頼一覧のカードに出す、口コミの星の読み上げ（Ver.6.7 のあとで）
   // 口コミの星がふえて依頼一覧に戻ったとき、星が光るのに合わせて鳴らす音と、出てから鳴らすまで（ミリ秒）（Ver.6.9 のあとで）
   starsSe: "assets/se/Onoma-Sparkle10-1(Short).mp3",
@@ -86,8 +87,11 @@ window.INN_GAME = {
       no: "1",
       disaster: "津波",
       title: "港町の待ち合わせ",
-      // 依頼一覧で番号の代わりに出す依頼者の顔（Ver.4.9〜）。x・y は顔の中心（立ち絵の画像に対する％）
-      faces: [{ src: "assets/chara/wataru.png", x: 50, y: 10 }],
+      // 依頼一覧で番号の代わりに出す依頼者の顔（Ver.4.9〜）。x・y は顔の中心（立ち絵の画像に対する％。x を大きくすると顔が左へ、y を大きくすると顔が上へ動く）。k は写す大きさ（書かなければ 3。game-b）。who は話者ID（丸の地をその人の吹き出しの色の淡い色にする。game-b）
+      faces: [
+        { who: "koki", src: "assets/chara/kouki.png", x: 45, y: 10, k: 2.5 }, // game-b：コウキも横に（位置は仮。SNSの投稿者アイコンの顔のまん中と同じ）
+        { who: "wataru", src: "assets/chara/wataru.png", x: 53, y: 12, k: 2.5},
+      ],
       text: "お客さんの友人が、居場所を言う前に電話が切れてしまいました。SNSの写真を手がかりに探します。",
     },
     {
@@ -96,8 +100,8 @@ window.INN_GAME = {
       disaster: "土砂災害",
       title: "雨の日の観光プランナー",
       faces: [
-        { src: "assets/chara/misaki.png", x: 46, y: 12 },
-        { src: "assets/chara/yui.png", x: 50, y: 10 },
+        { who: "misaki", src: "assets/chara/misaki.png", x: 48, y: 12, k: 2.5},
+        { who: "yui", src: "assets/chara/yui.png",x: 48, y: 12, k: 2.5 },
       ],
       text: "雨が続く町で、2人のお客さんに合う明日の観光プランを考えます。",
       after: "tsunami",
