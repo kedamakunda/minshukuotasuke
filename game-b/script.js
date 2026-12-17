@@ -347,7 +347,7 @@
         h.figures
           ? `<button class="hot hot-figures ${h.cls || ""}" data-act="hot" data-arg="${h.id}" aria-label="${esc(h.label)}" style="left:${h.x}%;top:${h.y}%;width:${h.w}%;--fig-gap:${h.gap || 0}%">
                 ${h.figures.map((src) => `<img src="${esc(src)}" alt="" decoding="sync" draggable="false">`).join("")}</button>`
-          : `<button class="hot ${h.cls || ""}" data-act="hot" data-arg="${h.id}" style="left:${h.x}%;top:${h.y}%;--ax:${h.ax === undefined ? 0.5 : h.ax}">
+          : `<button class="hot ${h.cls || ""}${h.w && h.h ? " hot-box" : ""}" data-act="hot" data-arg="${h.id}" aria-label="${esc(h.label)}" style="left:${h.x}%;top:${h.y}%;--ax:${h.ax === undefined ? 0.5 : h.ax}${h.w && h.h ? `;width:${h.w}%;height:${h.h}%` : ""}">
                 <span class="hot-ring" aria-hidden="true"></span><span class="hot-label">${esc(h.label)}</span><span class="hot-check" aria-hidden="true">✓</span></button>`
       )
       .join("");
@@ -506,11 +506,22 @@
     }
   }
 
+  // どの画面でも同じ動きをする操作（game-b）。画面ごとの actions になければこちらを使う
+  const commonActs = {
+    // 地図の青葉峠の ⚠️：押すと「土砂災害の前兆現象が確認された」をそばに出す・もう一度で隠す（描き直さない）
+    passWarn: () => {
+      const btn = screenEl.querySelector(".mp-warn");
+      const pop = screenEl.querySelector(".mp-warn-pop");
+      if (!btn || !pop) return;
+      pop.hidden = !pop.hidden;
+      btn.setAttribute("aria-expanded", String(!pop.hidden));
+    },
+  };
   // クリック／タップの共通処理（背景レイヤーの調べられる場所も含む）
   app.addEventListener("click", (e) => {
     const el = e.target.closest("[data-act]");
     if (!el || el.disabled || el.getAttribute("aria-disabled") === "true") return;
-    const fn = actions[el.dataset.act];
+    const fn = actions[el.dataset.act] || commonActs[el.dataset.act];
     if (fn) {
       e.preventDefault();
       fn(el.dataset.arg);
@@ -678,6 +689,8 @@
           }, lineOpt.seMs);
         }
       }
+      // se2：同じ行で、もう1つ効果音を重ねて鳴らす（game-b。地鳴りに木が倒れる音を混ぜるなど）。se2Delay ミリ秒遅らせる
+      if (lineOpt && lineOpt.se2) bgm.se(lineOpt.se2, lineOpt.se2Volume, lineOpt.se2Delay || 0);
       const ch = CHARS[who];
       const speaking = who === "think" ? "me" : who;
       // { face: "happy" } の行は、話している人をその表情の絵にする（Ver.5.5〜）
@@ -1979,7 +1992,7 @@
     logScene("visitor");
     recordOpen("visitor");
     const V = D.visitor;
-    const opts = { scene: sceneName(), bg: "lobby", cast: ["mom"] }; // game-b：おじいさんの姿は出さない（声だけ。ユーザーの指示）
+    const opts = { scene: sceneName(), bg: "lobby", cast: [] }; // game-b：おじいさんの姿は出さない（声だけ）。返事を選ぶ画面とそのあとの会話は、お母さんも出さない（ユーザーの指示）
     dialogue(V.lines, () =>
       choiceScreen(V.prompt, V.choices, (c) => {
         gameState.visitorChoice = c.id;
@@ -2047,6 +2060,12 @@
     if (id === "notice") return openNotice();
     if (id === "ledger") return openLedger();
     if (id === "guests") return openTalk();
+    if (id === "window") return windowTalk();
+  }
+  // 窓を調べたときの短い会話（game-b：ユーザーの指示。お母さんは声だけで、姿は出さない）
+  function windowTalk() {
+    recordOpen("window");
+    dialogue(D.lobby.windowLines, () => lobby(), { scene: sceneName(), bg: "lobby", cast: [] });
   }
 
   function backToLobby() {
@@ -2118,7 +2137,7 @@
       // 見開きを横長にしたので、短い紹介文（brief）は一覧に出さず詳細ページだけに出す（Ver.3.6〜）
       return `<button class="guide-item" data-act="detail" data-arg="${id}">
           <span class="gi-name">${esc(s.name)}</span>
-          ${hoursIcons(s.hours, s.hoursLabel)}
+          ${hoursIcons(s.hours) /* game-b：一覧では「参拝」などの札を出さない（ユーザーの指示） */}
         </button>`;
     };
     // 1ページに4か所ずつ（見開きで8か所）。足りない分は空いた枠にして、どちらのページも4段に均等に並べる（game-b で、ユーザーの指示で。それまでは半分ずつ）
@@ -2530,6 +2549,7 @@
     const M = D.memo;
     const tab = ui.memoTab;
     let content = "";
+    let hint = "";
     if (tab === "guest") {
       content = M.groups
         .map((g) => {
@@ -2538,8 +2558,7 @@
           return `<section class="memo-sec"><h4>${g.who === "both" ? "" : avatar(g.who) + " "}${esc(g.label)}</h4><ul class="memo-ul">${items.map(([, w]) => `<li>${esc(w.text)}</li>`).join("")}</ul></section>`;
         })
         .join("");
-      const hidden = Object.keys(D.wishes).some((id) => !knows(id));
-      content += `<p class="memo-foot">${esc(M.plan)}${hidden ? `<br>${esc(M.hiddenHint)}` : ""}</p>`;
+      // game-b：遊び方の文（M.plan）は出さない。ヒントはノートの左下の「ヒント」のボタンで出す（ユーザーの指示）
     } else if (tab === "spots") {
       const rows = Object.keys(SPOTS)
         .map((id) => {
@@ -2548,7 +2567,7 @@
           const openRow = !!ui.memoOpen[id];
           return `<section class="memo-acc ${openRow ? "open" : ""}">
               <button class="acc-head" data-act="acc" data-arg="${id}" aria-expanded="${openRow}"><span>${esc(SPOTS[id].name)}</span><span class="acc-n">${facts.length}件 ${openRow ? "▲" : "▼"}</span></button>
-              ${openRow ? `<ul class="memo-ul">${facts.map((f) => `<li>${esc(spotFactText(f))}</li>`).join("")}</ul>` : ""}
+              ${openRow ? `<ul class="memo-ul">${facts.map((f) => (f.endsWith(":hours") ? memoHours(id) : `<li>${esc(spotFactText(f))}</li>`)).join("")}</ul>` : ""}
             </section>`;
         })
         .join("");
@@ -2563,7 +2582,44 @@
         .join("");
       content = rows || `<p class="memo-empty">${esc(M.otherEmpty)}</p>`;
     }
-    return notebook(M.tabs, tab, content);
+    // 「ヒント」のボタン（どのタブにも。チュートリアルのあいだは出さない）
+    let hintHtml = "";
+    if (M.hints && tutStep() === "done") {
+      const h = memoHint(tab);
+      hintHtml = `<button class="memo-hint-btn" data-act="memoHint" aria-expanded="false"><img src="assets/ui/hint.svg" alt="" aria-hidden="true">${esc(M.hintBtn || "ヒント")}</button><div class="memo-hint-pop" hidden><p>${esc(h.text)}</p>${h.done ? `<button class="memo-hint-go" data-act="navPlan">${esc(M.hints.go)}</button>` : ""}</div>`;
+    }
+    return notebook(M.tabs, tab, content).replace(/<\/div>\s*$/, hintHtml + "</div>");
+  }
+  // 調査メモの「ヒント」のひとこと（game-b）。タブごとに、まだ集めていない情報の取り方を1つ返す
+  function memoMissing(tab) {
+    const H = D.memo.hints;
+    const has = (f) => gameState.knownFacts.includes(f);
+    const spotAll = (id, kind) => {
+      const s = SPOTS[id];
+      if (kind === "review") return D.reviews.memo && D.reviews.memo[id] ? [`${id}:review`] : [];
+      return [`${id}:hours`, `${id}:brief`, ...s.detail.map((_, i) => `${id}:detail:${i}`), ...(s.activities || []).map((_, i) => `${id}:act:${i}`)];
+    };
+    const lacks = {
+      talk: () => Object.keys(D.wishes).some((id) => id !== "breakfast" && !knows(id)),
+      breakfast: () => !knows("breakfast"),
+      pamphlet: () => Object.keys(SPOTS).some((id) => spotAll(id).some((f) => !has(f))),
+      review: () => Object.keys(SPOTS).some((id) => spotAll(id, "review").some((f) => !has(f))),
+      weather: () => !has("weather_tomorrow"),
+    };
+    return (H[tab] || []).find((x) => (lacks[x.need] ? lacks[x.need]() : !has(x.need)));
+  }
+  function memoHint(tab) {
+    const H = D.memo.hints;
+    const m = memoMissing(tab);
+    if (m) return { text: m.text };
+    const rest = D.memo.tabs.filter((t) => t.id !== tab && memoMissing(t.id)).map((t) => t.label);
+    if (rest.length) return { text: H.otherTab.replace("{tabs}", rest.join("」「")) };
+    return { text: H.done, done: true };
+  }
+  // 調査メモの営業時間を、ガイドブックと同じ朝・昼・夕の札で出す（game-b：ユーザーの指示）
+  function memoHours(id) {
+    const s = SPOTS[id];
+    return `<li class="memo-hours"><span class="mh-label">${esc(s.hoursLabel || "営業")}：</span>${hoursIcons(s.hours)}</li>`;
   }
   // 調査メモの外観（付箋付きノート）。tabs: [{id, label, color}]（ほかのシナリオでも共通）
   function notebook(tabs, tab, content) {
@@ -2604,7 +2660,7 @@
       lis.slice(1).forEach((li) => units.push({ els: [li], top: li, end: li, sec: el }));
     });
     const cs = getComputedStyle(paper);
-    const PAGER_H = 30;
+    const PAGER_H = nb.querySelector(".memo-hint-btn") ? 52 : 30; // 下に「ヒント」のボタンがあるときは、その分も空ける（game-b）
     const cap = paper.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom) - PAGER_H;
     const pages = [[]];
     let start = null;
@@ -2652,6 +2708,14 @@
     actions.acc = (id) => {
       ui.memoOpen[id] = !ui.memoOpen[id];
       swapMemo(rerender);
+    };
+    // 「💡ヒント」：押すとひとことを出す・もう一度で隠す（描き直さない。game-b）
+    actions.memoHint = () => {
+      const pop = screenEl.querySelector(".memo-hint-pop");
+      const btn = screenEl.querySelector(".memo-hint-btn");
+      if (!pop || !btn) return;
+      pop.hidden = !pop.hidden;
+      btn.setAttribute("aria-expanded", String(!pop.hidden));
     };
   }
   // 調査メモの中身だけを書き替える（game-b：押すたびに画面ごと描き直すと点滅して見えたため）。
@@ -2740,7 +2804,7 @@
       <img class="mp-bg" src="${esc(L.image)}" alt="" decoding="async">
       ${zones}
       ${roadLabels}
-      <span class="mp-place pass" style="${at(L.pass)}">${esc(L.pass.label)}</span>${L.passWarn && ["notice_signs", "aoba_sound"].some((f) => gameState.knownFacts.includes(f)) ? `<span class="mp-place mp-warn" style="${at(L.passWarn)}" role="img" aria-label="注意">${esc(L.passWarn.label)}</span>` : ""}
+      <span class="mp-place pass" style="${at(L.pass)}">${esc(L.pass.label)}</span>${L.passWarn && ["notice_signs", "aoba_sound"].some((f) => gameState.knownFacts.includes(f)) ? `<button class="mp-place mp-warn" style="${at(L.passWarn)}" data-act="passWarn" aria-expanded="false" aria-label="注意">${esc(L.passWarn.label)}</button><span class="mp-warn-pop" style="${at(L.passWarn)}" hidden>${esc(L.passWarn.text || "")}</span>` : ""}
       <span class="mp-place station" style="${at(L.station)}">${esc(L.station.label)}</span>
       <span class="mp-place inn" style="${at(L.inn)}">${esc(L.inn.label)}</span>
       ${shelters}
@@ -2887,7 +2951,7 @@
     const active = ui.activeSlot;
     const slotBtn = (s) => {
       const id = plan[s];
-      const breakfast = s === "morning" && knows("breakfast");
+      const breakfast = false; // game-b：朝の枠に「🍚 朝食（予約）」を出さない（ユーザーの指示。元は s === "morning" && knows("breakfast")。文言 board.breakfastNote は残す）
       return `<button class="slot2 ${active === s ? "active" : ""} ${id ? "filled" : ""}" data-act="slot" data-arg="${s}" aria-pressed="${active === s}">
           <span class="s-label">${slotIcon(s)}${esc(SLOTS[s].label)}</span>
           <span class="s-val">${id ? esc(SPOTS[id].name) : esc(B.empty)}</span>

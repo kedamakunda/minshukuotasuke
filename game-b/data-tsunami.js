@@ -212,9 +212,9 @@ window.TSUNAMI_DATA = {
         text: "うちの🐈にそっくり",
         image: "assets/tsunami/sns-1.jpg",
         overlay: { sign: { kind: "area", x: 16, y: 54, w: 17 } }, // 仮の絵のとき
-        imgOverlay: { sign: { kind: "area", x: 2.1, y: 64.3, w: 48.5, persp: { l: 0.75, r: 1, hy: 76 } } }, // 写真の標識の上に、ゲームの「避難場所」の標識を重ねる。persp：遠近感（左端の高さ l 倍・右端 r 倍。hy は目の高さ〈写真に対する％〉。Ver.5.8 のあとで）
+        imgOverlay: { sign: { kind: "area", x: -2.2, y: 64.8, w: 54.5, persp: { l: 0.75, r: 1, hy: 68 }, blend: true } }, // game-b：位置はユーザーが位置合わせモードで決めた値（それまでは x 2.1・y 64.3・w 48.5・hy 76）。blend：塀の絵になじませる（縁のがたつき・くすんだ色・光のむら・ざらつき・うすい影）。消すと今までの絵。 // 写真の標識の上に、ゲームの「避難場所」の標識を重ねる。persp：遠近感（左端の高さ l 倍・右端 r 倍。hy は目の高さ〈写真に対する％〉。Ver.5.8 のあとで）
         clues: [
-          { id: "p1_sign", label: "塀の標識", x: 0.6, y: 65.1, w: 51.5, h: 34.5 },
+          { id: "p1_sign", label: "塀の標識", x: 1.5, y: 64.4, w: 52, h: 39.5 },
           { id: "p1_cat", label: "塀の上の猫", x: 9.5, y: 20.8, w: 66, h: 28 },
         ],
       },

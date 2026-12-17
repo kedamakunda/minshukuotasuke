@@ -2245,13 +2245,18 @@
     const im = persImgs[file];
     return im.complete && im.naturalWidth ? im : null;
   }
+  // 絵ができる前に作った画面の文字列（会話の extra など）を、行ごとに描き直しても平らな標識に戻らないよう、
+  // 「あとで差し替える」印のついた絵が画面に入るたびに差し替える（game-b。冒頭のスマホの写真で平らなままだったため）
+  new MutationObserver((ms) => {
+    if (ms.some((m) => [...m.addedNodes].some((n) => n.nodeType === 1 && (n.matches?.("[data-persp-wait],[data-guide-wait],[data-plate-wait]") || n.querySelector?.("[data-persp-wait],[data-guide-wait],[data-plate-wait]"))))) perspRetry();
+  }).observe(document.documentElement, { childList: true, subtree: true });
   function perspRetry() {
     document.querySelectorAll("[data-persp-wait]").forEach((g) => {
       const a = JSON.parse(g.getAttribute("data-persp-wait"));
-      const url = perspSign(a.kind, a.hz, a.l, a.r, a.hf);
+      const url = perspSign(a.kind, a.hz, a.l, a.r, a.hf, a.blend);
       if (!url) return;
       g.removeAttribute("data-persp-wait");
-      g.innerHTML = `<image href="${url}" x="${a.x}" y="${a.y}" width="${a.w}" height="${a.h}" preserveAspectRatio="none"/>`;
+      g.innerHTML = perspImgTag(url, a);
     });
     document.querySelectorAll("[data-guide-wait]").forEach((g) => {
       const a = JSON.parse(g.getAttribute("data-guide-wait"));
@@ -2268,8 +2273,8 @@
       g.innerHTML = plateImgTag(url, a);
     });
   }
-  function perspSign(kind, hz, l, r, hf) {
-    const key = [kind, hz.join(","), l, r, hf].join("|");
+  function perspSign(kind, hz, l, r, hf, blend) {
+    const key = [kind, hz.join(","), l, r, hf, blend ? 1 : 0].join("|");
     if (PERSP_CACHE[key]) return PERSP_CACHE[key];
     const main = persImg(SIGN_IMG[kind]);
     const icons = T.hazards.map((h) => persImg(HZ_IMG[h.id]));
@@ -2301,6 +2306,26 @@
       c.fillStyle = ok ? "#1d1d1d" : "#c0392b";
       c.fillText(ok ? "○" : "×", cx + 10, 137);
     });
+    // 絵になじませる（game-b。blend）：左右の縁をクレヨンのようにわずかにがたつかせる（1行ずつ横にずらして描き直す）
+    let seed = 11;
+    const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    let src = flat;
+    if (blend) {
+      const jag = document.createElement("canvas");
+      jag.width = W;
+      jag.height = H;
+      const jc = jag.getContext("2d");
+      let jl = 0;
+      let jr = 0;
+      for (let y = 0; y < H; y++) {
+        if (y % 8 === 0) {
+          jl = (rnd() - 0.5) * 1.2 * S;
+          jr = (rnd() - 0.5) * 1.2 * S;
+        }
+        jc.drawImage(flat, 0, y, W, 1, jl, y, W - jl + jr, 1);
+      }
+      src = jag;
+    }
     // 遠近感：列ごとに高さを変える（高いほうの端を元の高さに）
     const out = document.createElement("canvas");
     out.width = W;
@@ -2315,7 +2340,29 @@
       const k = (1 - x) * L + x * R; // その列の高さ（画面の上では直線的に変わる）
       const t = (x * R) / ((1 - x) * L + x * R); // その列に来る元の標識の横の位置（遠いほうが詰まる）
       const sx = Math.min(W - 1, Math.floor(t * W));
-      o.drawImage(flat, sx, 0, 1, H, u, hy - hy * k, 1, H * k);
+      o.drawImage(src, sx, 0, 1, H, u, hy - hy * k, 1, H * k);
+    }
+    if (blend) {
+      o.globalCompositeOperation = "source-atop";
+      // 色を少し落ちつかせる（塀の絵のくすんだ色に合わせて、うすい灰色をのせる）
+      o.fillStyle = "rgba(110,110,105,.16)";
+      o.fillRect(0, 0, W, H);
+      // 光のむら：奥（左）と下を少し暗く、右上を少し明るく（塀の陰の向きに合わせる）
+      const g = o.createLinearGradient(0, 0, W, H);
+      g.addColorStop(0, "rgba(0,0,0,.14)");
+      g.addColorStop(0.45, "rgba(255,255,255,.04)");
+      g.addColorStop(1, "rgba(0,0,0,.16)");
+      o.fillStyle = g;
+      o.fillRect(0, 0, W, H);
+      // 紙のざらつき（小さな点を散らす）
+      for (let i = 0; i < (W * H) / 220; i++) {
+        const px = rnd() * W;
+        const py = rnd() * H;
+        const d = rnd();
+        o.fillStyle = d < 0.5 ? `rgba(0,0,0,${0.04 + d * 0.06})` : `rgba(255,255,255,${0.04 + (d - 0.5) * 0.1})`;
+        o.fillRect(px, py, S * (0.4 + rnd() * 0.6), S * (0.4 + rnd() * 0.6));
+      }
+      o.globalCompositeOperation = "source-over";
     }
     return (PERSP_CACHE[key] = out.toDataURL("image/png"));
   }
@@ -2496,6 +2543,9 @@
     o.globalCompositeOperation = "source-over";
     return (PERSP_CACHE[key] = out.toDataURL("image/png"));
   }
+  // 遠近感をつけた標識の絵。blend のときは、塀に貼ってあるように、右下へうすい影を落とす
+  const perspImgTag = (url, a) =>
+    `${a.blend ? `<filter id="persp-shadow" x="-10%" y="-10%" width="130%" height="130%"><feDropShadow dx="${a.w * 0.012}" dy="${a.w * 0.018}" stdDeviation="${a.w * 0.012}" flood-color="#2a2a2a" flood-opacity=".35"/></filter>` : ""}<image href="${url}" x="${a.x}" y="${a.y}" width="${a.w}" height="${a.h}" preserveAspectRatio="none"${a.blend ? ` filter="url(#persp-shadow)"` : ""}/>`;
   const plateImgTag = (url, a) => `<image href="${url}" x="${a.x}" y="${a.y}" width="${a.w}" height="${a.h}" preserveAspectRatio="none"/>`;
   /* ---------- SNSの写真（縦長 360×640）。画像があれば画像＋重ねる絵 ---------- */
   function photoOverlay(p) {
@@ -2512,9 +2562,9 @@
         const k = X(sg.w) / 100;
         const box = { x: X(sg.x) - 6 * k, y: Y(sg.y) - 6 * k, w: 112 * k, h: 152 * k };
         const hf = Math.max(0, Math.min(1, (Y(sg.persp.hy) - box.y) / box.h));
-        const a = { kind: sg.kind, hz: answerHz(), l: sg.persp.l, r: sg.persp.r, hf, ...box };
-        const url = perspSign(a.kind, a.hz, a.l, a.r, a.hf);
-        if (url) inner = `<image href="${url}" x="${box.x}" y="${box.y}" width="${box.w}" height="${box.h}" preserveAspectRatio="none"/>`;
+        const a = { kind: sg.kind, hz: answerHz(), l: sg.persp.l, r: sg.persp.r, hf, blend: !!sg.blend, ...box };
+        const url = perspSign(a.kind, a.hz, a.l, a.r, a.hf, a.blend);
+        if (url) inner = perspImgTag(url, a);
         else wait = ` data-persp-wait='${JSON.stringify(a)}'`; // 図記号の画像を読みこむまでは平らな標識。読みこんだら差し替える
       }
       s += `<g data-ov="sign"${wait}>${inner}</g>`;

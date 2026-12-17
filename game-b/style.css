@@ -2469,3 +2469,33 @@ body.idle-guide .hot:not(.tut-lock), body.idle-guide #screen .phone-device:not(.
 .plan-view .plan-center .notebook { margin: 0 auto; max-width: 100%; }
 .plan-view .plan-center .nb-paper { min-height: 0; overflow: hidden; }
 .plan-view .plan-center .nb-paper [hidden] { display: none !important; }
+/* game-b：ガイドブックの一覧の上のひとこと（`pamphlet.guide`）も、文の中の \n で改行する */
+.guide-tip { white-space: pre-line; }
+/* game-b：ガイドブックの一覧の観光地の名前と、朝・昼・夕の札の文字を一段大きく（ユーザーの指示） */
+.ls-open .book:not(.detail) .gi-name { font-size: min(var(--fs-m), 5.1cqw); }
+.ls-open .book:not(.detail) .guide-item .hours .h { font-size: min(var(--fs-xs), 3.9cqw); padding: 0 min(4px, 1.2cqw); }
+/* game-b：調査メモ（土砂災害編）の左下の「💡ヒント」のボタンと、押すと出るひとこと。電球は津波編のヒントと同じ絵（assets/ui/hint.svg） */
+.notebook { position: relative; }
+.memo-hint-btn { position: absolute; left: 30px; bottom: 18px; z-index: 2; display: inline-flex; align-items: center; gap: 4px; padding: 4px 12px 4px 6px; border-radius: 999px; border: 1.5px solid #e2c25a; background: #fff8dc; color: #6b5212; font: inherit; font-size: var(--fs-xs); font-weight: bold; line-height: 1.3; box-shadow: 0 1px 3px rgba(0,0,0,.15); cursor: pointer; }
+.memo-hint-btn img { width: 20px; height: 20px; }
+.memo-hint-btn[aria-expanded="true"] { background: #ffe9a0; }
+.memo-hint-pop { position: absolute; left: 24px; right: 14px; bottom: 54px; z-index: 2; margin: 0; padding: 8px 12px; border-radius: 10px; background: #fff; border: 1.5px solid #e2c25a; box-shadow: 0 3px 10px rgba(0,0,0,.18); font-size: var(--fs-s); line-height: 1.6; color: #444; }
+.memo-hint-pop[hidden] { display: none; }
+/* ヒントのボタンがあるときは、ページをめくるボタンを右へ寄せて重ならないように */
+.notebook:has(.memo-hint-btn) .nb-pager { justify-content: flex-end; padding-right: 14px; }
+/* 調査メモの営業時間（朝・昼・夕の札） */
+.memo-hours .hours { display: inline-flex; gap: 4px; vertical-align: 1px; }
+.memo-hours .hours .h { font-size: var(--fs-xs); padding: 1px 6px; }
+/* game-b：ヒントのひとことの中の改行と、全部集めたときの「プラン作成へ」（プランの画面の中では出さない） */
+.memo-hint-pop p { margin: 0; white-space: pre-line; }
+.memo-hint-go { display: block; margin: 8px auto 0; padding: 6px 18px; border-radius: 999px; border: none; background: var(--orange); color: #fff; font: inherit; font-size: var(--fs-s); font-weight: bold; box-shadow: 0 3px 0 #c9851c; cursor: pointer; }
+.plan-view .memo-hint-go { display: none; }
+/* game-b：地図の青葉峠の ⚠️ は押せる。押すと下に「土砂災害の前兆現象が確認された」の吹き出し */
+.mp-place.mp-warn { pointer-events: auto; padding: 4px; border: 0; background: none; cursor: pointer; font-family: inherit; }
+.mp-warn-pop { position: absolute; z-index: 3; transform: translate(-50%, 16px); max-width: 80%; width: max-content; padding: 6px 10px; border-radius: 10px; background: #fff; border: 2px solid #e0a21a; box-shadow: 0 3px 8px rgba(0,0,0,.25); color: #333; font-size: var(--fs-xs); font-weight: bold; line-height: 1.5; white-space: normal; pointer-events: none; }
+.mp-warn-pop[hidden] { display: none; }
+/* game-b：朝・昼・夕の札の、閉まっている時間帯の文字の横線をなくす（灰色のまま。ユーザーの指示） */
+.hours .h.off { text-decoration: none; }
+/* game-b：大きさ（w・h）を書いた調べられる場所は、その大きさの四角（文字は出さない） */
+.hot.hot-box { padding: 0; min-width: 0; min-height: 0; border-radius: 8px; }
+.hot.hot-box .hot-label { display: none; }
