@@ -2116,26 +2116,21 @@
   const PLATE_H = 150;
   const PLATE_BLUE = "#1f5f86";
   const PLATE_FONT = "'Hiragino Sans','Hiragino Kaku Gothic ProN','Noto Sans JP','Yu Gothic',sans-serif";
+  // B1.7 のあとで、ユーザーの指示で簡単に：津波注意の図記号と「津波注意」、青い地に「海抜 ○m」、下に町の名前だけ（ふりがな・英語・「ここの地盤は」はなくした）
+  const PLATE_ICON = [31, 6, 38, 34.7]; // 図記号の x・y・幅・高さ（530×484 の絵）
   function plateBoard(value, icon) {
     const v = String(value);
     const vw = v.length > 3 ? 46 : 38; // 数字の幅
-    const ruby = (x, y, t, fill) => `<text x="${x}" y="${y}" font-size="3.6" font-weight="700" fill="${fill}" text-anchor="middle">${t}</text>`;
+    const vx = 50 - (vw + 16) / 2;
     return `<g font-family="${PLATE_FONT}">
       <rect x="0.6" y="0.6" width="98.8" height="${PLATE_H - 1.2}" rx="9" fill="#fff" stroke="#b9b9b9" stroke-width="1.2"/>
-      ${icon ? `<image href="assets/signs/tsunami-warn.png" x="5" y="11.5" width="19" height="17.4"/>` : ""}
-      ${ruby(33.5, 11.5, "つ", "#111")}${ruby(45, 11.5, "なみ", "#111")}${ruby(62, 11.5, "ちゅう", "#111")}${ruby(83, 11.5, "い", "#111")}
-      <text x="26" y="28" font-size="17" font-weight="800" fill="#111" textLength="69" lengthAdjust="spacingAndGlyphs">津波注意</text>
-      <text x="26" y="35.5" font-size="6.2" font-weight="600" fill="#111" textLength="69" lengthAdjust="spacingAndGlyphs">Tsunami Hazard Zone</text>
-      <rect x="5" y="40" width="90" height="76" rx="6" fill="${PLATE_BLUE}"/>
-      ${ruby(48, 47.5, "じ ばん", "#fff")}
-      <text x="12" y="57" font-size="9.4" font-weight="700" fill="#fff" textLength="62" lengthAdjust="spacingAndGlyphs">ここの地盤は</text>
-      ${ruby(19.5, 74, "かい ばつ", "#fff")}
-      <text x="9" y="90" font-size="12.5" font-weight="700" fill="#fff" textLength="22" lengthAdjust="spacingAndGlyphs">海抜</text>
-      <text x="33" y="92" font-family="Arial, Helvetica, sans-serif" font-size="33" font-weight="bold" fill="#fff" textLength="${vw}" lengthAdjust="spacingAndGlyphs">${esc(v)}</text>
-      <text x="${34 + vw}" y="92" font-family="Arial, Helvetica, sans-serif" font-size="20" font-weight="bold" fill="#fff">m</text>
-      <text x="50" y="108" font-size="7" font-weight="600" fill="#fff" text-anchor="middle" textLength="56" lengthAdjust="spacingAndGlyphs">Above Sea Level</text>
-      ${ruby(50, 127, "はな もり まち", PLATE_BLUE)}
-      <text x="50" y="140" font-size="12" font-weight="800" fill="${PLATE_BLUE}" text-anchor="middle">${esc(T.plateTown || "花守町")}</text>
+      ${icon ? `<image href="assets/signs/tsunami-warn.png" x="${PLATE_ICON[0]}" y="${PLATE_ICON[1]}" width="${PLATE_ICON[2]}" height="${PLATE_ICON[3]}"/>` : ""}
+      <text x="50" y="57" font-size="17" font-weight="800" fill="#111" text-anchor="middle" textLength="72" lengthAdjust="spacingAndGlyphs">津波注意</text>
+      <rect x="5" y="64" width="90" height="62" rx="6" fill="${PLATE_BLUE}"/>
+      <text x="50" y="86" font-size="15" font-weight="700" fill="#fff" text-anchor="middle" textLength="34" lengthAdjust="spacingAndGlyphs">海抜</text>
+      <text x="${vx}" y="117" font-family="Arial, Helvetica, sans-serif" font-size="31" font-weight="bold" fill="#fff" textLength="${vw}" lengthAdjust="spacingAndGlyphs">${esc(v)}</text>
+      <text x="${vx + vw + 1.5}" y="117" font-family="Arial, Helvetica, sans-serif" font-size="19" font-weight="bold" fill="#fff">m</text>
+      <text x="50" y="142" font-size="13" font-weight="800" fill="${PLATE_BLUE}" text-anchor="middle">${esc(T.plateTown || "花守町")}</text>
     </g>`;
   }
   function plateInner(value) {
@@ -2144,8 +2139,8 @@
   function plateFigure(value) {
     // 強調の枠（game-b）：上＝津波注意、下＝海抜 ○m。ふだんは隠し、.ts-plate-big に hl-top・hl-bottom をつけると出る
     return `<svg viewBox="-2 -2 104 ${PLATE_H + 4}" role="img" aria-label="海抜 ${esc(value)}m の表示"><g>${plateInner(value)}</g>
-      <rect class="plate-hl plate-hl-top" x="2" y="3" width="96" height="35.5" rx="5"/>
-      <rect class="plate-hl plate-hl-bottom" x="6.5" y="64" width="87" height="33" rx="5"/></svg>`;
+      <rect class="plate-hl plate-hl-top" x="3" y="3" width="94" height="58" rx="5"/>
+      <rect class="plate-hl plate-hl-bottom" x="2.5" y="61.5" width="95" height="67" rx="7"/></svg>`;
   }
   function plateInScene(value, x, y, w) {
     return `<g transform="translate(${x} ${y}) scale(${w / 100})">${plateInner(value)}</g>`;
@@ -2393,7 +2388,7 @@
     const c = flat.getContext("2d");
     c.scale(S, S);
     c.drawImage(board, 0, 0, 100, PLATE_H);
-    c.drawImage(icon, 5, 11.5, 19, 17.4);
+    c.drawImage(icon, ...PLATE_ICON);
     // 下を細く＋縁のがたつき（1行ずつ幅を変えて描く）
     const out = document.createElement("canvas");
     out.width = W;
