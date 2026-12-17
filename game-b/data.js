@@ -19,7 +19,7 @@ window.GAME_DATA = {
     title: "雨の日の観光プランナー",
     subtitle: "エピソード：土砂災害",
     scenarioId: "landslide", // 将来：flood（洪水）／tsunami（津波）
-    version: "B1.5", // game-b（もう1パターン）の番号。Ver.7.0 から分けて B1.0 から数える
+    version: "B1.6", // game-b（もう1パターン）の番号。Ver.7.0 から分けて B1.0 から数える
     town: "花守町",
     inn: "花守荘",
     disclaimer:
@@ -40,7 +40,7 @@ window.GAME_DATA = {
     misaki: {
       name: "ミサキ", color: "#d6a21c", icon: "ミ", portrait: "assets/chara/misaki.png",
       // 表情（Ver.5.5〜）：会話の行の3つ目に { face: "sad" } などと書くと、その行だけこの絵になる
-      faces: { sad: "assets/chara/misaki-sad.png", happy: "assets/chara/misaki-happy.png" },
+      faces: { sad: "assets/chara/misaki-sad.png", happy: "assets/chara/misaki-happy.png", surprised: "assets/chara/misaki-surprised.png" }, // game-b：驚き顔を足した（まだどの行にも使っていない）
     },
     yui: {
       name: "ユイ", color: "#c25a8a", icon: "ユ", portrait: "assets/chara/yui.png",

@@ -1979,7 +1979,7 @@
     logScene("visitor");
     recordOpen("visitor");
     const V = D.visitor;
-    const opts = { scene: sceneName(), bg: "lobby", cast: ["neighbor", "mom"] };
+    const opts = { scene: sceneName(), bg: "lobby", cast: ["mom"] }; // game-b：おじいさんの姿は出さない（声だけ。ユーザーの指示）
     dialogue(V.lines, () =>
       choiceScreen(V.prompt, V.choices, (c) => {
         gameState.visitorChoice = c.id;
