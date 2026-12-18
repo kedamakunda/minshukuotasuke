@@ -2499,3 +2499,7 @@ body.idle-guide .hot:not(.tut-lock), body.idle-guide #screen .phone-device:not(.
 /* game-b：大きさ（w・h）を書いた調べられる場所は、その大きさの四角（文字は出さない） */
 .hot.hot-box { padding: 0; min-width: 0; min-height: 0; border-radius: 8px; }
 .hot.hot-box .hot-label { display: none; }
+
+/* game-b：ガイドブックの表紙の絵（assets/pamphlet/cover.jpg。ユーザーの縦長の絵 1080×1920）。
+ * 枠（4:3・土砂災害編は 1:1）に合わせて切るとき、木とベンチが入るように少し下を写す */
+.cover-photo img { object-position: 50% 62%; }
