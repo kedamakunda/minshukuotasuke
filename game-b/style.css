@@ -2503,3 +2503,21 @@ body.idle-guide .hot:not(.tut-lock), body.idle-guide #screen .phone-device:not(.
 /* game-b：ガイドブックの表紙の絵（assets/pamphlet/cover.jpg。ユーザーの縦長の絵 1080×1920）。
  * 枠（4:3・土砂災害編は 1:1）に合わせて切るとき、木とベンチが入るように少し下を写す */
 .cover-photo img { object-position: 50% 62%; }
+
+/* game-b：ガイドブックの表紙を、写真以外は淡いクリーム色に（ユーザーの指示。それまでは緑のグラデーションに白い文字）。
+ * 文字はこげ茶、背（左の端）は少し濃いクリーム色 */
+.book-cover { background: #fbf4e2; color: #4a3b28; box-shadow: -6px 0 0 #eadfc4 inset, 0 10px 24px rgba(0,0,0,.4); }
+
+/* game-b：地図のピンが光るときは、四角ではなくピンの形で光らせる（ユーザーの指示。box-shadow のかわりに filter の drop-shadow） */
+.mp-pin.tut-focus { box-shadow: none !important; animation: pinGlow 1.4s ease-in-out infinite; }
+.tut-blink .mp-pin.tut-focus { box-shadow: none !important; animation: pinBlink 1s ease-in-out infinite !important; }
+.voice-wait .mp-pin.tut-focus { animation: none !important; filter: drop-shadow(0 1px 1.5px rgba(0,0,0,.35)); }
+@keyframes pinGlow {
+  0%, 100% { filter: drop-shadow(0 0 2px #ffd36b) drop-shadow(0 0 6px rgba(255, 211, 107, .9)); }
+  50% { filter: drop-shadow(0 0 1px #ffd36b) drop-shadow(0 0 3px rgba(255, 211, 107, .5)); }
+}
+@keyframes pinBlink {
+  0%, 100% { filter: drop-shadow(0 0 2px #ffd36b) drop-shadow(0 0 3px #ffd36b) drop-shadow(0 0 10px rgba(255, 211, 107, .95)); }
+  50% { filter: drop-shadow(0 1px 1.5px rgba(0,0,0,.35)) drop-shadow(0 0 2px rgba(255, 211, 107, .2)); }
+}
+@media (prefers-reduced-motion: reduce) { .mp-pin.tut-focus, .tut-blink .mp-pin.tut-focus { animation: none !important; filter: drop-shadow(0 0 2px #ffd36b) drop-shadow(0 0 6px #ffd36b); } }

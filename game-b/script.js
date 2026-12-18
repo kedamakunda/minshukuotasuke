@@ -2230,7 +2230,7 @@
     }
     return `<div class="signs-art">
         <ul class="signs-list">${N.signs.map((x) => `<li><span class="signs-icon" aria-hidden="true">${x.icon}</span><span>${esc(x.text)}</span></li>`).join("")}</ul>
-        <span class="photo-tag">${esc(N.signsNote)}</span>
+        ${N.signsNote ? `<span class="photo-tag">${esc(N.signsNote)}</span>` : ""}
       </div>`;
   }
 
@@ -3225,7 +3225,7 @@
       lines = [...reacts, ...unsat, ...D.normal.after];
     }
     transition(Pr.transition, () =>
-      dialogue(Pr.before, () => dialogue(lines, () => (allOk ? endCard("good", D.good, planSummary(plan)) : endCard("normal", D.normal, planSummary(plan))), Object.assign({}, opts, { extra: planCard })), opts)
+      dialogue(Pr.before, () => dialogue(lines, () => (allOk ? endCard("good", D.good, planSummary(plan)) : endCard("normal", D.normal, planSummary(plan))), Object.assign({}, opts, { extra: planCard, cast: [] })) /* game-b：プランのカードを出しているあいだは立ち絵を出さない（ユーザーの指示） */, opts)
     );
   }
 
